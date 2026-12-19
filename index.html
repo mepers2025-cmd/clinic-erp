@@ -1443,6 +1443,75 @@ function remInfo(r){
   var ended=!!(ei&&ei.ended);
   return {due:due,left:left,warn:warn,dday:ddayLabel(left),dueStr:iso(due),soon:(!ended)&&left<=warn,end:ei,ended:ended};
 }
+/* =========================================================================
+   2c. 고정지출 → 원장님 보고자료 (지출일 D-3 ~ D-Day 자동 포함)
+   보고 기준일 대비 지출일이 3일 전(D-3) ~ 당일(D-Day)인 미지급 고정지출만 넘긴다.
+   · 활성(active)이고 기간(endDate)이 끝나지 않은 항목
+   · 이번 회차(지출일이 속한 달)에 이미 지출 반영된 건은 제외
+   · 라벨: left 0 → D-Day, 1 → D-1, 2 → D-2, 3 → D-3
+   ========================================================================= */
+var FIXED_REPORT_DAYS=3;
+function fixedDdayLabel(left){return left<=0?'D-Day':'D-'+left;}
+function fixedDueMonthKey(due){return due.getFullYear()+'-'+pad2(due.getMonth()+1);}
+/* 이번 지출일 회차가 이미 지급 완료(지출 반영)됐는지 — 같은 달 반영분·지출일 날짜 반영분·지출일 직전 7일 내 반영분 */
+function fixedPaidFor(r,due){
+  if(!r||!due)return false;
+  var ym=fixedDueMonthKey(due),ds=iso(due),from=iso(shift(due,-7));
+  var paid=false;
+  (db.expenses||[]).forEach(function(e){
+    if(paid||!e||e.remId!==r.id)return;
+    var d=String(e.date||'').slice(0,10),rm=String(e.remMonth||'');
+    if(rm===ym||d===ds||(d>=from&&d<=ds))paid=true;
+  });
+  return paid;
+}
+/* 고정지출 메모에 적힌 은행·계좌를 포털 입금처 표시용으로 분리 (예: "하나은행 191-0597-7569-43-7") */
+function fixedBankInfo(memo){
+  var s=String(memo||'');
+  var m=/((?:하나|신한|국민|우리|농협|기업|카카오뱅크|카카오|토스뱅크|토스|SC제일|SC|IBK|부산|대구|광주|전북|제주|수협|씨티)[가-힣A-Za-z0-9 ]*?(?:은행|뱅크)?)\s*([0-9][0-9\-]{4,}[0-9])/.exec(s);
+  if(m&&m[1]&&/[가-힣A-Za-z]/.test(m[1]))return {bank:m[1].replace(/\s+$/,''),acct:m[2],holder:''};
+  var m2=/([0-9][0-9\-]{4,}[0-9])/.exec(s);
+  if(m2)return {bank:'',acct:m2[1],holder:''};
+  return {bank:'',acct:'',holder:''};
+}
+/* 원장님 보고자료에 넘어가는 고정지출: 기준일 대비 0 <= 남은일수 <= 3, 미지급·활성·기간 미종료 */
+function fixedReportItems(base){
+  var baseDate=base||today();
+  var out=[];
+  (db.reminders||[]).forEach(function(r){
+    if(!r||r.active===false)return;
+    if(remEnded(r))return;
+    var due=nextDueDate(r.dayOfMonth,baseDate);
+    var left=Math.round((due.getTime()-baseDate.getTime())/86400000);
+    if(left<0||left>FIXED_REPORT_DAYS)return;
+    if(fixedPaidFor(r,due))return;
+    var amt=Math.max(0,Math.round(Number(r.amount)||0));
+    out.push({id:r.id||'',title:r.title||'',category:r.category||'고정지출',amount:amt,
+      amountTbd:amt<=0,variable:remVariable(r),pay:PAYS.indexOf(r.pay)>=0?r.pay:'계좌이체',
+      memo:String(r.memo||''),dayOfMonth:Number(r.dayOfMonth)||0,
+      due:iso(due),dueMonth:fixedDueMonthKey(due),dueLabel:labelMDW(due),
+      left:left,dday:fixedDdayLabel(left)});
+  });
+  out.sort(function(a,b){
+    if(a.left!==b.left)return a.left-b.left;
+    if(a.due!==b.due)return a.due<b.due?-1:1;
+    return b.amount-a.amount;
+  });
+  return out;
+}
+function fixedReportSummary(base){
+  var items=fixedReportItems(base),total=0;
+  items.forEach(function(x){total+=x.amount;});
+  return {window:FIXED_REPORT_DAYS,basis:iso(base||today()),count:items.length,total:total,items:items};
+}
+/* 포털 이체 항목(bank_info JSON)에 실리는 고정지출 메타 — remId 있으면 고정지출 이체 요청 */
+function fixedInfoOf(row){
+  var bi=row&&row.bank_info;
+  return (bi&&typeof bi==='object'&&bi.remId)?bi:null;
+}
+function isFixedActionRow(row){
+  return !!(fixedInfoOf(row)||String(row&&row.id||'').indexOf(':transfer:fix:')>=0);
+}
 function remList(){
   var out=[];
   (db.reminders||[]).forEach(function(r){
@@ -9205,6 +9274,7 @@ function portalSettingsHTML(){
 function reportPublishCardHTML(where){
   var d=portalPeriod('daily'),w=portalPeriod('weekly'),mo=portalPeriod('monthly');
   var code=portalCode();
+  var fx=fixedReportSummary();
   var h='<div class="card" style="margin-bottom:12px" id="'+where+'PublishCard">'
    +'<div class="card-h"><b>📤 일간·주간·월간 리포트 발행</b><span class="cnt">원장님 포털 · 병원 코드 '+esc(code)+'</span></div>'
    +'<div class="appr-a" style="margin-top:0">'
@@ -9214,6 +9284,18 @@ function reportPublishCardHTML(where){
    +'</div>'
    +(where==='approvals'?'<div class="appr-a"><button class="btn-line" type="button" data-act="portalSync">🔄 포털 동기화 (원장님 완료 건 반영)</button><button class="btn-line" type="button" data-act="portalCopy">📋 포털 링크 복사</button></div>':'')
    +'<textarea class="portal-link" id="'+esc(where)+'PortalLink" rows="2" readonly aria-label="원장님 전용 포털 링크">'+esc(portalUrl(code))+'</textarea>'
+   +'<div class="sec-h" style="margin-top:11px"><b>📌 고정지출 D-3 ~ D-Day 자동 포함</b><span class="cnt">'+fx.count+'건 · '+won(fx.total)+'원 · 기준일 '+esc(fx.basis)+'</span></div>'
+   +(fx.count
+     ?'<div style="margin-top:6px">'+fx.items.map(function(x){
+        return '<div class="rem'+(x.left<=1?' hot':'')+'"><div class="rem-h"><span class="dd'+(x.left<=1?' hot':'')+'">'+esc(x.dday)+'</span>'
+         +'<b class="rem-t">'+esc(x.title)+'</b><span class="badge">'+esc(x.category)+'</span>'
+         +(x.amountTbd?'<span class="badge amber">금액 미확정</span>':(x.variable?'<span class="badge amber">변동금액</span>':''))+'</div>'
+         +'<div class="rem-m">지출일 '+esc(x.dueLabel)+' ('+esc(x.due)+')'
+         +(x.amount>0?' · <b>'+won(x.amount)+'원</b>':' · 확정 후 반영')
+         +' · '+esc(x.pay)+(x.memo?' · '+acctTextHTML(x.memo,'reminder',x.id):'')+'</div></div>';
+      }).join('')+'</div>'
+     :'<p class="note" style="margin-top:4px">지금은 지출일 3일 전(D-3) ~ 당일(D-Day) 범위에 들어온 미지급 고정지출이 없습니다. 매월 납부일 기준 D-3이 되면 자동으로 포함됩니다.</p>')
+   +'<p class="note">위 고정지출(활성·기간 미종료·미지급, 지출일 D-3 ~ D-Day)은 리포트를 발행하면 원장님 포털의 [결재·이체 대기]에 D-3 / D-2 / D-1 / D-Day 라벨로 자동으로 넘어갑니다. 금액이 확정된 항목은 원장님이 [이체 완료 체크]로 처리할 수 있고, 체크하면 ERP 지출·고정지출 반영에 연결됩니다. 금액 0원(변동금액 미확정) 항목은 금액 확정 전까지 보고서 예정 목록에만 표시됩니다.</p>'
    +'<p class="note">발행하면 이 기간의 매출·결제수단·에이전시·주요 시술·지출·재료원가·순이익·거래처 미지급금·근태/식대 요약과 결재 대기·발주 필요 품목이 원장님 포털에 실시간으로 표시됩니다.</p>'
    +'<p class="note">'+esc(portalStatusText())+'</p>'
    +'</div>';
@@ -9314,6 +9396,7 @@ function buildPortalPayload(type,per){
     var shown=nf.slice(0,10),tot=0;shown.forEach(function(it){tot+=it.amount;});
     nextFixed={total:tot,shown:shown.length,allCount:nf.length,items:shown};
   }
+  var fxd=fixedReportSummary();
   return {v:1,report_type:type,period_key:per.periodKey,title:per.title,clinic_code:portalCode(),clinic_name:db.settings.hospital||'우리 클리닉',
     range:{start:r.start,end:r.end,days:days,fixed:Math.round(r.fixed)},generated_at:new Date().toISOString(),
     summary:{rev:a.rev,mat:a.mat,fee:a.fee,comm:a.comm,exp:a.exp,expCnt:a.expCnt,fixed:Math.round(a.fixed),net:net,rate:rate,cnt:a.cnt,avg:a.cnt>0?Math.round(a.rev/a.cnt):0,varcost:a.varcost},
@@ -9323,6 +9406,7 @@ function buildPortalPayload(type,per){
     hr:{headline:'근태·식대 요약 ('+db.staff.length+'명)',rows:hrRows,staff:hrStaff,totalMin:hrMin,mealTotal:hrMeal,mealRate:db.settings.mealRate},
     approvals:{pending:pend.length,pendingAmount:pTot,done:apprList('done').length},
     orders:{count:low.length,items:low},
+    fixedDue:fxd,
     nextRange:nextRange,nextFixed:nextFixed,comment:comment};
 }
 function buildPortalActions(type,per){
@@ -9342,6 +9426,18 @@ function buildPortalActions(type,per){
     list.push({id:code+':order:'+o.code,clinic_code:code,action_type:'order',report_date:rd,
       title:o.name,category:o.cat||'',amount:o.estimate||0,due_date:'',vendor_id:o.vendorId||'',vendor_name:o.vendor||'',
       bank_info:null,order_info:o,memo:o.memo||'',status:'pending',director_comment:null,completed_at:null,erp_synced:false,updated_at:nowIso});
+  });
+  /* 고정지출 D-3 ~ D-Day 자동 이체 요청 — 보고 기준일(오늘) 대비 0 <= 남은일수 <= 3, 미지급·활성·기간 미종료.
+     금액 0원(변동금액 미확정)은 이체 요청을 만들지 않고 보고서(fixedDue)에만 예정으로 남긴다. */
+  var fixRd=todayStr();
+  fixedReportItems().forEach(function(x){
+    if(!(x.amount>0))return;
+    var bi=fixedBankInfo(x.memo);
+    list.push({id:code+':transfer:fix:'+x.id+':'+x.dueMonth,clinic_code:code,action_type:'transfer',report_date:fixRd,
+      title:x.title||'고정지출',category:x.category||'고정지출',amount:x.amount,
+      due_date:x.due,vendor_id:'',vendor_name:'',
+      bank_info:{bank:bi.bank,acct:bi.acct,holder:bi.holder,remId:x.id,remMonth:x.dueMonth,due:x.due,dday:x.dday,left:x.left,dayOfMonth:x.dayOfMonth,pay:x.pay,variable:x.variable},
+      order_info:null,memo:x.memo||'',status:'pending',director_comment:null,completed_at:null,erp_synced:false,updated_at:nowIso});
   });
   return list;
 }
@@ -9368,6 +9464,14 @@ function publishReport(type){
       }
       return a;
     });
+    var actIds={};acts.forEach(function(a){actIds[a.id]=1;});
+    /* 이미 ERP에서 지급 완료(지출 반영)된 고정지출의 남아 있던 포털 이체 요청은 완료로 정리 */
+    (existing||[]).forEach(function(x){
+      if(!x||x.status==='done'||actIds[x.id]||!isFixedActionRow(x)||!fixedActionPaid(x))return;
+      var stamp=new Date().toISOString();
+      sbRest('PATCH','meppers_portal_actions?id=eq.'+encodeURIComponent(x.id),
+        {status:'done',completed_at:stamp,erp_synced:true,director_comment:x.director_comment||'ERP에서 지급 완료 처리됨',updated_at:stamp},'return=minimal').catch(function(){});
+    });
     return sbRest('POST','meppers_reports?on_conflict=id',[row],'resolution=merge-duplicates,return=representation').then(function(){
       if(!acts.length)return null;
       return sbRest('POST','meppers_portal_actions?on_conflict=id',acts,'resolution=merge-duplicates,return=representation');
@@ -9389,9 +9493,45 @@ function portalItemId(row){
   if(parts.length>=3)return parts.slice(2).join(':');
   return (row&&row.order_info&&row.order_info.code)||id;
 }
+function fixedActionPaid(row){
+  var fi=fixedInfoOf(row)||{};
+  var r=remById(fi.remId||'');
+  if(!r)return false;
+  var dueStr=String(row&&row.due_date||fi.due||'').slice(0,10);
+  var due=validISODate(dueStr)?parseISO(dueStr):null;
+  if(!due&&fi.remMonth&&r.dayOfMonth){var p=String(fi.remMonth).split('-');due=monthDate(Number(p[0]),Number(p[1])-1,r.dayOfMonth);}
+  if(!due)return false;
+  return fixedPaidFor(r,due);
+}
+/* 원장님이 포털에서 [이체 완료 체크]한 고정지출 → ERP 지출에 이번 회차(remMonth) 반영. 결재(approval)는 만들지 않는다. */
+function portalApplyFixedTransfer(row,itemId,amt){
+  if(amt<=0)return false;
+  var fi=fixedInfoOf(row)||{},remId=fi.remId||'';
+  if(!remId)return false;
+  var remMonth=String(fi.remMonth||'');
+  if(!remMonth){var mm=row.id?String(row.id).split(':'):[];remMonth=mm.length>=5?mm[mm.length-1]:'';}
+  var now=Date.now(),cd='';
+  if(row.completed_at){var d=new Date(row.completed_at);if(!isNaN(d.getTime()))cd=iso(d);}
+  if(!cd)cd=todayStr();
+  var changed=false,exp=null;
+  (db.expenses||[]).forEach(function(e){
+    if(exp||!e)return;
+    if(e.portalActionId===row.id||(e.remId===remId&&remMonth&&String(e.remMonth||'')===remMonth))exp=e;
+  });
+  if(!exp){
+    var pay=PAYS.indexOf(fi.pay)>=0?fi.pay:'계좌이체';
+    var cat=EXP_CATS.indexOf(row.category)>=0?row.category:'기타';
+    var memo=(String(row.title||'고정지출')+(row.memo?' · '+row.memo:'')).slice(0,80);
+    exp={id:'EX'+uid(),ts:now,date:cd,cat:cat,memo:memo,amount:amt,pay:pay,remId:remId,remMonth:remMonth,portalActionId:row.id};
+    db.expenses.push(exp);
+    changed=true;
+  }
+  return changed;
+}
 function portalApplyTransfer(row){
   var itemId=portalItemId(row),amt=Math.max(0,Math.round(Number(row.amount)||0));
   if(amt<=0)return false;
+  if(isFixedActionRow(row))return portalApplyFixedTransfer(row,itemId,amt);
   var now=Date.now(),cd='';
   if(row.completed_at){var d=new Date(row.completed_at);if(!isNaN(d.getTime()))cd=iso(d);}
   if(!cd)cd=todayStr();
