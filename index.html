@@ -951,6 +951,17 @@ body[data-role="staff"] [data-act="del"],body[data-role="viewer"] [data-act="con
 .lot-cost input{width:120px;padding:6px 7px;border:1px solid var(--line);border-radius:7px;background:var(--field);color:var(--ink);font-size:12px;text-align:right;font-family:'JetBrains Mono',ui-monospace,monospace}
 .lot-cost small{font-size:9.8px;color:var(--sub)}
 .vnums b.unconf{color:var(--amber);font-size:11px;font-weight:800}
+.comm-bar{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin:-2px 0 9px}
+.comm-bar .note{margin:0;flex:1 1 170px;min-width:0}
+.comm-panel{margin-top:9px;padding:10px;border:1px solid var(--line);border-radius:12px;background:var(--field);min-width:0}
+.comm-tbl{width:100%;border-collapse:collapse;font-size:11px;margin-top:7px}
+.comm-tbl th,.comm-tbl td{padding:5px 4px;border-bottom:1px dashed var(--line);text-align:right;white-space:nowrap}
+.comm-tbl th:first-child,.comm-tbl td:first-child{text-align:left;white-space:normal}
+.comm-tbl th{font-size:9.5px;color:var(--sub);font-weight:700}
+.comm-tbl tfoot td{font-weight:800;border-bottom:0}
+.comm-tbl .nm{font-weight:700}
+.comm-tbl .sub{font-size:9.5px;color:var(--sub);font-weight:500}
+.vnums b.due.unconf{color:var(--amber);font-weight:800}
 .danger-zone{margin-top:14px;border:1px dashed rgba(190,18,60,.4);border-radius:12px;overflow:hidden;background:var(--card)}
 .danger-toggle{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;padding:10px 12px;border:0;background:var(--red-soft);color:var(--red);font-weight:800;font-size:11.5px;cursor:pointer;text-align:left;font-family:inherit}
 .danger-toggle span{font-weight:600;font-size:10.5px}
@@ -1394,6 +1405,30 @@ function toMin(t){
 function hhmm(min){min=Math.round(Number(min)||0);var n=min<0?'-':'';min=Math.abs(min);return n+Math.floor(min/60)+':'+pad2(min%60);}
 /* 시각 표기 (00:00 ~ 23:59) — 근태 기록에 저장할 때 */
 function clockStr(min){min=Math.round(Number(min)||0);min=Math.min(1439,Math.max(0,min));return pad2(Math.floor(min/60))+':'+pad2(min%60);}
+/* 시간 입력칸 보조 — 키보드로 숫자만 쳐도(930 · 0930 · 1830 · 9:30) HH:MM 으로 보정한다 */
+function timeTypingMask(raw){
+  var d=String(raw==null?'':raw).replace(/[^0-9]/g,'');
+  if(!d)return '';
+  d=d.slice(0,4);
+  if(d.length<=2)return d;
+  if(d.length===3){
+    if(Number(d.slice(0,2))>23){var h3=Number(d.charAt(0)),m3=Number(d.slice(1,3));if(h3<=23&&m3<=59)return pad2(h3)+':'+pad2(m3);return d;}
+    return d.slice(0,2)+':'+d.slice(2);
+  }
+  var h4=Number(d.slice(0,2)),m4=Number(d.slice(2,4));
+  if(h4<=23&&m4<=59)return pad2(h4)+':'+pad2(m4);
+  return d;
+}
+function timeFinalize(raw){
+  var s=String(raw==null?'':raw).trim();
+  if(!s)return '';
+  var m=toMin(s);
+  if(m!=null)return clockStr(m);
+  var mm=/^(\d{1,2}):(\d{1,2})$/.exec(s);
+  if(mm){var h=Number(mm[1]),mi=Number(mm[2]);if(h<=23&&mi<=59)return pad2(h)+':'+pad2(mi);}
+  if(/^\d{1,2}$/.test(s)&&Number(s)<=23)return pad2(Number(s))+':00';
+  return s;
+}
 function hrs(min){return (Math.round((Number(min)||0)/6)/10).toFixed(1);}
 function dateHead(d){
   var t=iso(today()),y=iso(shift(today(),-1)),dt=parseISO(d);
@@ -1423,8 +1458,26 @@ function nextDueDate(dom,base){
 function daysUntil(d){return Math.round((d.getTime()-today().getTime())/86400000);}
 function ddayLabel(n){return n<=0?'D-Day':'D-'+n;}
 /* 기간 마감일 / 종료일 (할부·리스·약정 만기) — 지났으면 기간 종료, 30일 이내면 만기 임박 */
+/* 일회성 고정지출(특정 지급일 정산) — dueDate 가 있으면 매월 반복하지 않고 그 날 하루만 지급한다.
+   에이전트 수수료 취합(예: "라티스 11월 수수료" → 12/31 지급)처럼 1회성 정산 항목에 쓴다. */
+function remOneOffDate(r){
+  var dd=String(r&&r.dueDate||'').slice(0,10);
+  return validISODate(dd)?dd:'';
+}
+function remIsOneOff(r){return !!remOneOffDate(r);}
+function remDueDate(r,base){
+  var od=remOneOffDate(r);
+  if(od)return parseISO(od);
+  return nextDueDate(r.dayOfMonth,base);
+}
+function remScheduleText(r,info){
+  if(!info)info=remInfo(r);
+  if(remIsOneOff(r))return '1회성 · '+esc(info.dueStr)+' ('+WD[info.due.getDay()]+') 지급';
+  return '매월 '+r.dayOfMonth+'일 · '+esc(info.dueStr)+' ('+WD[info.due.getDay()]+')';
+}
 function endInfo(r){
   var ed=String(r&&r.endDate?r.endDate:'').slice(0,10);
+  if(!validISODate(ed))ed=remOneOffDate(r);
   if(!validISODate(ed))return null;
   var d=parseISO(ed);
   var left=daysUntil(d);
@@ -1434,14 +1487,15 @@ function endInfo(r){
 }
 function remEnded(r){var e=endInfo(r);return !!(e&&e.ended);}
 function remInfo(r){
-  var due=nextDueDate(r.dayOfMonth);
+  var one=remIsOneOff(r);
+  var due=one?parseISO(remOneOffDate(r)):nextDueDate(r.dayOfMonth);
   var left=daysUntil(due);
   var wd=Number(r.warnDays);
   if(isNaN(wd)||wd<0)wd=5;
   var warn=Math.round(wd);
   var ei=endInfo(r);
   var ended=!!(ei&&ei.ended);
-  return {due:due,left:left,warn:warn,dday:ddayLabel(left),dueStr:iso(due),soon:(!ended)&&left<=warn,end:ei,ended:ended};
+  return {due:due,left:left,warn:warn,dday:ddayLabel(left),dueStr:iso(due),soon:(!ended)&&left<=warn,end:ei,ended:ended,oneOff:one};
 }
 /* =========================================================================
    2c. 고정지출 → 원장님 보고자료 (지출일 D-3 ~ D-Day 자동 포함)
@@ -1481,7 +1535,7 @@ function fixedReportItems(base){
   (db.reminders||[]).forEach(function(r){
     if(!r||r.active===false)return;
     if(remEnded(r))return;
-    var due=nextDueDate(r.dayOfMonth,baseDate);
+    var due=remDueDate(r,baseDate);
     var left=Math.round((due.getTime()-baseDate.getTime())/86400000);
     if(left<0||left>FIXED_REPORT_DAYS)return;
     if(fixedPaidFor(r,due))return;
@@ -1489,7 +1543,7 @@ function fixedReportItems(base){
     out.push({id:r.id||'',title:r.title||'',category:r.category||'고정지출',amount:amt,
       amountTbd:amt<=0,variable:remVariable(r),pay:PAYS.indexOf(r.pay)>=0?r.pay:'계좌이체',
       memo:String(r.memo||''),dayOfMonth:Number(r.dayOfMonth)||0,
-      due:iso(due),dueMonth:fixedDueMonthKey(due),dueLabel:labelMDW(due),
+      due:iso(due),dueMonth:fixedDueMonthKey(due),dueLabel:labelMDW(due),oneOff:remIsOneOff(r),
       left:left,dday:fixedDdayLabel(left)});
   });
   out.sort(function(a,b){
@@ -1616,9 +1670,13 @@ var view={
   saleHistMore:false,expHistMore:false,leaveHistMore:false,attHistMore:false,staffHistMore:false,
   repCustom:{start:'',end:''},
   hrF:{mode:'all',start:'',end:'',staffId:''},hrvMore:false,hrSub:'att',
+  lvLedgerF:'all',lvLedgerMore:false,
+  mealMon:'',mealEdit:'',
   stockF:{mode:'all',start:'',end:'',code:''},
   fix:blankFix(),
   fixConf:null,
+  commSettle:null,
+  vendEdit:null,
   appr:blankApprForm(),
   apprCopyId:'',
   diarAsk:false,
@@ -1854,6 +1912,29 @@ function normalize(k,v){
       if(/^\d{4}-\d{2}-\d{2}$/.test(cas)&&!isNaN(parseISO(cas).getTime()))out.carryoverAsOf=cas;
       if(s.annualExempt)out.annualExempt=true;
       if(s.annual!=null)out.annual=Math.max(0,Number(s.annual)||0);
+      /* 소진 수동 반영(조정) — 연차(일)/보상휴가(h) 임의 소진 빼주기·추가 기록 */
+      if(Array.isArray(s.leaveAdj)){
+        var laj=s.leaveAdj.filter(function(a){return a&&a.id&&a.date&&(a.kind==='annual'||a.kind==='comp');}).map(function(a){
+          var dt=String(a.date).slice(0,10);if(!validISODate(dt))dt=iso(today());
+          return {id:String(a.id),kind:a.kind,date:dt,
+            days:a.kind==='annual'?round3(Number(a.days)||0):0,
+            hours:a.kind==='comp'?round2(Number(a.hours)||0):0,
+            memo:String(a.memo||'').slice(0,60),ts:Number(a.ts)||0};
+        });
+        if(laj.length)out.leaveAdj=laj;
+      }
+      /* 월별 식대 지급대장 수동 입력 — { 'YYYY-MM': {days, amount, memo, ts} } (있으면 자동 계산보다 우선) */
+      if(s.mealLedger&&typeof s.mealLedger==='object'){
+        var mlOut={};
+        Object.keys(s.mealLedger).forEach(function(k){
+          if(!/^\d{4}-\d{2}$/.test(k))return;
+          var m=s.mealLedger[k];
+          if(!m||typeof m!=='object')return;
+          mlOut[k]={days:Math.min(31,Math.max(0,Math.round(Number(m.days)||0))),amount:Math.max(0,Math.round(Number(m.amount)||0)),
+            memo:String(m.memo||'').slice(0,80),ts:Number(m.ts)||0};
+        });
+        if(Object.keys(mlOut).length)out.mealLedger=mlOut;
+      }
       return out;
     });
   }
@@ -1898,8 +1979,11 @@ function normalize(k,v){
   }
   if(k==='vendors'){
     var vs=v.filter(function(x){return x&&x.id&&String(x.name||'').trim();}).map(function(x){
-      return {id:String(x.id),name:String(x.name).trim(),category:String(x.category||'기타'),
+      var o={id:String(x.id),name:String(x.name).trim(),category:String(x.category||'기타'),
         contact:String(x.contact||''),memo:String(x.memo||'')};
+      if(x.balanceConfirmed)o.balanceConfirmed=true;
+      if(x.balanceUnconfirmed)o.balanceUnconfirmed=true;
+      return o;
     });
     return vs;
   }
@@ -1937,13 +2021,20 @@ function normalize(k,v){
       if(isNaN(wd)||wd<0)wd=5;
       var ed=String(x.endDate||'').slice(0,10);
       if(!validISODate(ed))ed='';
-      return {id:String(x.id),title:String(x.title).trim(),
+      var rec={id:String(x.id),title:String(x.title).trim(),
         dayOfMonth:clamp(Math.round(Number(x.dayOfMonth)||1),1,31),
         amount:Math.max(0,Math.round(Number(x.amount)||0)),
         category:REM_CATS.indexOf(x.category)>=0?x.category:'기타',
         warnDays:clamp(Math.round(wd),0,31),active:!(x.active===false||x.active===0||x.active==='false'),
         variable:!!(x.variable===true||x.variable===1||x.variable==='true'||x.variable==='1'),
         pay:PAYS.indexOf(x.pay)>=0?x.pay:'계좌이체',memo:String(x.memo||'').trim(),endDate:ed};
+      /* 1회성(특정 지급일) 정산 고정지출 필드 — 에이전트 수수료 취합 */
+      var od=String(x.dueDate||'').slice(0,10);if(validISODate(od))rec.dueDate=od;
+      var tm=String(x.targetMonth||'').trim();if(/^\d{4}-\d{2}$/.test(tm))rec.targetMonth=tm;
+      if(x.autoComm)rec.autoComm=true;
+      if(x.agencyId)rec.agencyId=String(x.agencyId);
+      if(x.agencyName)rec.agencyName=String(x.agencyName);
+      return rec;
     });
   }
   if(k==='trash')return v.filter(function(x){return x&&x.tid&&x.kind&&x.data;}).slice(0,500);
@@ -2529,9 +2620,13 @@ function resetFilterState(){
   view.repCustom={start:'',end:''};
   view.hrF={mode:'all',start:'',end:'',staffId:''};
   view.hrSub='att';
+  view.lvLedgerF='all';view.lvLedgerMore=false;
+  view.mealMon='';view.mealEdit='';
   view.stockF={mode:'all',start:'',end:'',code:''};
   view.fix=blankFix();
   view.fixConf=null;
+  view.commSettle=null;
+  view.vendEdit=null;
   view.appr=blankApprForm();
   view.apprCopyId='';
   view.expBulk=blankExpBulk();
@@ -2706,6 +2801,9 @@ function compInitialOf(s){
 
 /* ---------- 입사일 기준 연차 자동계산 (근로기준법) ---------- */
 function round1(v){return Math.round((Number(v)||0)*10)/10;}
+function round2(v){return Math.round((Number(v)||0)*100)/100;}
+/* 연차 일수 — 1일=8시간 환산(−1h = −0.125일)까지 보존하려고 소수 3자리 */
+function round3(v){return Math.round((Number(v)||0)*1000)/1000;}
 function serviceMonths(joinDate,base){
   var j=parseISO(joinDate);
   if(!joinDate||isNaN(j.getTime()))return -1;
@@ -2729,6 +2827,21 @@ function annualDaysOf(s,base){
   if(years<3)return 15;
   return Math.min(25,15+Math.floor((years-1)/2));
 }
+/* 수동 반영(조정) 일수 — 직원의 leaveAdj 중 annual, 해당 연차기간 안의 값 합계(음수 = 소진 빼주기) */
+function annualAdjIn(staffId,per){
+  var st=staffOf(staffId),adj=0;
+  (st&&st.leaveAdj||[]).forEach(function(a){
+    if(!a||a.kind!=='annual')return;
+    var dt=String(a.date||'').slice(0,10);
+    if(per&&!(dt>=per.start&&dt<per.end))return;
+    adj+=Number(a.days)||0;
+  });
+  return round3(adj);
+}
+function annualAdjOf(staffId,base){
+  var s=staffOf(staffId),per=s?annualPeriodOf(s,base):null;
+  return annualAdjIn(staffId,per);
+}
 function annualUsedIn(staffId,per){
   var used=0;
   db.leaves.forEach(function(l){
@@ -2739,7 +2852,8 @@ function annualUsedIn(staffId,per){
     if(!(d>0))d=(l.type==='연차'?1:0.5);
     used+=d;
   });
-  return round1(used);
+  used+=annualAdjIn(staffId,per);
+  return round3(used);
 }
 function annualUsedOf(staffId,base){
   /* 입사일 기준 현재 연차기간의 연차(1일)·반차(0.5일) 사용만 집계 — 과거 기간 기록은 중복 차감하지 않는다 */
@@ -2787,7 +2901,7 @@ function annualCreditIn(staffId,per){
     var d=Number(l.days);
     c+=(d>0?d:1);
   });
-  return round1(c);
+  return round3(c);
 }
 /* 현재 연차기간에 발생한 대체근무 — 총 잔여에 가산 */
 function annualCreditOf(staffId,base){
@@ -2821,7 +2935,7 @@ function carryBaseIdxOf(s){
 function annualCarryPlan(s, base){
   var res={total:0,manual:0,auto:0,baseIdx:0,periodIdx:-1,baseDate:CARRY_ASOF_DEFAULT,moves:[]};
   if(!s||s.annualExempt)return res;
-  var manual=round1(Number(s.carryoverLeave)||0);
+  var manual=round3(Number(s.carryoverLeave)||0);
   res.baseDate=carryBaseDateOf(s);
   res.baseIdx=carryBaseIdxOf(s);
   var j=s.joinDate?parseISO(s.joinDate):null;
@@ -2843,7 +2957,7 @@ function annualCarryPlan(s, base){
         var grant=annualGrantForPeriod(s,p);
         var credit=annualCreditIn(s.id,per);
         var used=annualUsedIn(s.id,per);
-        var left=round1(grant+carry+credit-used);
+        var left=round3(grant+carry+credit-used);
         nxt=Math.max(0,left);
         res.moves.push({period:p,start:per.start,end:per.end,grant:grant,carryIn:carry,credit:credit,used:used,left:left,carryOut:nxt});
       }
@@ -2853,7 +2967,7 @@ function annualCarryPlan(s, base){
     carry=nxt;
   }
   res.manual=0;
-  res.auto=round1(carry);
+  res.auto=round3(carry);
   res.total=res.auto;
   return res;
 }
@@ -2873,7 +2987,7 @@ function annualGrantOf(s,base){return (s&&s.annualExempt)?0:annualDaysOf(s,base)
 function annualLeftOf(s,base){
   if(!s)return 0;
   if(s.annualExempt)return 0;
-  return round1(annualDaysOf(s,base)+annualCarryOf(s,base)+annualCreditOf(s.id,base)-annualUsedOf(s.id,base));
+  return round3(annualDaysOf(s,base)+annualCarryOf(s,base)+annualCreditOf(s.id,base)-annualUsedOf(s.id,base));
 }
 function compLeftOf(s){
   if(!s)return 0;
@@ -2891,12 +3005,19 @@ function leaveLineHTML(s){
     return '<div class="hcard-lv">'+esc(head)+' · 연차 미적용 <em>('+esc(tenure)+')</em></div>';
   }
   var grant=annualDaysOf(s),used=annualUsedOf(s.id),plan=annualCarryPlan(s),carry=plan.total,credit=annualCreditOf(s.id);
-  var left=round1(grant+carry+credit-used);
+  var adj=annualAdjOf(s.id);
+  var left=round3(grant+carry+credit-used);
   return '<div class="hcard-lv">'+esc(head)
-   +' · 발생 <b>'+num(grant,1)+'일</b> + 이월 <b>'+num(carry,1)+'일</b> <em>(기초 '+num(plan.manual,1)+' + 자동 '+num(plan.auto,1)+')</em>'
-   +(credit?' + 대체 <b>'+num(credit,1)+'일</b>':'')
-   +' / 사용 <b>'+num(used,1)+'일</b> / 잔여 <b class="num'+(left<0?' hot':'')+'">'+num(left,1)+'일</b>'
+   +' · 발생 <b>'+num(grant,3)+'일</b> + 이월 <b>'+num(carry,3)+'일</b> <em>(기초 '+num(plan.manual,3)+' + 자동 '+num(plan.auto,3)+')</em>'
+   +(credit?' + 대체 <b>'+num(credit,3)+'일</b>':'')
+   +' / 사용 <b>'+num(used,3)+'일</b>'+(adj?' <em>(수동 '+((adj<0?'−':'+')+num(Math.abs(adj),3))+'일 포함)</em>':'')
+   +' / 잔여 <b class="num'+(left<0?' hot':'')+'">'+num(left,3)+'일</b>'
    +' <em>('+esc(tenure)+')</em></div>';
+}
+function hasHalfLeave(staffId,date){
+  var ls=leavesFor(staffId,date);
+  for(var i=0;i<ls.length;i++){if(ls[i].type==='반차')return true;}
+  return false;
 }
 function mealDays(staffId,r){
   if(db.settings.mealMode==='급여포함')return 0;
@@ -2907,11 +3028,8 @@ function mealDays(staffId,r){
     if(seen[a.date])return;
     seen[a.date]=1;
     if(hasFullLeave(a.staffId,a.date))return;
-    if(db.settings.mealMode==='반차제외'){
-      var half=false;
-      db.leaves.forEach(function(l){if(l.staffId===staffId&&l.date===a.date&&l.type==='반차')half=true;});
-      if(half)return;
-    }
+    /* 반차(오전·오후·반차)를 쓴 날은 출퇴근 기록이 있어도 식대를 지급하지 않는다 */
+    if(hasHalfLeave(a.staffId,a.date))return;
     days++;
   });
   return days;
@@ -2943,21 +3061,36 @@ function hrSummary(base){
         if(l.date>=r.start&&l.date<=r.end)compUsedMonth+=(Number(l.hours)||0);
       }
     });
-    var md=mealDays(s.id,r);
+    /* 소진 수동 반영(조정) — 음수 = 소진 빼주기(잔여 증가), 양수 = 소진 추가 */
+    var compUsedAuto=compUsed,compAdj=0,compAdjMonth=0;
+    (s.leaveAdj||[]).forEach(function(aj){
+      if(!aj||aj.kind!=='comp')return;
+      var ah=Number(aj.hours)||0;
+      compAdj+=ah;
+      if(aj.date>=r.start&&aj.date<=r.end)compAdjMonth+=ah;
+    });
+    compUsed+=compAdj;compUsedMonth+=compAdjMonth;
+    var autoMd=mealDays(s.id,r);
+    var mealYm=String(r.start||'').slice(0,7);
+    var mlRec=(s.mealLedger&&s.mealLedger[mealYm])||null;
+    var md=mlRec?Math.max(0,Math.round(Number(mlRec.days)||0)):autoMd;
+    var mealPay=mlRec?Math.max(0,Math.round(Number(mlRec.amount)||0)):Math.round(autoMd*db.settings.mealRate);
     var grant=annualGrantOf(s,base),annualUsed=s.annualExempt?0:annualUsedOf(s.id,base);
+    var annualAdj=s.annualExempt?0:annualAdjOf(s.id,base);
     var cplan=annualCarryPlan(s,base),annualCarry=cplan.total,annualCarryBase=cplan.manual,annualCarryAuto=cplan.auto;
     var annualCredit=s.annualExempt?0:annualCreditOf(s.id,base);
-    var annualLeft=s.annualExempt?0:round1(grant+annualCarry+annualCredit-annualUsed);
+    var annualLeft=s.annualExempt?0:round3(grant+annualCarry+annualCredit-annualUsed);
     compAccrued=Math.round(compAccrued*100)/100;vacaAccrued=Math.round(vacaAccrued*100)/100;
     compUsed=Math.round(compUsed*100)/100;compUsedMonth=Math.round(compUsedMonth*100)/100;
+    compUsedAuto=Math.round(compUsedAuto*100)/100;compAdj=Math.round(compAdj*100)/100;compAdjMonth=Math.round(compAdjMonth*100)/100;
     var compInitial=compInitialOf(s);
     out.push({s:s,min:min,vacaMin:Math.round(vacaAccrued*60),accruedMin:Math.round(compAccrued*60),cnt:cnt,
       accrued:compAccrued,vacaAccrued:vacaAccrued,
       annualGrant:grant,annualCarry:annualCarry,annualCarryBase:annualCarryBase,annualCarryAuto:annualCarryAuto,annualCredit:annualCredit,
-      annualUsed:annualUsed,annualLeft:annualLeft,
-      compInitial:compInitial,compAccrued:compAccrued,compUsed:compUsed,compUsedMonth:compUsedMonth,
+      annualUsed:annualUsed,annualAdj:annualAdj,annualLeft:annualLeft,
+      compInitial:compInitial,compAccrued:compAccrued,compUsed:compUsed,compUsedAuto:compUsedAuto,compAdj:compAdj,compAdjMonth:compAdjMonth,compUsedMonth:compUsedMonth,
       compLeft:Math.round((compInitial+compAccrued-compUsed)*100)/100,
-      mealDays:md,mealPay:Math.round(md*db.settings.mealRate)});
+      mealDays:md,mealPay:mealPay,mealManual:!!mlRec,mealAutoDays:autoMd,mealAutoPay:Math.round(autoMd*db.settings.mealRate)});
   });
   return out;
 }
@@ -3071,7 +3204,7 @@ function remRowHTML(x){
    +(info.ended?'<span class="badge">기간 종료</span>':'')
    +(endSoon?'<span class="badge amber">만기 임박</span>':'')
    +'</div>'
-   +'<div class="rem-m">매월 '+r.dayOfMonth+'일 · '+esc(info.dueStr)+' ('+WD[info.due.getDay()]+')'
+   +'<div class="rem-m">'+remScheduleText(r,info)
    +fixAmtText(r)+' · '+esc(payTxt)+' · 알림 D-'+info.warn
    +(end?'<br>'+esc(end.label):'')
    +(r.memo?'<br>메모: '+acctTextHTML(r.memo,'reminder',r.id):'')
@@ -3144,8 +3277,7 @@ function renderSettings(){
     return '<option value="'+u+'"'+(Number(s.otUnit)===u?' selected':'')+'>'+u+'분</option>';
   }).join('');
   var mealOpts='<option value="급여포함"'+(s.mealMode==='급여포함'?' selected':'')+'>급여 포함 (별도 지급 없음)</option>'
-   +'<option value="근무일"'+(s.mealMode==='근무일'?' selected':'')+'>근무일 기준 (반차일 포함)</option>'
-   +'<option value="반차제외"'+(s.mealMode==='반차제외'?' selected':'')+'>근무일 기준 (반차일 제외)</option>';
+   +'<option value="근무일"'+(s.mealMode!=='급여포함'?' selected':'')+'>근무일 기준 (반차일 제외)</option>';
   p.innerHTML='<div class="set-h"><b>기본 설정</b><button class="x" type="button" data-act="settings" aria-label="닫기">✕</button></div>'
    +'<button class="wz-entry" type="button" data-act="wizOpen"><span class="ico">📥</span><span class="t"><b>엑셀 초기세팅</b><em>관리하던 품목·수가·거래처·직원 엑셀을 올리면 자동으로 채웁니다</em></span><span class="go">›</span></button>'
    +'<div class="grid2">'
@@ -3829,6 +3961,7 @@ function saleHistSumHTML(sum){
    +'</div>';
 }
 var HIST_LIMIT=10;
+var LGR_LIMIT=30;   /* 소진·적립 내역 기본 표시 건수 */
 var MAT_LIMIT=20;
 var VEND_LIMIT=12;
 function histMoreHTML(kind,total,shown,more){
@@ -5724,13 +5857,254 @@ function remApplied(r){
   });
   return found;
 }
+/* ---------- 📊 에이전트 수수료 취합 → 다음 달 말일 1회성 고정지출 ----------
+   대상 월(예: 2026-11) 매출 중 커미션(commission > 0)이 발생한 방문경로별로
+   건수·매출 합·커미션 합계를 저장 시점 값 그대로 취합한다.
+   예) 11월 라티스 30% → "라티스 11월 수수료" · 지급일 2026-12-31 (다음 달 말일)
+   · 같은 이름 또는 같은 (대상월, 업체) 항목이 이미 있으면 새로 만들지 않고 금액을 갱신한다.
+   · dueDate/endDate 를 지급일(다음 달 말일)로 두어 그날 하루만 유효한 1회성 항목이 된다
+     (지급일이 지나면 기간 종료로 자동 제외 — 다음 해에 같은 금액으로 반복되지 않음). */
+function commYMShift(ym,n){
+  var p=String(ym||'').split('-'),y=Number(p[0])||today().getFullYear(),m=(Number(p[1])||1)-1+n;
+  y+=Math.floor(m/12);m=((m%12)+12)%12;
+  return y+'-'+pad2(m+1);
+}
+function commMonthEnd(ym){
+  var p=String(ym||'').split('-'),y=Number(p[0]),m=Number(p[1])-1;
+  if(!(y>=1970&&m>=0&&m<=11))return '';
+  return y+'-'+pad2(m+1)+'-'+pad2(new Date(y,m+1,0).getDate());
+}
+function commYMLabel(ym){
+  var p=String(ym||'').split('-');
+  if(p.length!==2)return String(ym||'');
+  return p[0]+'년 '+(Number(p[1])||0)+'월';
+}
+function commDueOf(ym){return commMonthEnd(commYMShift(ym,1));}
+function commTargetMonths(){
+  var seen={},out=[];
+  function add(ym){if(!/^\d{4}-\d{2}$/.test(ym)||seen[ym])return;seen[ym]=1;out.push(ym);}
+  (db.sales||[]).forEach(function(sl){add(String(sl&&sl.date||'').slice(0,7));});
+  var t=today();
+  add(iso(new Date(t.getFullYear(),t.getMonth()-1,1)).slice(0,7));
+  add(iso(new Date(t.getFullYear(),t.getMonth(),1)).slice(0,7));
+  out.sort(function(a,b){return a<b?1:(a>b?-1:0);});
+  return out;
+}
+function commDefaultMonth(){
+  var t=today();
+  return iso(new Date(t.getFullYear(),t.getMonth()-1,1)).slice(0,7);
+}
+function commSettleTitle(name,ym){
+  var nm=String(name||'에이전시').trim();
+  if(nm.length>16)nm=nm.slice(0,16);
+  return nm+' '+(Number(String(ym).slice(5,7))||0)+'월 수수료';
+}
+function commSettleMemo(x,ym){
+  var m=Number(String(ym).slice(5,7))||0;
+  return m+'월 매출 '+x.cnt+'건 '+won(x.amount)+'원 · '+num(x.rate,1)+'% 자동 취합';
+}
+/* 대상 월의 방문경로(에이전트)별 커미션 취합 — 저장 시점 commission 기준
+   (일일 합계 마감의 agencyList 는 항목별로, 그 외 매출은 agencyId/agencyName + commission 으로 합산) */
+function commissionSettle(ym){
+  ym=String(ym||'');
+  var map={},order=[];
+  function pick(key,name,rate,aid){
+    if(!map[key]){map[key]={key:key,agencyId:aid||'',name:name||'에이전시',rate:Number(rate)||0,cnt:0,amount:0,commission:0};order.push(key);}
+    return map[key];
+  }
+  (db.sales||[]).forEach(function(sl){
+    if(!sl||String(sl.date||'').slice(0,7)!==ym)return;
+    if(sl.agencyList&&sl.agencyList.length){
+      sl.agencyList.forEach(function(a){
+        if(!a)return;
+        var c=Math.round(Number(a.commission)||0);
+        if(!(c>0))return;
+        var aid=String(a.id||'');if(aid==='AG0')aid='';
+        var nm=String(a.name||'에이전시');
+        var key=aid||('name:'+nm);
+        var x=pick(key,nm,a.rate,aid);
+        x.cnt+=(Number(a.count)||0)||1;
+        x.amount+=Number(a.amount)||0;
+        x.commission+=c;
+        if(!x.agencyId&&aid)x.agencyId=aid;
+      });
+      return;
+    }
+    var c2=Math.round(Number(sl.commission)||0);
+    if(!(c2>0))return;
+    var aid2=String(sl.agencyId||'');if(aid2==='AG0')aid2='';
+    var cur=aid2?agencyOf(aid2):null;
+    var nm2=String(cur?cur.name:(sl.agencyName||'에이전시'));
+    var key2=aid2||('name:'+nm2);
+    var x2=pick(key2,nm2,sl.agencyRate||(cur?cur.rate:0),aid2);
+    x2.cnt+=1;
+    x2.amount+=Number(sl.total)||0;
+    x2.commission+=c2;
+    if(!(x2.rate>0))x2.rate=Number(sl.agencyRate)||(cur?Number(cur.rate)||0:0);
+  });
+  var list=order.map(function(k){return map[k];});
+  list.forEach(function(x){
+    var cur=x.agencyId?agencyOf(x.agencyId):null;
+    if(cur&&cur.name)x.name=cur.name;
+    x.title=commSettleTitle(x.name,ym);
+  });
+  list.sort(function(a,b){return b.commission-a.commission;});
+  return list;
+}
+/* 이미 있는 정산 고정지출 찾기 — ① 같은 (대상월, 업체) ② 같은 이름(연도·지급월이 다르면 제외) */
+function commSettleFind(ym,x){
+  var title=x.title,dueYM=commDueOf(ym).slice(0,7),found=null;
+  (db.reminders||[]).forEach(function(r){
+    if(found||!r)return;
+    var rt=String(r.title||'').trim();
+    if(r.autoComm&&String(r.targetMonth||'')===ym){
+      if(x.agencyId&&String(r.agencyId||'')===x.agencyId){found=r;return;}
+      if(!x.agencyId&&String(r.agencyName||'')===x.name){found=r;return;}
+    }
+    if(rt===title){
+      if(r.targetMonth&&String(r.targetMonth)!==ym)return;
+      if(!r.targetMonth&&remOneOffDate(r)&&remOneOffDate(r).slice(0,7)!==dueYM)return;
+      found=r;
+    }
+  });
+  return found;
+}
+function commSettleRows(ym){
+  var due=commDueOf(ym);
+  return commissionSettle(ym).map(function(x){
+    var ex=commSettleFind(ym,x);
+    var status=ex?((Number(ex.amount)===x.commission&&String(ex.title||'')===x.title&&remOneOffDate(ex)===due)?'same':'update'):'new';
+    return {x:x,existing:ex,status:status,due:due,applied:ex?!!remApplied(ex):false,title:x.title,memo:commSettleMemo(x,ym)};
+  });
+}
+function commOpen(){
+  var st=view.commSettle;
+  if(st&&st.open){view.commSettle=null;render();return;}
+  view.commSettle={open:true,month:commDefaultMonth()};
+  view.fix=blankFix();view.fixConf=null;view.pending=null;
+  render();
+  setTimeout(function(){
+    var el=document.getElementById('commPanel');
+    if(el&&el.scrollIntoView){try{el.scrollIntoView({block:'start'});}catch(e){}}
+  },0);
+}
+function commClose(){view.commSettle=null;render();}
+function commMonthSet(v){
+  if(!view.commSettle)return;
+  v=String(v||'');
+  if(!/^\d{4}-\d{2}$/.test(v))return;
+  view.commSettle.month=v;render();
+}
+function commSettleApply(){
+  var st=view.commSettle;
+  if(!st||!st.open||!/^\d{4}-\d{2}$/.test(String(st.month||'')))return;
+  var ym=st.month,due=commDueOf(ym);
+  if(!validISODate(due)){toast('지급일을 계산할 수 없습니다','warn');return;}
+  if(due<todayStr()){toast('지급일('+due+')이 이미 지나 등록할 수 없습니다','warn');return;}
+  var rows=commSettleRows(ym);
+  if(!rows.length){toast('이 달에는 커미션이 발생한 방문경로가 없습니다','warn');return;}
+  var day=Number(due.slice(8,10))||31,added=0,updated=0,kept=0,appliedWarn=0;
+  rows.forEach(function(it){
+    var x=it.x,ex=it.existing;
+    if(ex){
+      var changed=(String(ex.title||'')!==it.title)||(Number(ex.amount)!==x.commission)||(remOneOffDate(ex)!==due)||
+        (String(ex.endDate||'')!==due)||(Number(ex.dayOfMonth)!==day)||(String(ex.memo||'')!==it.memo)||
+        (ex.category!=='고정지출')||(String(ex.targetMonth||'')!==ym)||(String(ex.agencyId||'')!==(x.agencyId||''))||
+        (String(ex.agencyName||'')!==x.name)||(ex.autoComm!==true);
+      ex.title=it.title;ex.amount=x.commission;ex.dayOfMonth=day;ex.dueDate=due;ex.endDate=due;
+      ex.category='고정지출';ex.memo=it.memo;ex.pay='계좌이체';ex.warnDays=Number(ex.warnDays)||5;
+      ex.variable=false;ex.autoComm=true;ex.targetMonth=ym;ex.agencyId=x.agencyId||'';ex.agencyName=x.name;
+      if(changed)updated++;else kept++;
+      if(it.applied)appliedWarn++;
+    }else{
+      db.reminders.push({id:'RM'+uid(),title:it.title,dayOfMonth:day,amount:x.commission,
+        category:'고정지출',warnDays:5,active:true,variable:false,pay:'계좌이체',memo:it.memo,
+        endDate:due,dueDate:due,autoComm:true,targetMonth:ym,agencyId:x.agencyId||'',agencyName:x.name});
+      added++;
+    }
+  });
+  if(added||updated)save('reminders');
+  render();
+  var msg='에이전트 수수료 취합 · 신규 '+added+'건'+(updated?' · 갱신 '+updated+'건':'')+(kept?' · 변동 없음 '+kept+'건':'');
+  if(appliedWarn)msg+=' · 이미 반영된 항목 '+appliedWarn+'건 금액 확인 필요';
+  toast(msg,appliedWarn?'warn':'ok');
+}
+function commSettleBarHTML(){
+  var open=!!(view.commSettle&&view.commSettle.open);
+  return '<div class="comm-bar">'
+   +'<button class="mini'+(open?'':' plus')+'" type="button" data-act="commOpen">'+(open?'📊 에이전트 수수료 취합 접기':'📊 에이전트 수수료 취합')+'</button>'
+   +'<span class="note">월 매출의 방문경로별 커미션을 취합해 <b>다음 달 말일</b> 지급하는 1회성 고정지출로 등록합니다 (예: 라티스 11월 수수료 → 12/31).</span>'
+   +'</div>';
+}
+function commSettlePanelHTML(){
+  var st=view.commSettle;
+  if(!st||!st.open)return '';
+  var ym=st.month||commDefaultMonth();
+  var months=commTargetMonths();
+  if(months.indexOf(ym)<0){months.push(ym);months.sort(function(a,b){return a<b?1:(a>b?-1:0);});}
+  var curYM=todayStr().slice(0,7);
+  var opts=months.map(function(m){
+    var lab=commYMLabel(m)+(m===curYM?' (진행 중)':'');
+    return '<option value="'+esc(m)+'"'+(m===ym?' selected':'')+'>'+esc(lab)+'</option>';
+  }).join('');
+  var due=commDueOf(ym),dueD=parseISO(due);
+  var rows=commSettleRows(ym);
+  var past=due<todayStr();
+  var totAmt=0,totComm=0;
+  rows.forEach(function(it){totAmt+=it.x.amount;totComm+=it.x.commission;});
+  var mnum=Number(String(ym).slice(5,7))||0;
+  var h='<div class="comm-panel" id="commPanel">'
+   +'<div class="remf-h" style="margin-bottom:6px"><b>📊 에이전트 수수료 취합 → 다음 달 말일 고정지출</b><button class="x" type="button" data-act="commClose" aria-label="닫기">✕</button></div>'
+   +'<div class="grid2">'
+   +'<label class="fld"><span>대상 월 (실적이 발생한 달)</span><select id="commMonth" aria-label="대상 월">'+opts+'</select></label>'
+   +'<div class="fld"><span>지급 기준일 (다음 달 말일 · 1회성)</span><div class="note" style="margin:0;padding:8px 0"><b>'+(validISODate(due)?esc(due)+' ('+WD[dueD.getDay()]+')':'-')+'</b> · '+esc(commYMLabel(ym))+' 실적분</div></div>'
+   +'</div>';
+  if(past){
+    h+='<div class="warn-note" role="note">⚠️ 지급일('+esc(due)+')이 이미 지나 이 달은 고정지출로 등록할 수 없습니다. 이미 지난 실적은 지출입력에 직접 기록해 주세요.</div>';
+  }else if(ym===curYM){
+    h+='<div class="warn-note" role="note">⏳ '+esc(commYMLabel(ym))+'은 아직 진행 중인 달입니다. 월이 끝난 뒤 취합하면 확정 금액이 됩니다.</div>';
+  }
+  if(!rows.length){
+    h+='<div class="empty" style="margin-top:8px"><b>커미션이 발생한 방문경로가 없습니다</b><span>'+esc(commYMLabel(ym))+' 매출 중 커미션(수수료)이 0보다 큰 방문경로가 없습니다.</span></div>';
+  }else{
+    h+='<table class="comm-tbl" aria-label="에이전트별 커미션 취합 내역">'
+      +'<thead><tr><th>방문경로(에이전트)</th><th>요율</th><th>건수</th><th>매출 합</th><th>커미션 합계</th><th>상태</th></tr></thead><tbody>'
+      +rows.map(function(it){
+        var x=it.x,stTxt,stCls='badge';
+        if(it.status==='new'){stTxt='신규 등록';stCls='badge ok';}
+        else if(it.status==='update'){stTxt='금액 갱신';stCls='badge amber';}
+        else {stTxt='동일 (유지)';}
+        if(it.applied)stTxt+=' · 반영됨';
+        return '<tr>'
+          +'<td><span class="nm">'+esc(x.name)+'</span><br><span class="sub">'+esc(it.title)+'</span></td>'
+          +'<td>'+num(x.rate,1)+'%</td>'
+          +'<td>'+num(x.cnt,0)+'건</td>'
+          +'<td>'+won(x.amount)+'</td>'
+          +'<td><b>'+won(x.commission)+'</b></td>'
+          +'<td><span class="'+stCls+'">'+esc(stTxt)+'</span></td>'
+          +'</tr>';
+      }).join('')
+      +'</tbody><tfoot><tr><td>합계 '+rows.length+'곳</td><td></td><td></td><td>'+won(totAmt)+'</td><td>'+won(totComm)+'</td><td></td></tr></tfoot></table>';
+    if(rows.some(function(it){return it.applied;})){
+      h+='<div class="warn-note" role="note">⚠️ 이미 지출로 반영된 항목이 있습니다. 금액이 바뀌었다면 지출입력에 반영된 금액도 함께 확인해 주세요.</div>';
+    }
+  }
+  var varRem=null;
+  (db.reminders||[]).forEach(function(r){if(!varRem&&r&&!r.autoComm&&/에이전시\s*수수료/.test(String(r.title||'')))varRem=r;});
+  if(varRem)h+='<p class="note">참고: 기존 변동금액 항목 <b>'+esc(varRem.title)+'</b>(매월 '+(Number(varRem.dayOfMonth)||'')+'일)이 따로 있습니다. 이번 취합은 업체별 1회성 항목으로 만들어지니, 같은 달에 양쪽을 모두 지출 반영하면 이중 계상될 수 있습니다.</p>';
+  h+='<p class="note">커미션은 매출 저장 시점에 기록된 방문경로 요율·금액 그대로 합산합니다. 등록되는 고정지출은 <b>{에이전트명} '+mnum+'월 수수료</b> 이름으로 <b>'+esc(due)+'</b> 하루만 지급하는 1회성 항목이며(지급일이 지나면 자동 종료), 같은 이름·같은 대상월·업체 항목이 이미 있으면 새로 만들지 않고 금액만 갱신합니다.</p>'
+   +'<button class="btn-primary" type="button" data-act="commApply"'+(past||!rows.length?' disabled':'')+' style="margin-top:9px">'+(past?'지급일이 지나 등록 불가':(mnum+'월 수수료 → 다음 달 말일('+due+') 고정지출에 일괄 등록'))+'</button>'
+   +'</div>';
+  return h;
+}
 function fixCard(){
   var list=remList();
   var applied=0,ended=0,soonEnd=0;
   list.forEach(function(x){if(remApplied(x.r))applied++;if(x.info.ended)ended++;if(x.r.active!==false&&x.info.end&&x.info.end.soon)soonEnd++;});
   var h='<div class="card" id="fixCard" style="margin-top:12px">'
    +'<div class="card-h"><b>📌 고정지출 등록 (마감일 설정)</b><span class="cnt">'+list.length+'개 · 이번 달 반영 '+applied+' · 기간 종료 '+ended+(soonEnd?' · 만기 임박 '+soonEnd:'')+' · 🔔 알림 센터 연동</span></div>'
-   +'<p class="note" style="margin-top:0">매월 납부할 고정지출은 <b>매월 납부일(1~31일)</b>을, 장비 할부·리스·약정처럼 끝나는 날이 있는 항목은 <b>기간 마감일 / 종료일(YYYY-MM-DD, 선택)</b>을 함께 적습니다. 급여·세금처럼 매월 금액이 달라지는 항목은 <b>매월 변동금액 (확정 시 입력)</b>을 체크해 두면 금액 0원으로 저장되고, 매월 [이번 달 지출 반영]에서 그 달 확정 금액을 입력해 반영합니다. 등록·수정한 내용은 우측 상단 🔔 알림 센터의 D-Day·만기 알림에 바로 반영됩니다.</p>';
+   +'<p class="note" style="margin-top:0">매월 납부할 고정지출은 <b>매월 납부일(1~31일)</b>을, 장비 할부·리스·약정처럼 끝나는 날이 있는 항목은 <b>기간 마감일 / 종료일(YYYY-MM-DD, 선택)</b>을 함께 적습니다. 급여·세금처럼 매월 금액이 달라지는 항목은 <b>매월 변동금액 (확정 시 입력)</b>을 체크해 두면 금액 0원으로 저장되고, 매월 [이번 달 지출 반영]에서 그 달 확정 금액을 입력해 반영합니다. 등록·수정한 내용은 우측 상단 🔔 알림 센터의 D-Day·만기 알림에 바로 반영됩니다.</p>'
+   +commSettleBarHTML()+commSettlePanelHTML();
   if(!list.length){
     h+='<div class="empty" style="margin-top:8px"><b>등록된 고정지출이 없습니다</b><span>아래 ＋ 고정지출 추가로 매월 납부일·기간 마감일을 등록해 보세요.</span></div>';
   }else{
@@ -5754,13 +6128,13 @@ function fixRowHTML(x){
    +(info.ended?'<span class="badge">기간 종료</span>':'')
    +(endSoon?'<span class="badge amber">만기 임박</span>':'')
    +'</div>'
-   +'<div class="rem-m">매월 '+r.dayOfMonth+'일 · '+esc(info.dueStr)+' ('+WD[info.due.getDay()]+')'
+   +'<div class="rem-m">'+remScheduleText(r,info)
    +fixAmtText(r)+' · '+esc(payTxt)
    +(end?'<br>'+esc(end.label):'')
    +(r.memo?'<br>메모: '+acctTextHTML(r.memo,'reminder',r.id):'')
    +'</div>'
    +'<div class="rem-a">'
-   +fixApplyActHTML(r,info,'<span class="badge">기간 종료 · 반영 대상 아님</span>')
+   +fixApplyActHTML(r,info,remIsOneOff(r)?'<span class="badge">지급일 지남 · 종료</span>':'<span class="badge">기간 종료 · 반영 대상 아님</span>')
    +'<button class="mini" type="button" data-act="fixEdit" data-id="'+esc(r.id)+'">수정</button>'
    +'<button class="mini" type="button" data-act="remActive" data-id="'+esc(r.id)+'">'+(off?'알림 켜기':'알림 끄기')+'</button>'
    +'<button class="mini danger" type="button" data-act="confirmRem" data-id="'+esc(r.id)+'">삭제</button>'
@@ -5786,6 +6160,7 @@ function fixFormHTML(){
    +'<label class="fld span2"><span>메모 (선택)</span><input type="text" id="fixMemo" maxlength="40" value="'+esc(f.memo||'')+'" placeholder="예: 장비 36개월 할부 · 24회차 남음"></label>'
    +'</div>'
    +'<p class="note">매월 금액이 달라지는 항목(급여·세금·관리비 등)은 <b>매월 변동금액 (확정 시 입력)</b>을 체크해 두면 금액 0원으로 저장되고, 매월 [이번 달 지출 반영]에서 그 달 확정 금액을 입력해 반영합니다.</p>'
+   +(f.id&&remIsOneOff(remById(f.id))?'<p class="note">이 항목은 <b>1회성 정산 고정지출</b>입니다 · 지급일 <b>'+esc(remOneOffDate(remById(f.id)))+'</b> 하루만 지급하고 지급일이 지나면 자동 종료되어 다음 달에 반복되지 않습니다. 금액·메모·결제수단은 여기서 고칠 수 있습니다.</p>':'')
    +'<button class="btn-primary" type="button" data-act="fixSave">'+(f.id?'수정 저장':'등록')+'</button>'
    +'<p class="err" id="fixErr"></p>'
    +'</div>';
@@ -5835,9 +6210,11 @@ function fixSave(){
   save('reminders');
   view.fix=blankFix();
   render();
-  var info=remInfo(target||rec);
+  var savedRec=target||rec;
+  var info=remInfo(savedRec);
   var e2=info.end;
-  toast((target?'고정지출을 수정했습니다':'고정지출을 등록했습니다')+' · '+title+' 매월 '+day+'일'+(e2?(' · 만기 '+e2.date):'')+' · '+info.dday,'ok');
+  var schedTxt=remIsOneOff(savedRec)?(' · 지급일 '+remOneOffDate(savedRec)):(' 매월 '+day+'일');
+  toast((target?'고정지출을 수정했습니다':'고정지출을 등록했습니다')+' · '+title+schedTxt+(e2?(' · 만기 '+e2.date):'')+' · '+info.dday,'ok');
 }
 function remById(id){
   var r=null;
@@ -5855,6 +6232,7 @@ function fixVarBadge(r){
 }
 function fixAmtText(r){
   var amt=Number(r&&r.amount)||0;
+  if(remIsOneOff(r))return amt>0?' · 지급액 <b>'+won(amt)+'원</b>':' · 지급액 미정';
   if(remVariable(r))return amt>0?' · 예상 <b>'+won(amt)+'원</b> · 매월 변동':' · 매월 확정 금액 입력';
   if(amt>0)return ' · 예상 <b>'+won(amt)+'원</b>';
   return ' · 매월 확정 금액 입력';
@@ -5868,16 +6246,24 @@ function fixApplyActHTML(r,info,endedTxt){
   return h;
 }
 function fixConfDateDefault(r){
+  if(remIsOneOff(r)){var od=remOneOffDate(r);return od<=todayStr()?od:todayStr();}
   var t=today();
   var due=monthDate(t.getFullYear(),t.getMonth(),r.dayOfMonth);
   var date=iso(due);if(date>todayStr())date=todayStr();
   return date;
 }
+/* 1회성 항목은 지급일이 속한 달이 되어야 지출로 반영할 수 있다(미래 달 지출 선반영 금지) */
+function remOneOffPayBlock(r){
+  if(!remIsOneOff(r))return '';
+  var od=remOneOffDate(r),ym=remMonthKey();
+  if(od.slice(0,7)>ym)return '지급일('+od+')이 속한 달('+(Number(od.slice(5,7)))+'월)이 되면 지출로 반영할 수 있습니다.';
+  return '';
+}
 function fixConfHTML(r){
   var c=view.fixConf;
   if(!c||c.id!==(r&&r.id))return '';
   return '<div class="fix-conf" id="fixConfBox">'
-   +'<div class="fix-conf-h"><b>이번 달 확정 금액 입력</b><span>'+esc(r.title)+' · 매월 '+r.dayOfMonth+'일</span></div>'
+   +'<div class="fix-conf-h"><b>이번 달 확정 금액 입력</b><span>'+esc(r.title)+' · '+(remIsOneOff(r)?('1회성 '+esc(remOneOffDate(r))):('매월 '+r.dayOfMonth+'일'))+'</span></div>'
    +'<div class="grid2">'
    +'<label class="fld"><span>확정 금액 (원)</span><input type="text" inputmode="numeric" id="fixConfAmount" value="'+(Number(c.amount)?won(c.amount):'')+'" placeholder="예: 54,370,031"></label>'
    +'<label class="fld"><span>반영 날짜 (이번 달 · 오늘까지)</span><input type="date" id="fixConfDate" min="'+esc(remMonthKey()+'-01')+'" max="'+esc(todayStr())+'" value="'+esc(c.date||'')+'"></label>'
@@ -5904,6 +6290,7 @@ function fixApplyAmt(id){
   var ei=endInfo(r);
   if(ei&&ei.ended){toast('기간이 종료된 항목은 지출로 반영할 수 없습니다','warn');return;}
   if(remApplied(r)){toast('이미 이번 달에 반영했습니다','warn');return;}
+  var blkAmt=remOneOffPayBlock(r);if(blkAmt){toast(blkAmt,'warn');return;}
   fixApplyOpen(r);
 }
 function fixConfirmApply(){
@@ -5936,12 +6323,14 @@ function fixApply(id){
   var ei=endInfo(r);
   if(ei&&ei.ended){toast('기간이 종료된 항목은 지출로 반영할 수 없습니다','warn');return;}
   if(remApplied(r)){toast('이미 이번 달에 반영했습니다','warn');return;}
+  var blkFly=remOneOffPayBlock(r);if(blkFly){toast(blkFly,'warn');return;}
   if(remInlineAmt(r)){fixApplyOpen(r);return;}
   var amt=Math.round(Number(r.amount)||0);
   if(amt<=0){toast('금액이 0원인 항목은 반영할 수 없습니다. 먼저 금액을 입력해 주세요.','warn');return;}
   var ym=remMonthKey();
-  var due=monthDate(today().getFullYear(),today().getMonth(),r.dayOfMonth);
-  var date=iso(due);if(date>todayStr())date=todayStr();
+  var date;
+  if(remIsOneOff(r)){var odFly=remOneOffDate(r);date=odFly<=todayStr()?odFly:todayStr();}
+  else{var due=monthDate(today().getFullYear(),today().getMonth(),r.dayOfMonth);date=iso(due);if(date>todayStr())date=todayStr();}
   var cat=EXP_CATS.indexOf(r.category)>=0?r.category:'기타';
   var pay=PAYS.indexOf(r.pay)>=0?r.pay:'계좌이체';
   var memo=(r.title+(r.memo?' · '+r.memo:'')).slice(0,80);
@@ -7418,10 +7807,10 @@ function paneHr(){
    +hrvCardHTML(sum)
    +hrSubTabsHTML()
    +hrPanelHTML('att', uploadCard()+attCard())
-   +hrPanelHTML('leave', leaveCard())
+   +hrPanelHTML('leave', leaveCard()+leaveAdjCard()+leaveLedgerCard())
    +hrPanelHTML('staff', staffCard())
-   +hrPanelHTML('policy', compCard()+mealCard(sum))
-   +'<p class="note" style="margin-top:12px">시간외 = 실제 퇴근 − 기준 퇴근(반차·보상휴가 사용일은 사용시간만큼 기준 퇴근이 앞당겨짐)을 '+db.settings.otUnit+'분 단위로 절사. 세콤 건별로 <b>수당 정산</b>이면 이번 달 시간외 시간으로만 집계되고, <b>보상휴가 적립</b>이면 초과시간 ÷ 60 × '+num(compMultiplier(),1)+'배가 잔여 보상휴가에 쌓입니다. 연차는 입사일 기준 자동 발생(1년 미만 만 개월 × 1일 · 1~3년 15일 · 3년 이상 15일+가산, 최대 25일)에 <b>이월·조정 연차</b>와 현재 연차기간의 <b>대체근무</b>를 더하고, 기간 안의 연차 1.0일 · 반차 0.5일만 차감합니다(잔여 = 발생 + 이월·조정 + 대체 − 사용). 엑셀에서 가져온 4분기 근태는 원본의 <b>발생(적립)</b>·<b>소진(사용)</b> 시간을 그대로 보관해 잔여 보상휴가 = 기초 보상휴가 + 적립 − 사용으로 맞춥니다. 식대는 출근 기록이 있는 날을 기준으로 계산합니다. 근속 1년 이상 직원은 입사 주년이 지나면 직전 연차 잔여(+)가 자동 이월됩니다(1년 미만 월차 기간은 자동 이월 제외).</p>'
+   +hrPanelHTML('policy', mealLedgerCard()+mealCard(sum)+compCard())
+   +'<p class="note" style="margin-top:12px">시간외 = 실제 퇴근 − 기준 퇴근(반차·보상휴가 사용일은 사용시간만큼 기준 퇴근이 앞당겨짐)을 '+db.settings.otUnit+'분 단위로 절사. 세콤 건별로 <b>수당 정산</b>이면 이번 달 시간외 시간으로만 집계되고, <b>보상휴가 적립</b>이면 초과시간 ÷ 60 × '+num(compMultiplier(),1)+'배가 잔여 보상휴가에 쌓입니다. 연차는 입사일 기준 자동 발생(1년 미만 만 개월 × 1일 · 1~3년 15일 · 3년 이상 15일+가산, 최대 25일)에 <b>이월·조정 연차</b>와 현재 연차기간의 <b>대체근무</b>를 더하고, 기간 안의 연차 1.0일 · 반차 0.5일만 차감합니다(잔여 = 발생 + 이월·조정 + 대체 − 사용). 엑셀에서 가져온 4분기 근태는 원본의 <b>발생(적립)</b>·<b>소진(사용)</b> 시간을 그대로 보관해 잔여 보상휴가 = 기초 보상휴가 + 적립 − 사용으로 맞춥니다. 식대는 출근 기록이 있는 날을 기준으로 자동 계산하며 연차·경조휴가·<b>반차일은 지급하지 않습니다</b>. 출퇴근 기록이 없는 직원·원장님 식대는 <b>🍱 식대·지급 기준</b> 탭의 <b>월별 식대 지급대장</b>에서 월별로 수동 입력할 수 있습니다(수동 입력값이 있으면 그 달 자동 계산보다 우선). 근속 1년 이상 직원은 입사 주년이 지나면 직전 연차 잔여(+)가 자동 이월됩니다(1년 미만 월차 기간은 자동 이월 제외).</p>'
    +'</section>';
 }
 /* ---------- 근태·연차 하위 섹션 전환 (근태 기록 / 연차·휴가 / 직원 관리 / 지급 기준) ---------- */
@@ -7435,7 +7824,7 @@ function hrSubTabsHTML(){
     ['att','📅 근태 기록','세콤 올리기 · '+db.attendance.length+'건'],
     ['leave','🌴 연차·휴가','등록 · 최근 '+db.leaves.length+'건'],
     ['staff','👤 직원 관리',db.staff.length+'명 · 추가·수정'],
-    ['policy','⚙️ 지급 기준','보상휴가 배율 · 식대']
+    ['policy','🍱 식대·지급 기준','식대 지급대장 · 보상휴가 배율']
   ];
   return '<div class="hrseg" role="group" aria-label="근태·연차 하위 메뉴">'+items.map(function(x){
     var on=cur===x[0];
@@ -7450,7 +7839,7 @@ function hrNegBannerHTML(sum){
   var neg=(sum||[]).filter(function(x){return x.s&&!x.s.annualExempt&&(x.annualLeft<0||x.compLeft<0);});
   if(!neg.length)return '';
   return '<div class="neg-alert" role="alert">⚠️ 연차·보상휴가 잔여가 음수인 직원 '+neg.length+'명 — 확인 필요<span>'
-   +neg.slice(0,5).map(function(x){var p=[];if(x.annualLeft<0)p.push('연차 '+num(x.annualLeft,1)+'일');if(x.compLeft<0)p.push('보상 '+num(x.compLeft,1)+'h');return esc(x.s.name)+' '+p.join('·');}).join(' / ')
+   +neg.slice(0,5).map(function(x){var p=[];if(x.annualLeft<0)p.push('연차 '+num(x.annualLeft,3)+'일');if(x.compLeft<0)p.push('보상 '+num(x.compLeft,2)+'h');return esc(x.s.name)+' '+p.join('·');}).join(' / ')
    +(neg.length>5?' 외':'')+' · 휴가·입사일·이월 연차·근태 기록을 확인하세요.</span></div>';
 }
 function hrvList(sum){
@@ -7500,9 +7889,9 @@ function hrvTenure(s){
 function hrvRowHTML(x){
   var total=Math.round(((Number(x.annualGrant)||0)+(Number(x.annualCarry)||0)+(Number(x.annualCredit)||0))*10)/10;
   return '<tr>'+hrvWhoHTML(x.s)
-   +'<td class="hrv-num"><b class="num'+(x.annualLeft<0?' hot':'')+'">'+num(x.annualLeft,1)+'</b><small>일</small></td>'
-   +'<td class="hrv-num hrv-use"><span class="num">'+num(x.annualUsed,1)+'</span><i>/</i><span class="num">'+num(total,1)+'</span><small>일</small></td>'
-   +'<td class="hrv-num"><b class="num'+(x.compLeft<0?' hot':'')+'">'+num(x.compLeft,1)+'</b><small>h</small></td>'
+   +'<td class="hrv-num"><b class="num'+(x.annualLeft<0?' hot':'')+'">'+num(x.annualLeft,3)+'</b><small>일</small></td>'
+   +'<td class="hrv-num hrv-use"><span class="num">'+num(x.annualUsed,3)+'</span><i>/</i><span class="num">'+num(total,3)+'</span><small>일</small></td>'
+   +'<td class="hrv-num"><b class="num'+(x.compLeft<0?' hot':'')+'">'+num(x.compLeft,2)+'</b><small>h</small></td>'
    +hrvStHTML(x)+'</tr>';
 }
 /* 자세히 보기 행 — 연차(발생·이월·조정·대체·사용·잔여) / 보상휴가(적립·소진·잔여) + 이번 달·식대·근무 메타 줄 */
@@ -7510,22 +7899,23 @@ function hrSumRowHTML(x){
   var s=x.s;
   var acc=Math.round(((Number(x.compInitial)||0)+(Number(x.compAccrued)||0))*10)/10;
   var cdet=(x.annualCarryAuto>0||x.annualCarryBase>0)
-    ?'<small style="display:block;font-size:9px;color:var(--sub);font-weight:500">기초 '+num(x.annualCarryBase||0,1)+' + 자동 '+num(x.annualCarryAuto||0,1)+'</small>':'';
+    ?'<small style="display:block;font-size:9px;color:var(--sub);font-weight:500">기초 '+num(x.annualCarryBase||0,3)+' + 자동 '+num(x.annualCarryAuto||0,3)+'</small>':'';
   return '<tr class="hrv-main">'+hrvWhoHTML(s)
-   +'<td class="hrv-num">'+num(x.annualGrant,1)+'</td>'
-   +'<td class="hrv-num">'+num(x.annualCarry,1)+cdet+'</td>'
-   +'<td class="hrv-num">'+num(x.annualCredit,1)+'</td>'
-   +'<td class="hrv-num">'+num(x.annualUsed,1)+'</td>'
-   +'<td class="hrv-num hrv-strong"><b class="num'+(x.annualLeft<0?' hot':'')+'">'+num(x.annualLeft,1)+'</b><small>일</small></td>'
-   +'<td class="hrv-num">+'+num(acc,1)+'</td>'
-   +'<td class="hrv-num">−'+num(x.compUsed,1)+'</td>'
-   +'<td class="hrv-num hrv-strong"><b class="num'+(x.compLeft<0?' hot':'')+'">'+num(x.compLeft,1)+'</b><small>h</small></td>'
+   +'<td class="hrv-num">'+num(x.annualGrant,3)+'</td>'
+   +'<td class="hrv-num">'+num(x.annualCarry,3)+cdet+'</td>'
+   +'<td class="hrv-num">'+num(x.annualCredit,3)+'</td>'
+   +'<td class="hrv-num">'+num(x.annualUsed,3)+'</td>'
+   +'<td class="hrv-num hrv-strong"><b class="num'+(x.annualLeft<0?' hot':'')+'">'+num(x.annualLeft,3)+'</b><small>일</small></td>'
+   +'<td class="hrv-num">+'+num(acc,2)+'</td>'
+   +'<td class="hrv-num">−'+num(x.compUsed,2)+'</td>'
+   +'<td class="hrv-num hrv-strong"><b class="num'+(x.compLeft<0?' hot':'')+'">'+num(x.compLeft,2)+'</b><small>h</small></td>'
    +hrvStHTML(x)+'</tr>'
    +'<tr class="hrv-dtr"><td colspan="10"><div class="hrv-meta">'
-   +'<span><em>이번 달</em> 시간외 <b>'+hhmm(x.min)+'</b> · 보상 적립 <b>+'+num(x.vacaAccrued,1)+'h</b> · 보상 사용 <b>'+num(x.compUsedMonth,1)+'h</b></span>'
+   +'<span><em>이번 달</em> 시간외 <b>'+hhmm(x.min)+'</b> · 보상 적립 <b>+'+num(x.vacaAccrued,1)+'h</b> · 보상 사용 <b>'+num(x.compUsedMonth,2)+'h</b></span>'
+   +(((Number(x.annualAdj)||0)||(Number(x.compAdj)||0))?'<span><em>수동 반영</em> '+(Number(x.annualAdj)?('연차 '+((x.annualAdj<0?'−':'+')+num(Math.abs(x.annualAdj),3))+'일 '):'')+(Number(x.compAdj)?('보상 '+((x.compAdj<0?'−':'+')+num(Math.abs(x.compAdj),2))+'h'):'')+'</span>':'')
    +'<span><em>식대</em> <b>'+x.mealDays+'일 · '+won(x.mealPay)+'원</b></span>'
    +'<span><em>근무</em> '+(s.start?esc(s.start)+'–'+esc(s.end||''):'미등록')+' · 입사 '+(s.joinDate?esc(s.joinDate)+' ('+esc(hrvTenure(s))+')':'미등록')+'</span>'
-   +'<span><em>연차 이월</em> 기초 '+num(x.annualCarryBase||0,1)+'일 + 자동 '+num(x.annualCarryAuto||0,1)+'일</span>'
+   +'<span><em>연차 이월</em> 기초 '+num(x.annualCarryBase||0,3)+'일 + 자동 '+num(x.annualCarryAuto||0,3)+'일</span>'
    +'</div></td></tr>';
 }
 function hrvCardHTML(sum){
@@ -7567,17 +7957,17 @@ function mealCard(sum){
   var s=db.settings,days=0,pay=0;
   sum.forEach(function(x){days+=x.mealDays;pay+=x.mealPay;});
   var opts=[['급여포함','급여 포함','식대가 급여에 포함 · 별도 지급 없음'],
-            ['근무일','근무일 기준 (반차일 포함)','출근 기록이 있는 날 모두 지급'],
-            ['반차제외','근무일 기준 (반차일 제외)','출근했어도 반차를 쓴 날은 제외']];
+            ['근무일','근무일 기준 (반차일 제외)','출근 기록이 있는 날 지급 · 반차일은 항상 제외']];
+  var curMeal=(s.mealMode==='급여포함')?'급여포함':'근무일';
   return '<div class="card"><div class="card-h"><b>식대 지급 기준</b><span class="cnt">이번 달 '+days+'일 · '+won(pay)+'원</span></div>'
-   +'<div class="mealopts">'+opts.map(function(o){
-      return '<button class="mopt" type="button" data-act="mealMode" data-v="'+o[0]+'" aria-pressed="'+(s.mealMode===o[0]?'true':'false')+'"><b>'+o[1]+'</b><span>'+o[2]+'</span></button>';
+   +'<div class="mealopts" style="grid-template-columns:1fr 1fr">'+opts.map(function(o){
+      return '<button class="mopt" type="button" data-act="mealMode" data-v="'+o[0]+'" aria-pressed="'+(curMeal===o[0]?'true':'false')+'"><b>'+o[1]+'</b><span>'+o[2]+'</span></button>';
     }).join('')+'</div>'
    +'<div class="mgrid2">'
    +'<label class="fld"><span>1일 식대 단가 (원)</span><input type="text" inputmode="numeric" id="hrMealRate" value="'+won(s.mealRate)+'"></label>'
    +'<div class="mealsum"><span>이번 달 예상 식대</span><b class="num">'+won(pay)+'</b><em>'+days+'일 × '+won(s.mealRate)+'원</em></div>'
    +'</div>'
-   +'<p class="note">출근 기록과 연차·반차 등록을 기준으로 직원별 식대 인정일과 금액을 자동 계산합니다. 정책이나 단가를 바꾸면 위 정산표와 합계가 바로 다시 계산됩니다.</p></div>';
+   +'<p class="note">출근 기록과 연차·반차 등록을 기준으로 직원별 식대 인정일과 금액을 자동 계산합니다. <b>연차·경조휴가·반차를 쓴 날은 식대를 지급하지 않습니다</b>(반차는 지급 기준과 관계없이 제외). 정책이나 단가를 바꾸면 위 정산표와 합계가 바로 다시 계산됩니다.</p></div>';
 }
 function uploadCard(){
   return '<div class="card"><div class="card-h"><b>세콤 출퇴근 올리기</b><span class="cnt">CSV · TXT · 엑셀 붙여넣기</span></div>'
@@ -7658,7 +8048,7 @@ function attCard(){
    +attAddHTML()
    +body
    +moreHtml
-   +'<p class="note">세콤 기록은 그대로 근거로 두고, 예외 건은 ✏️ 수정으로 시간·사유만 고칩니다. 고친 기록에는 <b>수정됨</b> 표시와 사유가 남고, 시간외·보상휴가·식대는 저장 즉시 다시 계산됩니다.</p>'
+   +'<p class="note">세콤 기록은 그대로 근거로 두고, 예외 건은 ✏️ 수정으로 시간·사유만 고칩니다. 고친 기록에는 <b>수정됨</b> 표시와 사유가 남고, 시간외·보상휴가·식대는 저장 즉시 다시 계산됩니다. 시간 칸은 키보드로 숫자만 쳐도 됩니다(예: <b>0930</b> → 09:30, <b>1830</b> → 18:30, <b>930</b> → 09:30).</p>'
    +'</div>';
 }
 function attDup(staffId,date){
@@ -7678,8 +8068,8 @@ function attAddHTML(){
   return '<div class="addbox att-add" id="attAddBox">'
    +'<label class="fld span2"><span>직원</span><select id="attStaff">'+opts+'</select></label>'
    +'<label class="fld"><span>날짜</span><input type="date" id="attDate" value="'+esc(f.date)+'"></label>'
-   +'<label class="fld"><span>출근시간</span><input type="time" id="attIn" value="'+esc(f.in)+'"></label>'
-   +'<label class="fld"><span>퇴근시간 (선택)</span><input type="time" id="attOut" value="'+esc(f.out)+'"></label>'
+   +'<label class="fld"><span>출근시간 (숫자만 0930)</span><input type="text" inputmode="numeric" autocomplete="off" maxlength="5" data-time="1" id="attIn" value="'+esc(f.in)+'" placeholder="0930"></label>'
+   +'<label class="fld"><span>퇴근시간 (선택 · 1830)</span><input type="text" inputmode="numeric" autocomplete="off" maxlength="5" data-time="1" id="attOut" value="'+esc(f.out)+'" placeholder="1830"></label>'
    +'<label class="fld span2"><span>사유 메모 (선택)</span><input type="text" id="attNote" maxlength="40" value="'+esc(f.note)+'" placeholder="예: 지문 미타각 확인, 협의 조퇴"></label>'
    +(dup?'<p class="wz-warn">이 날짜에 이미 '+esc(staffOf(f.staffId)?staffOf(f.staffId).name:'')+' 근태 기록이 있습니다 · 저장하면 그 기록을 덮어씁니다.</p>':'')
    +'<button class="btn-teal span2" type="button" data-act="attAdd">근태 추가</button>'
@@ -7708,8 +8098,8 @@ function attEditHTML(a,s){
   var m=otMinutes(probe);
   return '<div class="att-e">'
    +'<div class="grid2">'
-   +'<label class="fld"><span>출근시간</span><input type="time" data-att="in" data-id="'+esc(a.id)+'" value="'+esc(d.in)+'"></label>'
-   +'<label class="fld"><span>퇴근시간</span><input type="time" data-att="out" data-id="'+esc(a.id)+'" value="'+esc(d.out)+'"></label>'
+   +'<label class="fld"><span>출근시간 (숫자만 0930)</span><input type="text" inputmode="numeric" autocomplete="off" maxlength="5" data-time="1" data-att="in" data-id="'+esc(a.id)+'" value="'+esc(d.in)+'" placeholder="0930"></label>'
+   +'<label class="fld"><span>퇴근시간 (숫자만 1830)</span><input type="text" inputmode="numeric" autocomplete="off" maxlength="5" data-time="1" data-att="out" data-id="'+esc(a.id)+'" value="'+esc(d.out)+'" placeholder="1830"></label>'
    +'<label class="fld span2"><span>조정 사유 메모</span><input type="text" maxlength="40" data-att="note" data-id="'+esc(a.id)+'" value="'+esc(d.note)+'" placeholder="예: 지문 미타각 확인, 협의 조퇴"></label>'
    +'</div>'
    +'<div class="po-a"><button class="mini plus" type="button" data-act="attSave" data-id="'+esc(a.id)+'">저장</button>'
@@ -7775,6 +8165,304 @@ function leaveCard(){
    +'<div class="dhead"><span>최근 등록</span><b>'+db.leaves.length+'건'+(all.length>HIST_LIMIT?(more?' · 전체 표시':' · 최근 '+HIST_LIMIT+'건 표시'):'')+'</b></div>'
    +rows+moreHtml+'</div>';
 }
+/* ---------- 🍱 월별 식대 지급대장 (+ 출퇴근 미기록 직원·원장님 수동 입력) ----------
+   월을 고르면 직원별 근태 기반 자동 식대(출근일 × 1일 단가, 연차·경조휴가·반차일 제외)를 보여준다.
+   staff.mealLedger['YYYY-MM'] = {days, amount, memo, ts} 가 있으면 그 달은 수동 입력값이 우선(자동 대체). */
+function mealMonthKey(){
+  var v=String(view.mealMon||'');
+  return /^\d{4}-\d{2}$/.test(v)?v:todayStr().slice(0,7);
+}
+function mealMonthRange(ym){
+  var p=String(ym||'').split('-'),y=Number(p[0]),m=Number(p[1])-1;
+  return {start:iso(new Date(y,m,1)),end:iso(new Date(y,m+1,0))};
+}
+function mealLedgerMonths(){
+  var seen={},out=[],cur=todayStr().slice(0,7);
+  function add(ym){if(!/^\d{4}-\d{2}$/.test(ym)||ym>cur||seen[ym])return;seen[ym]=1;out.push(ym);}
+  add(cur);
+  (db.attendance||[]).forEach(function(a){add(String(a.date||'').slice(0,7));});
+  (db.leaves||[]).forEach(function(l){add(String(l.date||'').slice(0,7));});
+  (db.staff||[]).forEach(function(s){Object.keys(s.mealLedger||{}).forEach(add);});
+  out.sort(function(a,b){return a<b?1:(a>b?-1:0);});
+  return out;
+}
+function mealLedgerRow(s,ym){
+  var r=mealMonthRange(ym);
+  var rate=Number(db.settings.mealRate)||0;
+  var autoDays=(db.settings.mealMode==='급여포함')?0:mealDays(s.id,r);
+  var autoAmount=Math.round(autoDays*rate);
+  var ml=(s.mealLedger&&s.mealLedger[ym])||null;
+  var manual=!!ml;
+  return {s:s,ym:ym,autoDays:autoDays,autoAmount:autoAmount,manual:manual,
+    days:manual?Math.max(0,Math.round(Number(ml.days)||0)):autoDays,
+    amount:manual?Math.max(0,Math.round(Number(ml.amount)||0)):autoAmount,
+    memo:manual?String(ml.memo||''):''};
+}
+function mealLedgerSummary(ym){
+  var rows=(db.staff||[]).map(function(s){return mealLedgerRow(s,ym);});
+  var total=0,autoTotal=0,manualTotal=0,manualCnt=0,payCnt=0;
+  rows.forEach(function(x){total+=x.amount;autoTotal+=x.autoAmount;if(x.manual){manualTotal+=x.amount;manualCnt++;}if(x.amount>0)payCnt++;});
+  return {rows:rows,total:total,autoTotal:autoTotal,manualTotal:manualTotal,manualCnt:manualCnt,payCnt:payCnt,rate:Number(db.settings.mealRate)||0};
+}
+function mealLedgerCard(){
+  var ym=mealMonthKey(),cur=todayStr().slice(0,7);
+  var months=mealLedgerMonths();
+  if(months.indexOf(ym)<0)months.push(ym);
+  var opts=months.map(function(m){return '<option value="'+esc(m)+'"'+(m===ym?' selected':'')+'>'+esc(commYMLabel(m))+(m===cur?' (이번 달)':'')+'</option>';}).join('');
+  var sum=mealLedgerSummary(ym);
+  var h='<div class="card" id="mealLedgerCard"><div class="card-h"><b>🍱 월별 식대 지급대장</b><span class="cnt">'+esc(commYMLabel(ym))+' · 지급 '+sum.payCnt+'명 · 총 '+won(sum.total)+'원</span></div>'
+   +'<label class="fld"><span>대상 월</span><select id="mealMon" aria-label="식대 대장 대상 월">'+opts+'</select></label>'
+   +'<div class="vkpis" style="margin-top:10px;margin-bottom:0">'
+   +'<div class="vkpi"><span>총 식대 지급</span><b>'+won(sum.total)+'</b><small>'+esc(commYMLabel(ym))+' · '+sum.payCnt+'명</small></div>'
+   +'<div class="vkpi"><span>자동 계산(근태)</span><b>'+won(sum.autoTotal)+'</b><small>'+won(sum.rate)+'원/일 · 반차일 제외</small></div>'
+   +'<div class="vkpi"><span>수동 입력 우선</span><b>'+won(sum.manualTotal)+'</b><small>'+sum.manualCnt+'명 · 수동값이 자동보다 우선</small></div>'
+   +'</div>'
+   +'<p class="note" style="margin-top:8px">출근 기록이 있는 날 × 1일 식대('+won(sum.rate)+'원)로 자동 계산하며 <b>연차·경조휴가·반차일은 지급하지 않습니다</b>. 출퇴근을 찍지 않은 직원·원장님은 각 줄의 <b>수동 입력</b>으로 지급일수·금액·비고를 넣으면 그 값이 해당 월 자동 계산보다 <b>우선</b>합니다(수동값을 지우면 자동 계산으로 복귀).</p>';
+  if(!sum.rows.length){
+    return h+'<div class="empty" style="margin-top:8px"><b>등록된 직원이 없습니다</b><span>직원 관리에서 직원을 먼저 등록해 주세요.</span></div></div>';
+  }
+  h+='<div style="margin-top:8px">'+sum.rows.map(function(x){
+    var s=x.s,editing=(view.mealEdit===s.id);
+    var badge=x.manual?'<span class="badge amber">수동 우선</span>':'<span class="badge ok">자동</span>';
+    var row='<div class="lv"><div class="lv-l"><b>'+esc(s.name)+' <span class="badge">'+esc(s.role||'')+'</span> '+badge+'</b>'
+     +'<span>자동 '+x.autoDays+'일 · '+won(x.autoAmount)+'원'+(x.manual?(' → 수동 '+x.days+'일 · '+won(x.amount)+'원'+(x.memo?' · '+esc(x.memo):'')):'')+'</span></div>'
+     +'<div style="display:flex;align-items:center;gap:4px"><b class="num">'+won(x.amount)+'원</b>'
+     +'<button class="mini" type="button" data-act="mealLedOpen" data-id="'+esc(s.id)+'">'+(x.manual?'수정':'수동 입력')+'</button>'
+     +(x.manual?'<button class="mini danger" type="button" data-act="mealLedDel" data-id="'+esc(s.id)+'">자동으로</button>':'')
+     +'</div></div>';
+    if(editing){
+      var edDays=x.manual?x.days:x.autoDays,edAmt=x.manual?x.amount:x.autoAmount,edMemo=x.memo||'';
+      row+='<div class="remf" id="mealEditForm">'
+       +'<div class="remf-h"><b>식대 수동 입력 · '+esc(s.name)+' · '+esc(commYMLabel(ym))+'</b><button class="x" type="button" data-act="mealLedCancel" aria-label="닫기">✕</button></div>'
+       +'<div class="grid2">'
+       +'<label class="fld"><span>지급일수 (일) — 바꾸면 금액 자동 계산</span><input type="text" inputmode="numeric" id="mealEditDays" maxlength="2" value="'+esc(String(edDays))+'" placeholder="예: 20"></label>'
+       +'<label class="fld"><span>지급금액 (원)</span><input type="text" inputmode="numeric" id="mealEditAmount" value="'+esc(won(edAmt))+'" placeholder="0"></label>'
+       +'<label class="fld span2"><span>비고 (선택)</span><input type="text" id="mealEditMemo" maxlength="40" value="'+esc(edMemo)+'" placeholder="예: 출퇴근 미기록 · 원장님 식대 수동 지급"></label>'
+       +'</div>'
+       +'<p class="note">자동 계산은 '+x.autoDays+'일 · '+won(x.autoAmount)+'원입니다. 저장하면 '+esc(commYMLabel(ym))+'은 <b>수동 입력값이 우선</b>하며(자동 계산 대체), [자동으로]를 누르면 자동 계산으로 되돌아갑니다.</p>'
+       +'<button class="btn-primary" type="button" data-act="mealLedSave" data-id="'+esc(s.id)+'">수동 입력 저장</button>'
+       +'<p class="err" id="mealEditErr"></p>'
+       +'</div>';
+    }
+    return row;
+  }).join('')+'</div></div>';
+  return h;
+}
+function mealLedOpen(id){
+  if(!staffOf(id))return;
+  view.mealEdit=(view.mealEdit===id?'':id);
+  render();
+  if(view.mealEdit){
+    setTimeout(function(){
+      var el=document.getElementById('mealEditForm');
+      if(el&&el.scrollIntoView){try{el.scrollIntoView({block:'center'});}catch(e){}}
+    },0);
+  }
+}
+function mealLedCancel(){view.mealEdit='';render();}
+function mealLedSave(id){
+  var s=staffOf(id),err=document.getElementById('mealEditErr');
+  function fail(msg,elId){if(err)err.textContent=msg;var el=elId?document.getElementById(elId):null;if(el&&el.focus){try{el.focus();}catch(e){}}}
+  if(!s){fail('직원을 찾을 수 없습니다.');return;}
+  var ym=mealMonthKey();
+  var dEl=document.getElementById('mealEditDays'),aEl=document.getElementById('mealEditAmount'),mEl=document.getElementById('mealEditMemo');
+  var dRaw=dEl?String(dEl.value||'').replace(/[^0-9]/g,''):'';
+  var aRaw=aEl?String(aEl.value||'').replace(/[^0-9]/g,''):'';
+  var days=dRaw?parseInt(dRaw,10):0;
+  var amount=aRaw?parseInt(aRaw,10):0;
+  if(days<0||days>31){fail('지급일수는 0~31 사이로 입력해 주세요.','mealEditDays');return;}
+  if(days===0&&amount===0){fail('지급일수 또는 지급금액을 입력해 주세요. 자동 계산으로 되돌리려면 [자동으로]를 누르세요.','mealEditDays');return;}
+  var memo=mEl?String(mEl.value||'').trim():'';
+  s.mealLedger=(s.mealLedger&&typeof s.mealLedger==='object')?s.mealLedger:{};
+  s.mealLedger[ym]={days:days,amount:amount,memo:memo.slice(0,80),ts:Date.now()};
+  save('staff');
+  view.mealEdit='';
+  render();
+  toast('식대 수동 입력 저장 · '+s.name+' '+commYMLabel(ym)+' '+days+'일 '+won(amount)+'원','ok');
+}
+function mealLedDel(id){
+  var s=staffOf(id),ym=mealMonthKey();
+  if(!s||!s.mealLedger||!s.mealLedger[ym])return;
+  delete s.mealLedger[ym];
+  if(!Object.keys(s.mealLedger).length)delete s.mealLedger;
+  save('staff');
+  view.mealEdit='';
+  render();
+  toast('식대 수동 입력을 지우고 자동 계산으로 되돌렸습니다 · '+s.name,'ok');
+}
+/* ---------- ✍️ 소진 수동 반영(조정) — 자동 계산 소진에 임의 빼주기(−)/추가(+) 합산 ----------
+   staff.leaveAdj = [{id, kind:'annual'|'comp', date:'YYYY-MM-DD', days, hours, memo, ts}]
+   · kind 'annual' → days (일). 1일=8시간 기준이라 '-1h' 입력은 -0.125일로 환산한다.
+   · kind 'comp'   → hours (보상휴가 h)
+   · 음수 = 소진 빼주기(잔여 증가), 양수 = 소진 추가(잔여 감소)
+   · 연차 조정은 반영 날짜가 속한 연차기간의 사용에 합산된다(기존 연차기간 규칙과 동일). */
+function parseLeaveAdj(raw,kind){
+  var s=String(raw==null?'':raw).trim().replace(/\u2212/g,'-').replace(/\s+/g,'').toLowerCase();
+  if(!s)return null;
+  var m=/^([+-]?\d+(?:\.\d+)?)(h|시간|일|d)?$/.exec(s);
+  if(!m)return null;
+  var v=Number(m[1]),u=m[2]||'';
+  if(!isFinite(v)||v===0)return null;
+  if(kind==='annual'){
+    if(u==='h'||u==='시간')return round3(v/8);
+    return round3(v);
+  }
+  return round2(v);
+}
+function leaveAdjCard(){
+  var st=db.staff||[];
+  var opts='<option value="">직원 선택</option>'+st.map(function(s){
+    return '<option value="'+esc(s.id)+'">'+esc(s.name)+' · '+esc(s.role||'')+'</option>';
+  }).join('');
+  var allAdj=[];
+  st.forEach(function(s){(s.leaveAdj||[]).forEach(function(a){allAdj.push({s:s,a:a});});});
+  allAdj.sort(function(x,y){
+    var xd=String(x.a.date||''),yd=String(y.a.date||'');
+    if(xd!==yd)return xd<yd?1:-1;
+    return (Number(y.a.ts)||0)-(Number(x.a.ts)||0);
+  });
+  var rows=allAdj.map(function(o){
+    var a=o.a,v=Number(a.kind==='annual'?a.days:a.hours)||0;
+    var amt=(v<0?'−':'+')+num(Math.abs(v),a.kind==='annual'?3:2)+(a.kind==='annual'?'일':'h');
+    var lab=(a.kind==='annual'?'연차':'보상휴가')+(v<0?' 소진 차감(빼주기) ':' 소진 추가 ')+amt;
+    return '<div class="lv"><div class="lv-l"><b>'+esc(o.s.name)+'</b><span>'+esc(lab)+(a.memo?' · '+esc(a.memo):'')+'</span></div>'
+     +'<div style="display:flex;align-items:center;gap:4px"><span class="badge amber">수동 반영</span><span class="badge">'+esc(labelMD(parseISO(a.date)))+'</span>'
+     +'<button class="x" type="button" data-act="lvAdjDel" data-staff="'+esc(o.s.id)+'" data-id="'+esc(a.id)+'" aria-label="수동 반영 삭제">✕</button></div></div>';
+  }).join('');
+  if(!rows)rows='<div class="empty" style="margin-top:8px"><b>수동 반영 기록이 없습니다</b><span>예: 보상휴가 소진 2.5h 중 협의로 1시간을 빼줄 때 조정값에 −1h를 입력합니다.</span></div>';
+  return '<div class="card" style="margin-top:12px" id="lvAdjCard"><div class="card-h"><b>✍️ 소진 수동 반영 (조정)</b><span class="cnt">'+(allAdj.length?allAdj.length+'건':'소진 빼주기 · 추가 입력')+' · 잔여 즉시 반영</span></div>'
+   +'<p class="note" style="margin-top:0">자동 계산된 소진 외에 임의로 <b>빼주기(−)</b>·<b>추가(+)</b>한 값을 반영합니다. <b>음수 = 소진 빼주기(잔여 증가)</b>, <b>양수 = 소진 추가(잔여 감소)</b>. 연차는 <b>1일 = 8시간</b> 기준이라 <b>−1h = −0.125일</b>로 환산됩니다.</p>'
+   +'<div class="grid2">'
+   +'<label class="fld span2"><span>직원</span><select id="lvAdjStaff">'+opts+'</select></label>'
+   +'<label class="fld"><span>구분</span><select id="lvAdjKind"><option value="annual">연차 (일)</option><option value="comp">보상휴가 (시간)</option></select></label>'
+   +'<label class="fld"><span>반영 날짜</span><input type="date" id="lvAdjDate" value="'+esc(todayStr())+'"></label>'
+   +'<label class="fld span2"><span>조정값 (예: -1h · -0.125 · 0.5)</span><input type="text" id="lvAdjVal" maxlength="12" autocomplete="off" placeholder="-1h (빼주기) / 0.5 (추가)"></label>'
+   +'<label class="fld span2"><span>사유 메모 (선택)</span><input type="text" id="lvAdjMemo" maxlength="40" placeholder="예: 협의로 1시간 빼줌, 착오 소진 정정"></label>'
+   +'</div>'
+   +'<button class="btn-teal" type="button" data-act="lvAdjSave" style="margin-top:9px;width:100%">수동 반영 추가</button>'
+   +'<p class="err" id="lvAdjErr"></p>'
+   +'<p class="note">연차 반영은 <b>반영 날짜가 속한 연차기간</b>의 사용에 합산되고, 보상휴가는 기초·적립·소진 잔여에 바로 합산됩니다. 등록한 값은 아래 기록에서 ✕로 삭제할 수 있습니다.</p>'
+   +'<div class="dhead"><span>수동 반영 기록</span><b>'+allAdj.length+'건</b></div>'
+   +rows
+   +'</div>';
+}
+function leaveAdjSave(){
+  var err=document.getElementById('lvAdjErr');
+  function fail(msg,id){
+    if(err)err.textContent=msg;
+    var el=id?document.getElementById(id):null;
+    if(el&&el.focus){try{el.focus({preventScroll:true});}catch(e){try{el.focus();}catch(e2){}}}
+  }
+  var sEl=document.getElementById('lvAdjStaff'),kEl=document.getElementById('lvAdjKind'),dEl=document.getElementById('lvAdjDate'),vEl=document.getElementById('lvAdjVal'),mEl=document.getElementById('lvAdjMemo');
+  var stId=sEl?String(sEl.value||''):'';
+  var s=staffOf(stId);
+  if(!s){fail('직원을 선택해 주세요.','lvAdjStaff');return;}
+  var kind=(kEl&&kEl.value==='comp')?'comp':'annual';
+  if(kind==='annual'&&s.annualExempt){fail('연차 미적용 직원입니다. 보상휴가로 반영하거나 연차 적용을 먼저 바꿔 주세요.','lvAdjKind');return;}
+  var date=dEl?String(dEl.value||'').slice(0,10):'';
+  if(!validISODate(date)){fail('반영 날짜를 선택해 주세요.','lvAdjDate');return;}
+  var rawV=vEl?String(vEl.value||''):'';
+  var val=parseLeaveAdj(rawV,kind);
+  if(val==null){fail('조정값을 확인해 주세요 (예: -1h, -0.125, 0.5). 0은 입력할 수 없습니다.','lvAdjVal');return;}
+  var memo=mEl?String(mEl.value||'').trim():'';
+  s.leaveAdj=Array.isArray(s.leaveAdj)?s.leaveAdj:[];
+  s.leaveAdj.push({id:'LA'+uid(),kind:kind,date:date,days:kind==='annual'?val:0,hours:kind==='comp'?val:0,memo:memo.slice(0,60),ts:Date.now()});
+  save('staff');
+  render();
+  var amtTxt=kind==='annual'?num(val,3)+'일':num(val,2)+'h';
+  if(kind==='annual'&&/[h시간]/.test(rawV.toLowerCase()))amtTxt+=' ('+num(val*8,2)+'h 기준)';
+  toast('수동 반영 · '+s.name+' '+amtTxt+' '+(val<0?'소진 차감(빼주기)':'소진 추가'),'ok');
+}
+function leaveAdjDel(staffId,id){
+  var s=staffOf(staffId);
+  if(!s||!Array.isArray(s.leaveAdj))return;
+  var before=s.leaveAdj.length;
+  s.leaveAdj=s.leaveAdj.filter(function(a){return !a||a.id!==id;});
+  if(s.leaveAdj.length===before)return;
+  if(!s.leaveAdj.length)delete s.leaveAdj;
+  save('staff');
+  render();
+  toast('수동 반영 기록을 삭제했습니다','ok');
+}
+
+/* ---------- 📒 소진·적립 내역 (연차·휴가 원장) + 전체/소진만/적립만 필터 ---------- */
+function leaveLedgerItems(){
+  var out=[];
+  (db.leaves||[]).forEach(function(l){
+    if(!l||!l.date)return;
+    var s=staffOf(l.staffId);
+    var nm=s?s.name:'(직원 없음)';
+    if(l.type==='대체근무'){
+      var d=Number(l.days)>0?Number(l.days):1;
+      out.push({date:l.date,staffId:l.staffId,name:nm,cat:'대체근무',grp:'accrue',qty:d,txt:'+'+num(d,3)+'일',memo:l.memo||'',ts:0});
+    }else if(l.type==='보상휴가'){
+      var h=Number(l.hours)||0;
+      if(h>0)out.push({date:l.date,staffId:l.staffId,name:nm,cat:'보상휴가 사용',grp:'use',qty:-h,txt:'−'+num(h,2)+'h',memo:l.memo||'',ts:0});
+    }else if(l.type==='연차'||l.type==='반차'||l.type==='경조휴가'){
+      var dd=Number(l.days)>0?Number(l.days):(l.type==='반차'?0.5:1);
+      out.push({date:l.date,staffId:l.staffId,name:nm,cat:(l.type==='반차'&&l.half?l.half+' 반차':l.type),grp:'use',qty:-dd,txt:'−'+num(dd,3)+'일',memo:l.memo||'',ts:0});
+    }
+  });
+  (db.attendance||[]).forEach(function(a){
+    if(!a||!a.date)return;
+    var s=staffOf(a.staffId);
+    var nm=s?s.name:'(직원 없음)';
+    if(a.mode==='휴가'){
+      var acc=attAccruedHours(a);
+      if(acc>0)out.push({date:a.date,staffId:a.staffId,name:nm,cat:'보상휴가 적립',grp:'accrue',qty:acc,txt:'+'+num(acc,2)+'h',memo:(hasExplicitOt(a)?'엑셀 확정 적립':(a.note||'시간외 적립')),ts:0});
+    }
+    var u=attUsedHours(a);
+    if(u>0)out.push({date:a.date,staffId:a.staffId,name:nm,cat:'보상휴가 소진',grp:'use',qty:-u,txt:'−'+num(u,2)+'h',memo:(a.note||'근태 소진'),ts:0});
+  });
+  (db.staff||[]).forEach(function(s){
+    (s.leaveAdj||[]).forEach(function(aj){
+      if(!aj)return;
+      var sign=Number(aj.kind==='annual'?aj.days:aj.hours)||0;
+      if(!sign)return;
+      var v=Math.abs(sign);
+      out.push({date:aj.date,staffId:s.id,name:s.name,cat:'수동 반영'+(sign<0?' (빼주기)':' (추가)'),grp:'use',qty:sign,
+        txt:(sign<0?'−':'+')+num(v,aj.kind==='annual'?3:2)+(aj.kind==='annual'?'일':'h'),memo:aj.memo||'',manual:true,ts:Number(aj.ts)||0});
+    });
+  });
+  out.sort(function(a,b){
+    if(a.date!==b.date)return a.date<b.date?1:-1;
+    return (b.ts||0)-(a.ts||0);
+  });
+  return out;
+}
+function leaveLedgerFiltered(){
+  var f=(view.lvLedgerF==='use'||view.lvLedgerF==='accrue')?view.lvLedgerF:'all';
+  var all=leaveLedgerItems(),use=0,acc=0;
+  all.forEach(function(x){if(x.grp==='use')use++;else acc++;});
+  var list=f==='use'?all.filter(function(x){return x.grp==='use';}):(f==='accrue'?all.filter(function(x){return x.grp==='accrue';}):all);
+  return {all:all,list:list,f:f,use:use,acc:acc};
+}
+function leaveLedgerCard(){
+  var d=leaveLedgerFiltered();
+  var more=!!view.lvLedgerMore;
+  var show=more?d.list.slice(0,300):d.list.slice(0,LGR_LIMIT);
+  var chips=[['all','전체',d.all.length],['use','소진만',d.use],['accrue','적립만',d.acc]];
+  var chipHtml=chips.map(function(c){
+    return '<button class="vchip" type="button" data-act="lvLedgerF" data-v="'+c[0]+'" aria-pressed="'+(d.f===c[0]?'true':'false')+'">'+c[1]+' <b>'+c[2]+'</b></button>';
+  }).join('');
+  var rows=show.map(function(x){
+    var sign='+';
+    return '<div class="lv"><div class="lv-l"><b>'+esc(x.name)+'</b><span>'+esc(x.cat)+(x.memo?' · '+esc(x.memo):'')+'</span></div>'
+     +'<div style="display:flex;align-items:center;gap:4px"><span class="badge '+(x.grp==='use'?'warn':'ok')+'">'+(x.grp==='use'?'소진':'적립')+'</span>'
+     +'<b class="num" style="font-size:11px;color:'+(x.grp==='use'?'var(--red)':'var(--teal-ink)')+'">'+esc(x.txt)+'</b>'
+     +'<span class="badge">'+esc(labelMD(parseISO(x.date)))+'</span></div></div>';
+  }).join('');
+  if(!rows)rows='<div class="empty" style="margin-top:8px"><b>표시할 내역이 없습니다</b><span>이 필터에 해당하는 소진·적립 내역이 없습니다.</span></div>';
+  var moreHtml='';
+  if(d.list.length>LGR_LIMIT){
+    moreHtml='<div class="lmore"><button class="mini'+(more?'':' plus')+'" type="button" data-act="lvLedgerMore">'+(more?'▴ 접기':('▾ 더보기 · '+(d.list.length-LGR_LIMIT)+'건 더 (전체 '+d.list.length+'건)'))+'</button></div>';
+  }
+  var capNote=(more&&d.list.length>300)?'<p class="note">최근 300건까지 표시합니다.</p>':'';
+  return '<div class="card" style="margin-top:12px" id="lvLedgerCard"><div class="card-h"><b>📒 소진·적립 내역</b><span class="cnt">전체 '+d.all.length+'건 · 소진 '+d.use+'건 · 적립 '+d.acc+'건</span></div>'
+   +'<div class="vchips" role="group" aria-label="소진·적립 필터">'+chipHtml+'</div>'
+   +'<p class="note" style="margin-top:0">연차·반차·경조휴가·보상휴가 사용·근태 소진·<b>수동 반영</b>은 <b>소진</b>, 대체근무·보상휴가 적립은 <b>적립</b>입니다. 필터를 눌러 해당 내역만 볼 수 있습니다.</p>'
+   +rows+moreHtml+capNote+'</div>';
+}
 function staffCard(){
   var ns=view.form.newStaff;
   if(!ns.joinDate)ns.joinDate=iso(today());
@@ -7785,8 +8473,8 @@ function staffCard(){
    +'<div class="addbox">'
    +'<label class="fld"><span>이름</span><input type="text" id="nsName" maxlength="12" value="'+esc(ns.name)+'" placeholder="홍길동"></label>'
    +'<label class="fld"><span>직급</span><input type="text" id="nsRole" maxlength="12" value="'+esc(ns.role)+'" placeholder="코디"></label>'
-   +'<label class="fld"><span>출근</span><input type="time" id="nsStart" value="'+esc(ns.start)+'"></label>'
-   +'<label class="fld"><span>퇴근</span><input type="time" id="nsEnd" value="'+esc(ns.end)+'"></label>'
+   +'<label class="fld"><span>출근 (숫자만 0930)</span><input type="text" inputmode="numeric" autocomplete="off" maxlength="5" data-time="1" id="nsStart" value="'+esc(ns.start)+'" placeholder="0930"></label>'
+   +'<label class="fld"><span>퇴근 (숫자만 1830)</span><input type="text" inputmode="numeric" autocomplete="off" maxlength="5" data-time="1" id="nsEnd" value="'+esc(ns.end)+'" placeholder="1830"></label>'
    +'<label class="fld"><span>입사일</span><input type="date" id="nsJoin" value="'+esc(ns.joinDate)+'"></label>'
    +'<label class="fld"><span>이월·조정 연차(일)</span><input type="number" step="0.5" id="nsCarry" value="'+esc(ns.carryoverLeave==null?'0':ns.carryoverLeave)+'"></label>'
    +'<label class="fld"><span>기초 보상휴가(h)</span><input type="number" step="0.5" id="nsComp" value="'+esc(ns.compBase)+'"></label>'
@@ -7796,20 +8484,21 @@ function staffCard(){
 }
 function staffRow(s){
   var grant=annualGrantOf(s),used=s.annualExempt?0:annualUsedOf(s.id),plan=annualCarryPlan(s),carry=plan.total,credit=s.annualExempt?0:annualCreditOf(s.id);
-  var left=s.annualExempt?0:round1(grant+carry+credit-used);
+  var adjLv=s.annualExempt?0:annualAdjOf(s.id);
+  var left=s.annualExempt?0:round3(grant+carry+credit-used);
   var negLv=!s.annualExempt&&left<0;
   var months=serviceMonths(s.joinDate);
   var tenure=months<0?'입사일 미등록':(months<12?(months<1?'1개월 미만':months+'개월차'):Math.floor(months/12)+'년차');
   var lvLine=s.annualExempt
     ?(s.joinDate?'입사 '+esc(s.joinDate)+' · ':'')+esc(tenure)+' · <b>연차 미적용</b>'
-    :(s.joinDate?'입사 '+esc(s.joinDate)+' · ':'')+esc(tenure)+' · 발생 <b>'+num(grant,1)+'일</b> / 이월 <b>'+num(carry,1)+'일</b> <span style="opacity:.75">(기초 '+num(plan.manual,1)+' + 자동 '+num(plan.auto,1)+')</span>'+(credit?' / 대체 <b>'+num(credit,1)+'일</b>':'')+' / 사용 '+num(used,1)+'일 / 잔여 <b>'+num(left,1)+'일</b>';
+    :(s.joinDate?'입사 '+esc(s.joinDate)+' · ':'')+esc(tenure)+' · 발생 <b>'+num(grant,3)+'일</b> / 이월 <b>'+num(carry,3)+'일</b> <span style="opacity:.75">(기초 '+num(plan.manual,3)+' + 자동 '+num(plan.auto,3)+')</span>'+(credit?' / 대체 <b>'+num(credit,3)+'일</b>':'')+' / 사용 '+num(used,3)+'일'+(adjLv?' <span style="opacity:.75">(수동 '+((adjLv<0?'−':'+')+num(Math.abs(adjLv),3))+'일)</span>':'')+' / 잔여 <b>'+num(left,3)+'일</b>';
   return '<div class="staff"><div class="staff-h"><b>'+esc(s.name)+' <span class="badge">'+esc(s.role||'')+'</span>'+(s.annualExempt?' <span class="badge">연차 미적용</span>':'')+(negLv?' <span class="badge warn">잔여 연차 음수</span>':'')+'</b>'
    +'<button class="x" type="button" data-act="del" data-kind="staff" data-id="'+esc(s.id)+'" aria-label="직원 삭제">✕</button></div>'
    +'<div class="staff-g">'
    +'<label class="fld"><span>이름</span><input type="text" data-staff="name" data-id="'+esc(s.id)+'" value="'+esc(s.name)+'" maxlength="12"></label>'
    +'<label class="fld"><span>직급</span><input type="text" data-staff="role" data-id="'+esc(s.id)+'" value="'+esc(s.role||'')+'" maxlength="12"></label>'
-   +'<label class="fld"><span>출근</span><input type="time" data-staff="start" data-id="'+esc(s.id)+'" value="'+esc(s.start)+'"></label>'
-   +'<label class="fld"><span>퇴근</span><input type="time" data-staff="end" data-id="'+esc(s.id)+'" value="'+esc(s.end)+'"></label>'
+   +'<label class="fld"><span>출근 (숫자만 0930)</span><input type="text" inputmode="numeric" autocomplete="off" maxlength="5" data-time="1" data-staff="start" data-id="'+esc(s.id)+'" value="'+esc(s.start)+'" placeholder="0930"></label>'
+   +'<label class="fld"><span>퇴근 (숫자만 1830)</span><input type="text" inputmode="numeric" autocomplete="off" maxlength="5" data-time="1" data-staff="end" data-id="'+esc(s.id)+'" value="'+esc(s.end)+'" placeholder="1830"></label>'
    +'<label class="fld"><span>입사일</span><input type="date" data-staff="joinDate" data-id="'+esc(s.id)+'" value="'+esc(s.joinDate||'')+'"></label>'
    +'<label class="fld"><span>이월·조정 연차(일)</span><input type="number" step="0.5" data-staff="carryoverLeave" data-id="'+esc(s.id)+'" value="'+esc(Number(s.carryoverLeave)||0)+'"></label>'
    +'<label class="fld"><span>기초 보상휴가(h)</span><input type="number" step="0.5" data-staff="compBase" data-id="'+esc(s.id)+'" value="'+compInitialOf(s)+'"></label>'
@@ -7848,9 +8537,21 @@ function vendorBalance(id){
 /* Phase 2.3: 메모에 '누적매입 확인 필요' 등이 적힌 거래처는 0원이 아니라 '미확인'으로 분리한다 */
 function vendorUnconfirmed(v){
   if(!v)return false;
+  if(v.balanceConfirmed)return false;
   if(v.balanceUnconfirmed)return true;
   var memo=String(v.memo||'');
   return /누적\s*매입[^\n]{0,24}확인\s*필요|미지급액?\s*확인\s*필요/.test(memo);
+}
+/* 원본 엑셀 메모에 적힌 누적매입 금액(예: "누적매입 18,561,457원") — 미확인 거래처 수정 안내용 */
+function vendorSheetHint(v){
+  var m=/누적\s*매입\s*([0-9][0-9,.]*)\s*원/.exec(String(v&&v.memo||''));
+  if(!m)return 0;
+  return Number(String(m[1]).replace(/[^0-9]/g,''))||0;
+}
+function vtxAdjBalance(v){
+  var b=0;
+  (db.vendorTxns||[]).forEach(function(t){if(t&&t.vendorId===v.id&&!t.adj)b+=(t.type==='purchase'?1:-1)*(Number(t.amount)||0);});
+  return Math.round(b);
 }
 function vUnconfirmedList(){return (db.vendors||[]).filter(vendorUnconfirmed);}
 function vUnconfirmedCount(){
@@ -7956,7 +8657,7 @@ function paneVendors(){
    +'<div class="col">'+vendorList(r)+'</div>'
    +'<div class="col col-side">'+vtxFormCard()+vendorManageCard()+'</div>'
    +'</div>'
-   +'<p class="note" style="margin-top:12px">기간 거래액·결제액은 위에서 고른 기간 기준이고, 남은 대금은 전체 누적(매입 − 결제)입니다. 잔액이 빨간색이면 아직 갚아야 할 돈이 남아 있다는 뜻이고, <b>미확인</b>은 누적매입 확인 필요로 잔액이 확정되지 않은 거래처(미지급금 합계 제외)입니다. 금액 단위는 원입니다.</p>'
+   +'<p class="note" style="margin-top:12px">기간 거래액·결제액은 위에서 고른 기간 기준이고, 남은 대금은 전체 누적(매입 − 결제)입니다. 잔액이 빨간색이면 아직 갚아야 할 돈이 남아 있다는 뜻이고, <b>미확인</b>은 누적매입 확인 필요로 잔액이 확정되지 않은 거래처입니다(잔액 0원으로 표시 · 미지급금 합계 제외 · 거래처 카드의 <b>✏️ 수정</b>에서 실제 잔액을 입력하면 확인 처리). 금액 단위는 원입니다.</p>'
    +'</section>';
 }
 function vFilterCard(r,sum,open){
@@ -7978,7 +8679,7 @@ function vFilterCard(r,sum,open){
    +'<div class="vkpi"><span>기간 결제액</span><b class="'+(sum.pay?'zero':'')+'">'+won(sum.pay)+'</b><small>결제 '+sum.pcnt+'건</small></div>'
    +'<div class="vkpi"><span>현재 남은 대금</span><b class="'+(open>0?'neg':'zero')+'">'+won(open)+'</b><small>전체 누적 · 미지급'+(unconf?' · 미확인 '+unconf+'곳 별도':'')+'</small></div>'
    +'</div>'
-   +(unconf?'<p class="note" style="margin:8px 0 0">미지급금 합계에는 확인된 잔액만 포함됩니다. <b>미확인 '+unconf+'곳</b>(누적매입 확인 필요)은 잔액 0원이 아니라 <b>미확인</b>으로 표시하며 합계에서 제외했습니다.</p>':'')
+   +(unconf?'<p class="note" style="margin:8px 0 0">미지급금 합계에는 확인된 잔액만 포함됩니다. <b>미확인 '+unconf+'곳</b>(누적매입 확인 필요)은 잔액을 <b>0원</b>으로 표시하고 합계에서 제외했습니다. 거래처 카드의 <b>✏️ 수정</b>에서 실제 남은 대금을 입력하면 미확인 배지가 사라지고 합계에 반영됩니다.</p>':'')
    +'</div>';
 }
 function vendQuery(){return String(view.vendQ||'').trim();}
@@ -8038,8 +8739,9 @@ function vendorList(r){
    +'<div class="lfilter"><select id="vendSort" aria-label="거래처 정렬">'+sortOpts+'</select></div>'
    +'<div class="lbar"><span class="lmeta" id="vendQMeta">'+esc(vendMetaText())+'</span></div>'
    +'</div>';
-  return '<div class="card-h" style="margin:2px 2px 7px"><b>거래처별 잔액</b><span class="cnt">이름을 누르면 상세 내역</span></div>'
+  return '<div class="card-h" style="margin:2px 2px 7px"><b>거래처별 잔액</b><span class="cnt">이름을 누르면 상세 내역 · ✏️ 수정에서 정보·잔액 입력</span></div>'
    +tool
+   +vendEditHTML()
    +'<div class="vlist" id="vendList">'+vendCardsHTML(r)+'</div>';
 }
 function vcardHTML(v,r){
@@ -8047,6 +8749,7 @@ function vcardHTML(v,r){
   var touched=vendorTxnsOf(v.id).length;
   var unconf=vendorUnconfirmed(v);
   var balNone=unconf&&bal<=0;
+  var hint=vendorSheetHint(v);
   return '<div class="vcard'+(open?' open':'')+(unconf?' unconf':'')+'">'
    +'<button class="vhead" type="button" data-act="vOpen" data-id="'+esc(v.id)+'" aria-expanded="'+(open?'true':'false')+'">'
    +'<span><span class="vname">'+esc(v.name)+(unconf?' <span class="badge amber">미확인</span>':'')+'</span><span class="vmeta">'+esc(v.category||'기타')+(v.contact?' · '+esc(v.contact):'')+'</span></span>'
@@ -8055,14 +8758,19 @@ function vcardHTML(v,r){
    +'<div class="vnums">'
    +'<div><span>기간 거래액</span><b class="num">'+won(s.buy)+'</b></div>'
    +'<div><span>기간 결제액</span><b class="num pay">'+won(s.pay)+'</b></div>'
-   +'<div><span>남은 대금'+(balNone?' (미확인)':'')+'</span><b class="num due'+(balNone?' unconf':(bal>0?'':' none'))+'">'+(balNone?'미확인':won(bal))+'</b></div>'
+   +'<div><span>남은 대금'+(balNone?' (미확인)':'')+'</span><b class="num due'+(balNone?' unconf':(bal>0?'':' none'))+'">'+(balNone?'0원':won(bal))+'</b></div>'
    +'</div>'
-   +(balNone?'<div class="warn-note" role="note">⚠️ 누적매입 확인 필요 — 실제 미지급액이 확인되지 않아 0원이 아니라 <b>미확인</b>으로 표시합니다. 확인 후 매입·결제를 등록해 주세요.</div>':'')
+   +(balNone?'<div class="warn-note" role="note">⚠️ 누적매입 확인 필요 — 결제내역이 없어 잔액을 <b>0원</b>으로 표시합니다(미지급금 합계 제외).'
+      +(hint?' 원본 시트 누적매입 <b>'+won(hint)+'원</b>.':'')
+      +' <b>✏️ 수정</b>에서 실제 남은 대금을 입력하면 미확인 배지가 사라집니다.</div>':'')
    +'<div class="vfoot">'
    +'<button class="btn-teal" type="button" data-act="vQuickPay" data-id="'+esc(v.id)+'">결제 등록</button>'
    +'<button class="btn-line" type="button" data-act="vOpen" data-id="'+esc(v.id)+'">'+(open?'상세 닫기':'거래 내역 '+(touched?touched+'건':''))+'</button>'
    +'</div>'
-   +(bal>0?'<div class="vfoot"><button class="btn-line" type="button" data-act="apprFromVendor" data-id="'+esc(v.id)+'">💸 원장님께 이체 요청</button></div>':'')
+   +'<div class="vfoot">'
+   +'<button class="btn-line" type="button" data-act="vendEdit" data-id="'+esc(v.id)+'">✏️ 수정</button>'
+   +(bal>0?'<button class="btn-line" type="button" data-act="apprFromVendor" data-id="'+esc(v.id)+'">💸 원장님께 이체 요청</button>':'')
+   +'</div>'
    +(open?vdetailHTML(v,r):'')
    +'</div>';
 }
@@ -8077,7 +8785,7 @@ function vdetailHTML(v,r){
   var body=rows.map(function(x){return vtxRow(x.t,x.bal);}).join('');
   if(!body)body='<div class="empty" style="margin-top:8px"><b>이 기간에는 거래가 없습니다</b><span>위의 기간 칩이나 시작일·종료일을 바꿔 보세요.</span></div>';
   var vb=vendorBalance(v.id),ub=vendorUnconfirmed(v)&&vb<=0;
-  return '<div class="vdet"><div class="vtx-b" style="margin-bottom:2px">'+esc(vRangeLabel(r))+' · '+rows.length+'건 · 전체 누적 잔액 <b class="num">'+(ub?'미확인':won(vb))+'</b></div>'+body+'</div>';
+  return '<div class="vdet"><div class="vtx-b" style="margin-bottom:2px">'+esc(vRangeLabel(r))+' · '+rows.length+'건 · 전체 누적 잔액 <b class="num">'+(ub?'0원 (미확인)':won(vb))+'</b></div>'+body+'</div>';
 }
 function vtxRow(t,bal){
   var isPay=t.type==='payment';
@@ -8199,7 +8907,8 @@ function vendorManageCard(){
      +'<div class="s">'+(v.contact?esc(v.contact)+' · ':'')+'대금 기록 '+(n?n+'건':'0건')+'</div>'
      +(v.memo?'<div class="s">'+acctTextHTML(v.memo,'vendor',v.id)+'</div>':'')
      +'</div>'
-     +'<button class="x" type="button" data-act="del" data-kind="vendor" data-id="'+esc(v.id)+'" aria-label="거래처 삭제">✕</button>'
+     +'<span style="display:flex;gap:4px;align-items:flex-start"><button class="mini" type="button" data-act="vendEdit" data-id="'+esc(v.id)+'">수정</button>'
+     +'<button class="x" type="button" data-act="del" data-kind="vendor" data-id="'+esc(v.id)+'" aria-label="거래처 삭제">✕</button></span>'
      +askHTML('vendor',v.id,'이 거래처를 삭제할까요? 대금 기록 '+(n?n+'건도 함께':'(없음)')+' 지워집니다.')
      +'</div>';
   }).join('');
@@ -8274,6 +8983,98 @@ function addVendor(){
   if(err)err.textContent='';
   render();
   toast(name+' 거래처를 추가했습니다','ok');
+}
+/* ---------- ✏️ 거래처 수정 (이름·분류·연락처·메모 + 확인된 남은 대금 입력) ---------- */
+function vendEditHTML(){
+  var fe=view.vendEdit;
+  if(!fe||!fe.id)return '';
+  var v=vendorOf(fe.id);
+  if(!v){view.vendEdit=null;return '';}
+  var bal=vendorBalance(v.id),unconf=vendorUnconfirmed(v),hint=vendorSheetHint(v);
+  var vcat=String(v.category||'기타');
+  var catOpts=VCATS.map(function(c){return '<option value="'+esc(c)+'"'+(vcat===c?' selected':'')+'>'+esc(c)+'</option>';}).join('');
+  if(VCATS.indexOf(vcat)<0)catOpts='<option value="'+esc(vcat)+'" selected>'+esc(vcat)+'</option>'+catOpts;
+  return '<div class="remf" id="vendEditForm">'
+   +'<div class="remf-h"><b>거래처 수정 · '+esc(v.name)+(unconf?' <span class="badge amber">미확인</span>':'')+'</b><button class="x" type="button" data-act="vendEditCancel" aria-label="닫기">✕</button></div>'
+   +'<div class="grid2">'
+   +'<label class="fld span2"><span>거래처명</span><input type="text" id="veName" maxlength="24" value="'+esc(v.name)+'"></label>'
+   +'<label class="fld"><span>분류</span><select id="veCat">'+catOpts+'</select></label>'
+   +'<label class="fld"><span>연락처 (선택)</span><input type="text" id="veContact" maxlength="30" value="'+esc(v.contact||'')+'" placeholder="담당자 · 전화"></label>'
+   +'<label class="fld span2"><span>메모 (선택)</span><input type="text" id="veMemo" maxlength="120" value="'+esc(v.memo||'')+'" placeholder="예: 리쥬란 정기 발주"></label>'
+   +'<label class="fld span2"><span>남은 대금 · 확인된 미지급 잔액 (원)</span><input type="text" inputmode="numeric" id="veBalance" value="'+(bal>0?won(bal):'0')+'" placeholder="0"></label>'
+   +'</div>'
+   +(unconf&&hint?'<p class="note" style="margin:6px 0 0">원본 시트 메모의 누적매입은 <b>'+won(hint)+'원</b>입니다(결제내역 미기재). 실제 남은 대금을 확인해 위 칸에 입력해 주세요.</p>':'')
+   +(unconf?'<div class="fld span2 vstock" style="margin-top:7px"><label class="switch"><input type="checkbox" id="veConfirm"><span>잔액 확인 완료로 표시 (미확인 배지 해제)</span><i class="knob"></i></label></div>':'')
+   +'<p class="note">'+(unconf?'금액을 바꿔 저장하거나 [확인 완료]를 체크하면 미확인 배지가 사라지고 미지급금 합계에 포함됩니다. ':'')+'남은 대금을 지금 금액과 다르게 입력하면 차액만큼 <b>기초 잔액 확인(직접 입력)</b> 기록 1건을 넣어 잔액을 맞춥니다(기존 자동 조정 기록은 교체).</p>'
+   +'<button class="btn-primary" type="button" data-act="vendEditSave">저장</button>'
+   +'<p class="err" id="veErr"></p>'
+   +'</div>';
+}
+function vendEditOpen(id){
+  if(!vendorOf(id))return;
+  view.vendEdit={id:id};
+  view.vend.open=id;
+  render();
+  setTimeout(function(){
+    var el=document.getElementById('vendEditForm');
+    if(el&&el.scrollIntoView){try{el.scrollIntoView({block:'start'});}catch(e){}}
+  },0);
+}
+function vendEditCancel(){view.vendEdit=null;render();}
+function vendEditSave(){
+  var fe=view.vendEdit;
+  if(!fe||!fe.id)return;
+  var v=vendorOf(fe.id);
+  if(!v){view.vendEdit=null;render();return;}
+  var err=document.getElementById('veErr');
+  function fail(msg,id){
+    if(err)err.textContent=msg;
+    var el=id?document.getElementById(id):null;
+    if(el&&el.focus){try{el.focus({preventScroll:true});}catch(e){try{el.focus();}catch(e2){}}}
+  }
+  var nEl=document.getElementById('veName'),cEl=document.getElementById('veCat'),ctEl=document.getElementById('veContact'),mEl=document.getElementById('veMemo'),bEl=document.getElementById('veBalance'),ckEl=document.getElementById('veConfirm');
+  var name=nEl?String(nEl.value||'').trim():'';
+  if(!name){fail('거래처명을 입력해 주세요.','veName');return;}
+  for(var i=0;i<db.vendors.length;i++){
+    if(db.vendors[i]&&db.vendors[i].id!==v.id&&db.vendors[i].name===name){fail('이미 등록된 거래처명입니다.','veName');return;}
+  }
+  var contact=ctEl?String(ctEl.value||'').trim():'';
+  var memo=mEl?String(mEl.value||'').trim():'';
+  var cat=(cEl&&cEl.value)?String(cEl.value):(v.category||'기타');
+  var wasUnconf=vendorUnconfirmed(v);
+  var before=vendorBalance(v.id);
+  var raw=bEl?String(bEl.value||'').replace(/[^0-9]/g,''):'';
+  var newBal=raw?parseInt(raw,10):0;
+  var balChanged=(newBal!==before);
+  var confirmChk=!!(ckEl&&ckEl.checked);
+  var adjChanged=false;
+  if(balChanged){
+    /* 기존 자동 조정 기록(기초 잔액 확인)은 지우고, 차액만큼 1건만 추가해 잔액을 newBal 에 맞춘다 */
+    var removed=0;
+    db.vendorTxns=(db.vendorTxns||[]).filter(function(t){
+      if(t&&t.vendorId===v.id&&t.adj){removed++;return false;}
+      return true;
+    });
+    var base=vendorBalance(v.id);
+    var diff=newBal-base;
+    var now=Date.now();
+    if(diff>0){
+      db.vendorTxns.push({id:uid(),ts:now,vendorId:v.id,date:todayStr(),type:'purchase',amount:Math.round(diff),method:'외상',note:'기초 잔액 확인 (직접 입력)',lotId:'',adj:true});
+    }else if(diff<0){
+      db.vendorTxns.push({id:uid(),ts:now,vendorId:v.id,date:todayStr(),type:'payment',amount:Math.round(-diff),method:'계좌이체',note:'기초 잔액 확인 조정 (직접 입력)',lotId:'',adj:true});
+    }
+    if(removed||diff!==0)adjChanged=true;
+  }
+  v.name=name;v.category=cat;v.contact=contact;v.memo=memo;
+  if(confirmChk||balChanged){v.balanceConfirmed=true;delete v.balanceUnconfirmed;}
+  save('vendors');
+  if(adjChanged)save('vendorTxns');
+  view.vendEdit=null;
+  render();
+  var after=vendorBalance(v.id);
+  var msg='거래처를 수정했습니다 · '+name+' · 남은 대금 '+won(before)+'→'+won(after)+'원';
+  if(wasUnconf&&!vendorUnconfirmed(v))msg+=' · 미확인 해제';
+  toast(msg,'ok');
 }
 function saveVtx(){
   var f=view.form.vtx,errEl=document.getElementById('vtxErr');
@@ -9197,6 +9998,7 @@ var READ_ACTS={tab:1,period:1,salePeriod:1,expPeriod:1,attPeriod:1,stockPeriod:1
   saleHistMore:1,saleHistLess:1,expHistMore:1,expHistLess:1,leaveHistMore:1,leaveHistLess:1,
   attHistMore:1,attHistLess:1,staffHistMore:1,staffHistLess:1,hrvMore:1,hrSub:1,
   bell:1,bellClose:1,bellMore:1,poToggle:1,poOpen:1,lotToggle:1,vOpen:1,apprCopyClose:1,
+  commOpen:1,commClose:1,vendEdit:1,vendEditCancel:1,lvLedgerF:1,lvLedgerMore:1,mealLedOpen:1,mealLedCancel:1,
   revealPatient:1,revealAcct:1,authLogout:1,
   matFilter:1,matMore:1,matLess:1,costFixOpen:1,costAskNo:1,
   vendFilter:1,vendMore:1,vendLess:1,vendQClear:1,vendMgMore:1,
@@ -9208,7 +10010,7 @@ var ADMIN_ACTS={settings:1,resetAsk:1,resetYes:1,resetYes2:1,clearAllAsk:1,clear
   backupNow:1,backupRestore:1,backupDel:1,memberCreate:1,memberSave:1,memberDel:1,memberDelYes:1,memberReset:1,
   trashRestore:1,trashPurge:1,trashEmptyAsk:1,trashEmptyYes:1,trashEmptyNo:1};
 var DELETE_ACTS={del:1,delYes:1,confirmLot:1,confirmAg:1,confirmRem:1,matBulkAsk:1,matBulkYes:1,procBulkAsk:1,procBulkYes:1};
-var RO_INPUT_IDS={saleFQ:1,procQ:1,matQ:1,matCatF:1,matSort:1,vendQ:1,vendSort:1,procStockQ:1,saleFStart:1,saleFEnd:1,expFStart:1,expFEnd:1,expFCat:1,attFStart:1,attFEnd:1,attFStaff:1,stockFStart:1,stockFEnd:1,stockFItem:1,repFStart:1,repFEnd:1,vStart:1,vEnd:1};
+var RO_INPUT_IDS={saleFQ:1,procQ:1,matQ:1,matCatF:1,matSort:1,vendQ:1,vendSort:1,procStockQ:1,saleFStart:1,saleFEnd:1,expFStart:1,expFEnd:1,expFCat:1,attFStart:1,attFEnd:1,attFStaff:1,stockFStart:1,stockFEnd:1,stockFItem:1,repFStart:1,repFEnd:1,vStart:1,vEnd:1,commMonth:1,mealMon:1};
 function roInputAllowed(t){return !!(t&&t.id&&RO_INPUT_IDS[t.id]);}
 var SETTING_INPUT_IDS={stockToggle:1,setHospital:1,setFee:1,setFixed:1,setOtUnit:1,setOtMode:1,setMealMode:1,setMealRate:1,setCompMul:1,setClinicCode:1,hrMealRate:1};
 
@@ -9388,8 +10190,9 @@ function buildPortalPayload(type,per){
     (db.reminders||[]).forEach(function(rm){
       if(!rm||rm.active===false)return;
       var amt=Number(rm.amount)||0;if(amt<=0)return;
-      var cands=[monthDate(ns.getFullYear(),ns.getMonth(),rm.dayOfMonth)];
-      if(ne.getMonth()!==ns.getMonth()||ne.getFullYear()!==ns.getFullYear())cands.push(monthDate(ne.getFullYear(),ne.getMonth(),rm.dayOfMonth));
+      var odN=remOneOffDate(rm);
+      var cands=odN?[parseISO(odN)]:[monthDate(ns.getFullYear(),ns.getMonth(),rm.dayOfMonth)];
+      if(!odN&&(ne.getMonth()!==ns.getMonth()||ne.getFullYear()!==ns.getFullYear()))cands.push(monthDate(ne.getFullYear(),ne.getMonth(),rm.dayOfMonth));
       cands.forEach(function(dt){if(dt.getTime()>=ns.getTime()&&dt.getTime()<=ne.getTime())nf.push({date:iso(dt),label:labelMD(dt),weekday:WD[dt.getDay()],title:rm.title,amount:amt,cat:rm.category||'기타'});});
     });
     nf.sort(function(x,y){return x.date<y.date?-1:x.date>y.date?1:0;});
@@ -9436,7 +10239,7 @@ function buildPortalActions(type,per){
     list.push({id:code+':transfer:fix:'+x.id+':'+x.dueMonth,clinic_code:code,action_type:'transfer',report_date:fixRd,
       title:x.title||'고정지출',category:x.category||'고정지출',amount:x.amount,
       due_date:x.due,vendor_id:'',vendor_name:'',
-      bank_info:{bank:bi.bank,acct:bi.acct,holder:bi.holder,remId:x.id,remMonth:x.dueMonth,due:x.due,dday:x.dday,left:x.left,dayOfMonth:x.dayOfMonth,pay:x.pay,variable:x.variable},
+      bank_info:{bank:bi.bank,acct:bi.acct,holder:bi.holder,remId:x.id,remMonth:x.dueMonth,due:x.due,dday:x.dday,left:x.left,dayOfMonth:x.dayOfMonth,pay:x.pay,variable:x.variable,oneOff:!!x.oneOff},
       order_info:null,memo:x.memo||'',status:'pending',director_comment:null,completed_at:null,erp_synced:false,updated_at:nowIso});
   });
   return list;
@@ -9939,9 +10742,11 @@ function remSave(){
   save('reminders');
   remCancel();
   if(view.tab==='expenses')render();
-  var info=remInfo(target||rec);
+  var savedRec=target||rec;
+  var info=remInfo(savedRec);
   var e2=info.end;
-  toast((target?'수정했습니다':'추가했습니다')+' · '+title+' 매월 '+day+'일'+(e2?(' · 만기 '+e2.date):'')+' · '+info.dday,'ok');
+  var schedTxt=remIsOneOff(savedRec)?(' · 지급일 '+remOneOffDate(savedRec)):(' 매월 '+day+'일');
+  toast((target?'수정했습니다':'추가했습니다')+' · '+title+schedTxt+(e2?(' · 만기 '+e2.date):'')+' · '+info.dday,'ok');
 }
 function remToggleActive(id){
   var r=null;
@@ -10100,7 +10905,7 @@ function saveLeave(){
     if(hours<=0){fail('사용 시간을 입력해 주세요.','lvHours');return;}
     var cLeft=s?compLeftOf(s):0;
     if(s&&cLeft-hours<0){
-      view.leaveNegAsk={kind:'comp',remain:round1(cLeft),use:hours,after:round1(cLeft-hours)};
+      view.leaveNegAsk={kind:'comp',remain:round2(cLeft),use:hours,after:round2(cLeft-hours)};
       view.leaveNegReason='';
       render();
       return;
@@ -10110,7 +10915,7 @@ function saveLeave(){
     var left=s?annualLeftOf(s):0;
     if(s&&s.annualExempt){fail('연차 미적용 직원입니다. 연차 적용을 먼저 바꿔 주세요.','lvStaff');return;}
     if(left<useDays){
-      view.leaveNegAsk={kind:'annual',remain:left,use:useDays,after:round1(left-useDays)};
+      view.leaveNegAsk={kind:'annual',remain:left,use:useDays,after:round3(left-useDays)};
       view.leaveNegReason='';
       render();
       return;
@@ -12191,6 +12996,9 @@ function onClick(e){
     case 'fixApplyAmt': fixApplyAmt(id); break;
     case 'fixConfirm': fixConfirmApply(); break;
     case 'fixApplyCancel': fixApplyCancel(); break;
+    case 'commOpen': commOpen(); break;
+    case 'commClose': commClose(); break;
+    case 'commApply': commSettleApply(); break;
     case 'salePeriod': view.saleF.mode=el.getAttribute('data-v')||'all'; view.saleHistMore=false; render(); break;
     case 'saleHistMore': view.saleHistMore=true; render(); break;
     case 'saleHistLess': view.saleHistMore=false; render(); break;
@@ -12292,6 +13100,9 @@ function onClick(e){
     case 'vendMgMore': view.vendMgMore=!view.vendMgMore; render(); break;
     case 'vOpen': toggleVendor(id); break;
     case 'vQuickPay': quickPay(id); break;
+    case 'vendEdit': vendEditOpen(id); break;
+    case 'vendEditCancel': vendEditCancel(); break;
+    case 'vendEditSave': vendEditSave(); break;
     case 'vType': setVtxType(el.getAttribute('data-v')); break;
     case 'vMethod': view.form.vtx.method=el.getAttribute('data-v'); render(); break;
     case 'vSettle': view.form.vtx.settle=el.getAttribute('data-v')==='즉시 완납'?'즉시 완납':'외상'; render(); break;
@@ -12310,6 +13121,14 @@ function onClick(e){
     case 'attSave': attSave(id); break;
     case 'attAddOpen': attAddOpen(); break;
     case 'attAdd': attAddSave(); break;
+    case 'lvAdjSave': leaveAdjSave(); break;
+    case 'lvAdjDel': leaveAdjDel(el.getAttribute('data-staff'),id); break;
+    case 'lvLedgerF': view.lvLedgerF=el.getAttribute('data-v')||'all'; view.lvLedgerMore=false; render(); break;
+    case 'lvLedgerMore': view.lvLedgerMore=true; render(); break;
+    case 'mealLedOpen': mealLedOpen(id); break;
+    case 'mealLedCancel': mealLedCancel(); break;
+    case 'mealLedSave': mealLedSave(id); break;
+    case 'mealLedDel': mealLedDel(id); break;
     case 'compMul':
       db.settings.compLeaveMultiplier=String(el.getAttribute('data-v'))==='1'?1:1.5;
       save('settings');
@@ -12388,6 +13207,20 @@ function onInput(e){
   var t=e.target;
   if(!t)return;
   if(!canEdit()&&!roInputAllowed(t))return;
+  /* 시간 입력칸(근태 출근·퇴근, 직원 근무시간) — 숫자만 쳐도 자동으로 HH:MM 마스크 */
+  if(t.hasAttribute&&t.hasAttribute('data-time')){
+    t.value=timeTypingMask(t.value);
+    var tfid=t.id||'',tfa=t.getAttribute('data-att')||'',tfs=t.getAttribute('data-staff')||'';
+    if(tfid==='attIn'&&view.att&&view.att.add)view.att.add.in=t.value;
+    else if(tfid==='attOut'&&view.att&&view.att.add)view.att.add.out=t.value;
+    else if(tfid==='nsStart')view.form.newStaff.start=t.value;
+    else if(tfid==='nsEnd')view.form.newStaff.end=t.value;
+    else if(tfa==='in'&&view.att&&view.att.draft)view.att.draft.in=t.value;
+    else if(tfa==='out'&&view.att&&view.att.draft)view.att.draft.out=t.value;
+    else if(tfs==='start'){var tfs1=staffOf(t.getAttribute('data-id'));if(tfs1)tfs1.start=t.value;}
+    else if(tfs==='end'){var tfs2=staffOf(t.getAttribute('data-id'));if(tfs2)tfs2.end=t.value;}
+    return;
+  }
   if(t.hasAttribute&&t.hasAttribute('data-se')){
     var sef=t.getAttribute('data-se'),ed=view.saleEdit;
     if(ed){
@@ -12625,6 +13458,18 @@ function onInput(e){
     return;
   }
   if(id==='attNote'){view.att.add.note=t.value;return;}
+  if(id==='mealEditDays'){
+    var med=String(t.value||'').replace(/[^0-9]/g,'');
+    t.value=med;
+    var mea=document.getElementById('mealEditAmount');
+    if(mea&&med!=='')mea.value=won((parseInt(med,10)||0)*(Number(db.settings.mealRate)||0));
+    return;
+  }
+  if(id==='mealEditAmount'){
+    var mev=String(t.value||'').replace(/[^0-9]/g,'');
+    t.value=mev?won(parseInt(mev,10)):'';
+    return;
+  }
   if(t.hasAttribute&&t.hasAttribute('data-att')){
     var aff=t.getAttribute('data-att');
     if(aff==='in')view.att.draft.in=t.value;
@@ -12640,6 +13485,8 @@ function onChange(e){
   var id=t.id;
   if(!isAdmin()&&t.hasAttribute&&(t.hasAttribute('data-staff')||t.hasAttribute('data-ag')))return;
   if(!isAdmin()&&id&&SETTING_INPUT_IDS[id])return;
+  /* 시간 입력칸 — 포커스를 벗어나면 HH:MM 형식으로 확정 (9:5 → 09:05, 930 → 09:30, 9 → 09:00) */
+  if(t.hasAttribute&&t.hasAttribute('data-time'))t.value=timeFinalize(t.value);
   if(t.hasAttribute&&t.hasAttribute('data-staff')){
     var cs=staffOf(t.getAttribute('data-id'));
     if(cs&&t.getAttribute('data-staff')==='annualExempt'){
@@ -12720,6 +13567,8 @@ function onChange(e){
   if(id==='matCatF'){view.matCatF=t.value||'';view.matMore=false;refreshMatList();return;}
   if(id==='matSort'){view.matSort=t.value||'default';view.matMore=false;refreshMatList();return;}
   if(id==='vendSort'){view.vendSort=t.value||'default';view.vendMore=false;refreshVendList();return;}
+  if(id==='commMonth'){commMonthSet(t.value);return;}
+  if(id==='mealMon'){var mvm=String(t.value||'');if(/^\d{4}-\d{2}$/.test(mvm)){view.mealMon=mvm;view.mealEdit='';render();}return;}
   if(id==='saleAgency'){view.form.sale.agencyId=t.value;render();return;}
   if(id==='buyMaterial'){view.form.buy.materialId=t.value;var bm=itemOf(t.value);if(bm){view.form.buy.cost=bm.price;view.form.buy.costCode=bm.code;}render();return;}
   if(id==='buyDate'){view.form.buy.date=t.value;return;}

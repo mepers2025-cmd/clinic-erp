@@ -834,7 +834,10 @@ function transferCardHTML(t){
   h += '<dl class="tc-meta">';
   h += '<div><dt>' + (isFixedTransfer(t) ? '지출일' : '지급기한') + '</dt><dd>' + esc(dueText(t.due)) + ' · ' + esc(done ? '처리 완료' : di.text) + '</dd></div>';
   if (isFixedTransfer(t) && t.fixedInfo) {
-    h += '<div><dt>고정지출</dt><dd>매월 ' + esc(t.fixedInfo.dayOfMonth) + '일 납부 · ' + esc(t.fixedInfo.pay || '계좌이체') + (t.fixedInfo.variable ? ' · 변동금액' : '') + '</dd></div>';
+    var fiDd = (t.fixedInfo.oneOff || t.fixedInfo.dueDate)
+      ? ('1회성 정산 · 지급일 ' + esc(dueText(t.fixedInfo.dueDate || t.fixedInfo.due || t.due)))
+      : ('매월 ' + esc(t.fixedInfo.dayOfMonth) + '일 납부');
+    h += '<div><dt>고정지출</dt><dd>' + fiDd + ' · ' + esc(t.fixedInfo.pay || '계좌이체') + (t.fixedInfo.variable ? ' · 변동금액' : '') + '</dd></div>';
   }
   if (t.bank || t.account || t.holder) {
     h += '<div><dt>입금처</dt><dd>' + esc(t.bank) + ' · ' + paAcctHTML(t) + ' · ' + esc(t.holder) + '</dd></div>';
