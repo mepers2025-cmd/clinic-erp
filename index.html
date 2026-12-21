@@ -4062,7 +4062,8 @@ function memberPwResetExec(uid){
   if(!isAdmin())return;
   var r=view.mPwReset;
   if(!r||r.uid!==uid)return;
-  var pw=String(r.pw||'');
+  var inp=document.getElementById('mResetPw');
+  var pw=String((inp&&inp.value)||r.pw||'');
   if(pw.length<8){r.msg='새 임시 비밀번호는 8자 이상이어야 합니다.';renderSettings();return;}
   view.mPwReset=null;
   secCall({action:'reset_password',user_id:uid,password:pw}).then(function(){
@@ -16148,6 +16149,7 @@ function onInput(e){
   if(!t)return;
   if(!canEdit()&&!roInputAllowed(t))return;
   if(!roleInputAllowed(t))return;
+  if(t.id==='mResetPw'){if(view.mPwReset)view.mPwReset.pw=String(t.value||'');return;}
   if(t.hasAttribute&&t.hasAttribute('data-nf')){nurseFieldSet(t.getAttribute('data-nf'),t.value);return;}
   if(t.hasAttribute&&t.hasAttribute('data-mnew')){var mnk=t.getAttribute('data-mnew'),mfI=mNewState();if(mnk==='email')mfI.email=String(t.value||'').trim();else if(mnk==='name')mfI.name=String(t.value||'');else if(mnk==='pw')mfI.pw=String(t.value||'');return;}
   if(t.hasAttribute&&t.hasAttribute('data-nvol')){nurseVolume(Number(t.getAttribute('data-nvol')),t.value);return;}
