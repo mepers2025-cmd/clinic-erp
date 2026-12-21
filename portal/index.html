@@ -897,12 +897,11 @@ function orderCardHTML(o){
   h += '<div class="oc-head"><div class="oc-name"><span class="oc-code">' + esc(o.code) + ' · ' + esc(o.cat) + '</span>' +
        '<h3 class="oc-title">' + esc(o.name) + '</h3></div>' + badge + '</div>';
   h += '<div class="oc-grid">';
-  h += '<div class="oc-cell' + (o.stock <= 0 ? ' is-danger' : '') + '"><span>현재고 / 안전재고</span><b>' + fmtQty(o.stock) + esc(o.unit) + ' / 안전 ' + fmtQty(o.safe) + esc(o.unit) + '</b></div>';
-  h += '<div class="oc-cell"><span>권장 발주 수량</span><b>' + fmtQty(o.recommend) + esc(o.unit) + '</b></div>';
+  h += '<div class="oc-cell' + (o.stock <= 0 ? ' is-danger' : '') + '"><span>현재고 / 안전재고</span><b>' + fmtQty(o.stock) + ' / 안전 ' + fmtQty(o.safe) + '</b></div>';
+  h += '<div class="oc-cell"><span>권장 발주 수량</span><b>' + fmtQty(o.recommend) + '</b></div>';
   h += '<div class="oc-cell"><span>예상 금액</span><b>' + (o.price > 0 ? won(o.estimate) : '단가 확인 필요') + '</b></div>';
   h += '<div class="oc-cell"><span>거래처</span><b>' + esc(o.vendor) + '</b></div>';
   h += '</div>';
-  if (o.spec) h += '<p class="oc-spec">참고 규격 · ' + esc(o.spec) + '</p>';
   if (o.memo) h += '<p class="memo"><b>메퍼스 메모</b>' + esc(paMaskText(o.memo)) + '</p>';
 
   var draftKey = 'o:' + o.code;
@@ -945,7 +944,7 @@ function ordersSectionHTML(title){
   h += '<div class="list" style="gap:10px">';
   for (var j = 0; j < DATA.orders.length; j++) h += orderCardHTML(DATA.orders[j]);
   h += '</div>';
-  h += '<p class="card-note">' + esc(DATA.meta.asOf) + ' 현재고 기준 · 안전재고 이하 ' + DATA.orders.length + '품목. 수량은 매입 개수(팁·병·시린지·줄·개) 기준이며 규격은 참고용입니다. 승인하시면 메퍼스가 거래처로 발주를 진행합니다.' + (noPrice ? ' 예상 금액은 단가 등록 품목 기준(단가 미등록 ' + noPrice + '건 제외)입니다.' : '') + '</p>';
+  h += '<p class="card-note">' + esc(DATA.meta.asOf) + ' 현재고 기준 · 안전재고 이하 ' + DATA.orders.length + '품목. 수량은 매입 개수 기준 숫자로만 표시합니다. 승인하시면 메퍼스가 거래처로 발주를 진행합니다.' + (noPrice ? ' 예상 금액은 단가 등록 품목 기준(단가 미등록 ' + noPrice + '건 제외)입니다.' : '') + '</p>';
   h += '</section>';
   return h;
 }
@@ -1308,8 +1307,7 @@ function panelHTML(){
     var o = po[j];
     var ob = o.stock <= 0 ? tagHTML('b-red', '재고 0') : tagHTML('b-amber', '안전재고 이하');
     h += '<button type="button" class="alert-row" data-act="goto" data-kind="order" data-code="' + esc(o.code) + '">' +
-         '<span class="ar-main"><b>' + esc(o.name) + '</b><span>현재고 ' + fmtQty(o.stock) + esc(o.unit) + ' / 안전 ' + fmtQty(o.safe) + esc(o.unit) + ' · 권장 ' + fmtQty(o.recommend) + esc(o.unit) + ' · ' + esc(o.vendor) + '</span>' +
-         (o.spec ? '<span class="ar-spec">규격 ' + esc(o.spec) + '</span>' : '') + '</span>' +
+         '<span class="ar-main"><b>' + esc(o.name) + '</b><span>현재고 ' + fmtQty(o.stock) + ' / 안전 ' + fmtQty(o.safe) + ' · 권장 ' + fmtQty(o.recommend) + ' · ' + esc(o.vendor) + '</span></span>' +
          '<span class="ar-side">' + ob + '</span></button>';
   }
   h += '</div></div>';
@@ -1906,7 +1904,7 @@ function actionToOrder(row){
   var itemId = actionItemId(row);
   return {
     code: oi.code || itemId, name: oi.name || row.title || '', cat: oi.cat || row.category || '',
-    stock: Number(oi.stock) || 0, safe: Number(oi.safe) || 0, unit: oi.unit || '개', vol_unit: oi.vol_unit || '',
+    stock: Number(oi.stock) || 0, safe: Number(oi.safe) || 0, unit: '', vol_unit: oi.vol_unit || '',
     cap: Number(oi.cap) || 0, spec: oi.spec || '', recommend: Number(oi.recommend) || 0,
     price: Number(oi.price != null ? oi.price : row.amount) || 0,
     estimate: Number(oi.estimate != null ? oi.estimate : row.amount) || 0,
