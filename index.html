@@ -941,6 +941,12 @@ body.wz-open{overflow:hidden}
 .mat-new{border-color:var(--teal);box-shadow:0 3px 12px rgba(13,148,136,.10)}
 .mat-new .card-h{align-items:center}
 .np-close{border:1px solid var(--line);background:var(--card);color:var(--ink);font-weight:700;font-size:11px;padding:6px 10px;border-radius:8px;cursor:pointer;flex:0 0 auto;white-space:nowrap}
+/* 재고·원가 관리안함 체크박스 */
+.npchk{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:8px}
+.npchk label{display:flex;align-items:center;gap:7px;padding:9px 10px;border:1px solid var(--line);border-radius:10px;background:var(--card);font-size:12px;font-weight:700;color:var(--ink);cursor:pointer;user-select:none;word-break:keep-all}
+.npchk label.on{border-color:var(--teal);background:var(--teal-soft);color:var(--teal-ink)}
+.npchk input{width:18px;height:18px;margin:0;flex:0 0 18px;accent-color:var(--teal)}
+.mat.flag{border-style:dashed}
 .bellpanel{position:fixed;inset:0;z-index:70;margin:0;padding:0;background:transparent;border:0;border-radius:0;overflow:hidden}
 .bell-back{position:absolute;inset:0;background:rgba(15,23,42,.42);-webkit-tap-highlight-color:transparent}
 .bell-card{position:absolute;left:12px;right:12px;top:64px;max-height:76vh;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;
@@ -1658,7 +1664,7 @@ function endSoonRems(){
   return remList().filter(function(x){return x.r.active!==false&&x.info.end&&x.info.end.soon;});
 }
 function lowMaterials(){
-  return (db.materials||[]).filter(function(m){return Number(m.stock)<Number(m.safe);});
+  return (db.materials||[]).filter(function(m){return !matNoStock(m)&&Number(m.stock)<Number(m.safe);});
 }
 function bellUrgentRems(){
   return remList().filter(function(x){
@@ -1958,6 +1964,9 @@ function normalize(k,v){
       m.pieceUnit=String(m.pieceUnit||'').trim();
       var ps=packSizeOf(m,m.pieceCount,m.pieceSize);
       if(ps>0&&!(Number(m.cap)>0))m.cap=ps;
+      /* 재고 관리안함 · 원가 관리안함 플래그 보존 */
+      if(m.noStock===true||m.noStock==='true'||m.noStock===1)m.noStock=true;else delete m.noStock;
+      if(m.noCost===true||m.noCost==='true'||m.noCost===1)m.noCost=true;else delete m.noCost;
       /* 발주 담당 필드가 없던 저장본은 표본 품목의 기본 발주처·담당자로 매운다 */
       var sd=seedItemByCode(m.code);
       if(sd){
@@ -2221,7 +2230,9 @@ function staffOf(id){
   for(var i=0;i<db.staff.length;i++){if(db.staff[i].id===id)return db.staff[i];}
   return null;
 }
-function unitCost(m){return (m&&m.cap>0)?(m.price/m.cap):0;}
+function matNoStock(m){return !!(m&&m.noStock);}
+function matNoCost(m){return !!(m&&m.noCost);}
+function unitCost(m){if(m&&m.noCost)return 0;return (m&&m.cap>0)?(m.price/m.cap):0;}
 
 /* ---------- 수량 ↔ 용량 공용 표기 (재고·입고·소모·알림 모두 같은 규칙) ----------
    3단(1박스 = 2시린지 × 2cc), 2단(1병 = 50u)을 모두 수량+용량으로 보여준다. */
@@ -2477,10 +2488,16 @@ function whUnits(code){return locUnits(code,'wh');}
 function nurseUnits(code){return locUnits(code,'nurse');}
 function locValue(loc){
   var v=0;
-  (db.lots||[]).forEach(function(l){if(lotLoc(l)===loc)v+=(Number(l.remainingUnits)||0)*(Number(l.unitCost)||0);});
+  (db.lots||[]).forEach(function(l){
+    if(lotLoc(l)!==loc)return;
+    var lm=itemOf(l.materialId);
+    if(lm&&(lm.noStock||lm.noCost))return;
+    v+=(Number(l.remainingUnits)||0)*(Number(l.unitCost)||0);
+  });
   return Math.round(v);
 }
 function fifoUnitCost(code){
+  if(matNoCost(itemOf(code)))return 0;
   var ls=lotsFor(code);
   if(!ls.length){return unitCost(itemOf(code));}
   for(var i=0;i<ls.length;i++){
@@ -2490,7 +2507,7 @@ function fifoUnitCost(code){
 }
 /* ---------- Phase 2.2: 원가 미입력 감지 (재고 > 0 인데 FIFO 단가·매입가 0원) ---------- */
 function matHasStockUnits(m){
-  if(!m)return false;
+  if(!m||m.noStock)return false;
   var ls=lotsFor(m.code);
   if(ls.length)return stockUnits(m.code)>0.0000001;
   return (Number(m.stock)||0)>0.0000001;
@@ -2505,6 +2522,7 @@ function matZeroCostLots(m){
 }
 function matCostMissing(m){
   if(!m)return false;
+  if(m.noCost)return false;
   if(!matHasStockUnits(m))return false;
   var ls=lotsFor(m.code);
   if(ls.length){
@@ -2524,6 +2542,7 @@ function repZeroCostUses(r){
     if(!s||!inRange(s.date,r))return;
     var hit=false;
     (s.lotConsumptions||[]).forEach(function(c){
+      if(c&&c.noCost)return;
       if((Number(c.units)||0)>0.0000001&&!(Number(c.unitCost)>0)){hit=true;units+=(Number(c.units)||0);uses++;}
     });
     if(hit)sales++;
@@ -2531,6 +2550,7 @@ function repZeroCostUses(r){
   return {sales:sales,uses:uses,units:round4(units)};
 }
 function fifoCostOf(code,units){
+  if(matNoCost(itemOf(code)))return 0;
   var need=Math.max(0,Number(units)||0),cost=0,ls=lotsFor(code),last=fifoUnitCost(code);
   for(var i=0;i<ls.length&&need>1e-9;i++){
     var rem=Number(ls[i].remainingUnits)||0;
@@ -2546,6 +2566,7 @@ function fifoCostOf(code,units){
    opts.loc==='wh' 는 창고만, opts.only=true 면 지정 위치만(대체 없음). */
 function consumeFIFO(code,units,opts){
   var mode=(opts&&opts.loc)||'nurse', only=!!(opts&&opts.only);
+  var nocost=matNoCost(itemOf(code));
   var need=Math.max(0,Number(units)||0),cost=0,out=[],short=0;
   var all=lotsFor(code),ls;
   if(mode==='wh')ls=all.filter(function(l){return lotLoc(l)==='wh';});
@@ -2559,11 +2580,14 @@ function consumeFIFO(code,units,opts){
     if(rem<=0)continue;
     var take=Math.min(rem,need);
     lot.remainingUnits=round4(rem-take);
-    cost+=take*(Number(lot.unitCost)||0);
+    var ucLine=nocost?0:(Number(lot.unitCost)||0);
+    cost+=take*ucLine;
     need-=take;
-    out.push({lotId:lot.id,materialId:code,units:round4(take),unitCost:Number(lot.unitCost)||0,loc:lotLoc(lot)});
+    var lnRec={lotId:lot.id,materialId:code,units:round4(take),unitCost:ucLine,loc:lotLoc(lot)};
+    if(nocost)lnRec.noCost=true;
+    out.push(lnRec);
   }
-  if(need>1e-9){short=round4(need);cost+=need*last;}
+  if(need>1e-9){short=round4(need);cost+=nocost?0:need*last;}
   return {lines:out,cost:cost,short:short};
 }
 function restoreFIFO(list){
@@ -3920,7 +3944,7 @@ function reconsumeSaleStock(s){
     if(p){itemCode=p.item||'';units=procHasVol(p)?lineVolOf(l,p):roundQty(procDefVol(p)*(l.qty||1));}
     else if(l.matCode){itemCode=l.matCode;units=roundQty((Number(l.useUnits)||0)*(l.qty||1));}
     if(!itemCode||units<=0)return;
-    var m=itemOf(itemCode);if(!m)return;
+    var m=itemOf(itemCode);if(!m||m.noStock)return;
     ensureLots(m);
     var res=consumeFIFO(itemCode,units);
     res.lines.forEach(function(c){lcs.push(c);});
@@ -5158,7 +5182,9 @@ function saveDailyClose(){
     var matCost=0;
     if(itemCode&&units>0){
       var m=itemOf(itemCode);
-      if(auto){
+      if(m&&m.noStock){
+        matCost=fifoCostOf(itemCode,units);
+      }else if(auto){
         ensureLots(m);
         var res=consumeFIFO(itemCode,units);
         matCost=res.cost;
@@ -5717,7 +5743,9 @@ function bulkApply(){
     var matCost=0,rowLots=[];
     if(itemCode&&units>0){
       var m=itemOf(itemCode);
-      if(auto){
+      if(m&&m.noStock){
+        matCost=fifoCostOf(itemCode,units);
+      }else if(auto){
         ensureLots(m);
         var res=consumeFIFO(itemCode,units);
         matCost=res.cost;
@@ -6084,7 +6112,7 @@ function saleEditSave(){
         else if(l.matCode){itemCode=l.matCode;units=roundQty((Number(l.useUnits)||0)*(Number(l.qty)||1));}
         if(!itemCode||units<=0)return;
         var mm=itemOf(itemCode);
-        if(!mm||!(Number(mm.cap)>0))return;
+        if(!mm||mm.noStock||mm.noCost||!(Number(mm.cap)>0))return;
         var packs=units/Number(mm.cap);
         if(packs>0){ensureLots(mm);addAdjustLot(mm,packs,s.date,'매출 수정 전 복원');touched[mm.code]=1;}
       });
@@ -6106,7 +6134,9 @@ function saleEditSave(){
     var matCost=0;
     if(itemCode&&units>0){
       var m=itemOf(itemCode);
-      if(trackStock){
+      if(m&&m.noStock){
+        matCost=fifoCostOf(itemCode,units);
+      }else if(trackStock){
         if(m){
           ensureLots(m);
           var res=consumeFIFO(itemCode,units);
@@ -7470,6 +7500,7 @@ function stockTabsHTML(){
 function stockInvValue(){
   var inv=0;
   db.materials.forEach(function(m){
+    if(m.noStock||m.noCost)return;
     var ls=lotsFor(m.code),v=0;
     if(ls.length){ls.forEach(function(l){v+=(Number(l.remainingUnits)||0)*(Number(l.unitCost)||0);});}
     else v=(Number(m.stock)||0)*(Number(m.price)||0);
@@ -7485,7 +7516,7 @@ function matFiltered(){
   var out=(db.materials||[]).filter(function(m){
     if(!listQMatch(m.name+' '+m.code+' '+(m.cat||''),q))return false;
     if(cat&&String(m.cat||'')!==cat)return false;
-    if(f==='low'&&!(Number(m.stock)<Number(m.safe)))return false;
+    if(f==='low'&&(matNoStock(m)||!(Number(m.stock)<Number(m.safe))))return false;
     if(f==='costmiss'&&!matCostMissing(m))return false;
     if(f==='normal'&&(Number(m.stock)<Number(m.safe)||matCostMissing(m)))return false;
     return true;
@@ -7764,7 +7795,7 @@ function matStockSection(){
 }
 function procStockSection(){
   if(!db.procedures.length)return '<div class="card" style="margin-top:12px">'+emptyGuideHTML('procedures',true)+'</div>';
-  return '<div class="sec-h"><b>💉 시술별 수가 · 재료원가</b><span class="cnt">'+db.procedures.length+'종 · FIFO 적용 · 단가·소모량 수정 가능</span></div>'
+  return '<div class="sec-h"><b>💉 시술별 수가 · 재료원가</b><span class="cnt">'+db.procedures.length+'종 · FIFO 적용 · 단가·소모량 수정 가능 · 미관리 배지 표시</span></div>'
    +procToolsHTML()
    +'<div class="procs" id="procList">'+procCardsHTML()+'</div>'
    +'<div class="wz-file" style="margin-top:9px"><button class="mini plus" type="button" data-act="wizOpen" data-target="procedures">📥 시술·수가도 엑셀로 채우기</button></div>';
@@ -7772,7 +7803,7 @@ function procStockSection(){
 /* ---------- 새 상품 건별 등록 (매입단위 · 사용단위 · 3단 구성 · 단위당 원가 미리보기) ---------- */
 function blankNewMat(){
   return {name:'',cat:'',buy:'',unit:'',pieceCount:'1',pieceSize:'',pieceUnit:'',
-    price:'',safe:'',stock0:'',vendorId:''};
+    price:'',safe:'',stock0:'',vendorId:'',noStock:false,noCost:false};
 }
 function nextMatCode(){
   var used={};
@@ -7807,6 +7838,17 @@ function matNewDraft(){
     vendorId:String(f.vendorId||'')};
 }
 function matNewPreviewHTML(){
+  var f=view.form.newMat||blankNewMat();
+  if(f.noStock||f.noCost){
+    var bits=[];
+    if(f.noStock)bits.push('<span><b>재고 관리 안 함</b> — 입고·재고 차감 없이 등록</span>');
+    if(f.noCost)bits.push('<span><b>원가 관리 안 함</b> — 재료원가 0원으로 계산</span>');
+    if(f.noStock&&!f.noCost){
+      var np0=Math.max(0,Math.round(Number(f.price)||0));
+      bits.push(np0>0?('<span>· 1회 원가 </span><b>'+won(np0)+'</b><span>원</span>'):'<span>· 1회 원가를 입력하면 원가에 반영됩니다</span>');
+    }
+    return bits.join('');
+  }
   var m=matNewDraft();
   if(!(m.pieceCount>0)||!(m.pieceSize>0)){
     var hint='<span>1매입단위당 구성수와 개당 용량을 입력하면 1매입단위 구성(총 용량)과 단위당 원가가 자동 계산됩니다.</span>';
@@ -7835,13 +7877,20 @@ function matNewCard(){
   function dl(list){return list.map(function(x){return '<option value="'+esc(x)+'"></option>';}).join('');}
   var vendorOpts='<option value=""'+(f.vendorId?'':' selected')+'>거래처 선택 안 함 (선택)</option>'
    +db.vendors.map(function(x){return '<option value="'+esc(x.id)+'"'+(x.id===f.vendorId?' selected':'')+'>'+esc(x.name)+'</option>';}).join('');
+  var ns=!!f.noStock, nc=!!f.noCost;
   return '<div class="card mat-new" id="matNewCard" style="margin-top:10px">'
-   +'<div class="card-h"><b>＋ 새 상품 등록</b><span class="cnt">건별 직접 등록 · 초기 재고는 매입단위 기준</span>'
+   +'<div class="card-h"><b>＋ 새 상품 등록</b><span class="cnt">건별 직접 등록'+(ns||nc?' · 체크한 항목은 입력 생략':' · 초기 재고는 매입단위 기준')+'</span>'
    +'<button class="np-close" type="button" data-act="matNewCancel" aria-label="새 상품 등록 닫기">✕ 닫기</button></div>'
    +'<div class="grid2">'
    +'<label class="fld span2"><span>상품명 *</span><input type="text" id="npName" maxlength="40" value="'+esc(f.name)+'" placeholder="예: 울쎄라피 4.5" autocomplete="off"></label>'
-   +'<label class="fld"><span>분류 (선택 · 직접 입력 가능)</span><input type="text" id="npCat" list="npCatList" maxlength="20" value="'+esc(f.cat)+'" placeholder="예: 스킨부스터"></label>'
-   +'<label class="fld"><span>주 거래처 (선택)</span><select id="npVendor">'+vendorOpts+'</select></label>'
+   +'<label class="fld'+(ns?' span2':'')+'"><span>분류 (선택 · 직접 입력 가능)</span><input type="text" id="npCat" list="npCatList" maxlength="20" value="'+esc(f.cat)+'" placeholder="예: 스킨부스터"></label>'
+   +(!ns?'<label class="fld"><span>주 거래처 (선택)</span><select id="npVendor">'+vendorOpts+'</select></label>':'')
+   +'</div>'
+   +'<div class="npchk" role="group" aria-label="재고·원가 관리 설정">'
+   +'<label class="'+(ns?'on':'')+'"><input type="checkbox" id="npNoStock"'+(ns?' checked':'')+'><span>재고 관리안함</span></label>'
+   +'<label class="'+(nc?'on':'')+'"><input type="checkbox" id="npNoCost"'+(nc?' checked':'')+'><span>원가 관리안함</span></label>'
+   +'</div>'
+   +(!ns?('<div class="grid2" style="margin-top:8px">'
    +'<label class="fld"><span>매입단위 *</span><input type="text" id="npBuy" list="npBuyList" maxlength="12" value="'+esc(f.buy)+'" placeholder="예: 박스, 팁, 병"></label>'
    +'<label class="fld"><span>사용단위 *</span><input type="text" id="npUnit" list="npUnitList" maxlength="6" value="'+esc(f.unit)+'" placeholder="예: 샷, cc, u"></label>'
    +'</div>'
@@ -7849,19 +7898,23 @@ function matNewCard(){
    +'<label class="fld"><span>매입단위당 구성수</span><input type="number" step="1" min="1" inputmode="numeric" id="npCount" value="'+esc(f.pieceCount)+'" placeholder="1"></label>'
    +'<label class="fld"><span>개당 용량</span><input type="number" step="any" min="0" inputmode="decimal" id="npSize" value="'+esc(f.pieceSize)+'" placeholder="예: 2400"></label>'
    +'<label class="fld"><span>소단위명</span><input type="text" id="npPieceUnit" maxlength="6" value="'+esc(f.pieceUnit)+'" placeholder="예: 팁, 시린지"></label>'
-   +'</div>'
-   +'<div class="mgrid p3" style="margin-top:8px">'
-   +'<label class="fld"><span>매입 단가 (원)</span><input type="text" inputmode="numeric" id="npPrice" value="'+(Number(f.price)?won(Number(f.price)):'')+'" placeholder="0"></label>'
+   +'</div>'):'')
+   +(!nc?('<div class="mgrid p3" style="margin-top:8px">'
+   +'<label class="fld"><span>'+(ns?'1회 원가 (원) *':'매입 단가 (원) *')+'</span><input type="text" inputmode="numeric" id="npPrice" value="'+(Number(f.price)?won(Number(f.price)):'')+'" placeholder="0"></label>'
+   +(!ns?('<label class="fld"><span>안전재고 (매입단위)</span><input type="number" step="any" min="0" id="npSafe" value="'+esc(f.safe)+'" placeholder="0"></label>'
+   +'<label class="fld"><span>초기 재고 (선택)</span><input type="number" step="any" min="0" id="npStock" value="'+esc(f.stock0)+'" placeholder="0"></label>'):'')
+   +'</div>'):'')
+   +(!ns&&nc?('<div class="grid2" style="margin-top:8px">'
    +'<label class="fld"><span>안전재고 (매입단위)</span><input type="number" step="any" min="0" id="npSafe" value="'+esc(f.safe)+'" placeholder="0"></label>'
    +'<label class="fld"><span>초기 재고 (선택)</span><input type="number" step="any" min="0" id="npStock" value="'+esc(f.stock0)+'" placeholder="0"></label>'
-   +'</div>'
+   +'</div>'):'')
    +'<div class="buy-res" id="npPreview">'+matNewPreviewHTML()+'</div>'
    +'<button class="btn-primary" type="button" data-act="matNewSave">상품 등록</button>'
    +'<p class="err" id="npErr">'+esc(view.newMatErr||'')+'</p>'
    +'<datalist id="npCatList">'+dl(cats)+'</datalist>'
    +'<datalist id="npBuyList">'+dl(buys)+'</datalist>'
    +'<datalist id="npUnitList">'+dl(units)+'</datalist>'
-   +'<p class="note">예: <b>1팁 = 2,400샷</b> → 매입단위 팁 · 구성수 1 · 개당 용량 2400 · 소단위 팁 · 사용단위 샷 / <b>1박스 = 2시린지 × 2cc</b> → 매입단위 박스 · 구성수 2 · 개당 용량 2 · 소단위 시린지 · 사용단위 cc. 초기 재고(매입단위)를 입력하면 오늘 날짜로 초기 로트가 자동 생성됩니다.</p>'
+   +'<p class="note">'+(ns?'<b>재고 관리안함</b>: 입고·창고/간호팀 재고·매출 재고 차감을 하지 않습니다. ':'')+(nc?'<b>원가 관리안함</b>: 매입가 없이 등록하고 재료원가는 0원으로 계산합니다. ':'')+'예: <b>1팁 = 2,400샷</b> → 매입단위 팁 · 구성수 1 · 개당 용량 2400 · 소단위 팁 · 사용단위 샷 / <b>1박스 = 2시린지 × 2cc</b> → 매입단위 박스 · 구성수 2 · 개당 용량 2 · 소단위 시린지 · 사용단위 cc. 초기 재고(매입단위)를 입력하면 오늘 날짜로 초기 로트가 자동 생성됩니다.</p>'
    +'</div>';
 }
 function matNewOpenForm(){
@@ -7892,29 +7945,40 @@ function saveNewMat(){
   for(var i=0;i<db.materials.length;i++){
     if(String(db.materials[i].name||'').trim().toLowerCase()===lname){fail('이미 등록된 상품명입니다.','npName');return false;}
   }
-  var buy=String(f.buy||'').trim();
-  if(!buy){fail('매입단위를 입력해 주세요.','npBuy');return false;}
-  var unit=String(f.unit||'').trim();
-  if(!unit){fail('사용단위를 입력해 주세요.','npUnit');return false;}
-  var pc=Math.round(Number(f.pieceCount));
-  if(!(pc>=1)){fail('1매입단위당 구성수는 1 이상의 정수로 입력해 주세요.','npCount');return false;}
-  var ps=Number(f.pieceSize);
-  if(!(ps>0)){fail('개당 용량을 입력해 주세요.','npSize');return false;}
-  var price=Math.max(0,Math.round(Number(f.price)||0));
-  if(!(price>0)){fail('매입 단가를 입력해 주세요.','npPrice');return false;}
-  var safe=Math.max(0,round4(Number(f.safe)||0));
-  var stock0=Math.max(0,round4(Number(f.stock0)||0));
-  var baseBuy=buy.replace(/\([^)]*\)/g,'').trim();
-  var pu=String(f.pieceUnit||'').trim().slice(0,6)||baseBuy.slice(0,6)||'개';
-  var cap=round4(pc*round4(ps));
+  var noStock=!!f.noStock, noCost=!!f.noCost;
+  var buy,unit,pc,ps,price,safe=0,stock0=0,pu,cap;
+  if(noStock){
+    /* 재고 관리안함 — 매입단위·사용단위·구성수·개당 용량 없이 기본 단위(회)로 등록 */
+    buy='회';unit='회';pc=1;ps=0;cap=1;pu='회';
+    price=noCost?0:Math.max(0,Math.round(Number(f.price)||0));
+    if(!noCost&&!(price>0)){fail('1회 원가를 입력해 주세요. (원가 관리안함을 체크하면 입력하지 않아도 됩니다)','npPrice');return false;}
+  }else{
+    buy=String(f.buy||'').trim();
+    if(!buy){fail('매입단위를 입력해 주세요. (재고 관리안함을 체크하면 입력하지 않아도 됩니다)','npBuy');return false;}
+    unit=String(f.unit||'').trim();
+    if(!unit){fail('사용단위를 입력해 주세요. (재고 관리안함을 체크하면 입력하지 않아도 됩니다)','npUnit');return false;}
+    pc=Math.round(Number(f.pieceCount));
+    if(!(pc>=1)){fail('1매입단위당 구성수는 1 이상의 정수로 입력해 주세요.','npCount');return false;}
+    ps=Number(f.pieceSize);
+    if(!(ps>0)){fail('개당 용량을 입력해 주세요.','npSize');return false;}
+    price=noCost?0:Math.max(0,Math.round(Number(f.price)||0));
+    if(!noCost&&!(price>0)){fail('매입 단가를 입력해 주세요. (원가 관리안함을 체크하면 입력하지 않아도 됩니다)','npPrice');return false;}
+    safe=Math.max(0,round4(Number(f.safe)||0));
+    stock0=Math.max(0,round4(Number(f.stock0)||0));
+    cap=round4(pc*round4(ps));
+    var baseBuy=buy.replace(/\([^)]*\)/g,'').trim();
+    pu=String(f.pieceUnit||'').trim().slice(0,6)||baseBuy.slice(0,6)||'개';
+  }
   var cat=String(f.cat||'').trim().slice(0,20)||'기타';
-  var vid=String(f.vendorId||'');
+  var vid=noStock?'':String(f.vendorId||'');
   if(vid&&!vendorOf(vid))vid='';
   var code=nextMatCode();
   var m={code:code,name:name,cat:cat,buy:buy,price:price,cap:cap,unit:unit,stock:0,safe:safe,
     vendorId:vid,repName:'',repPhone:'',pieceCount:pc,pieceSize:round4(ps),pieceUnit:pu};
+  if(noStock)m.noStock=true;
+  if(noCost)m.noCost=true;
   db.materials.unshift(m);
-  if(stock0>0){
+  if(!noStock&&stock0>0){
     var lot=makeLot(m,stock0,price,iso(today()),'초기 재고');
     lot.ts=Date.now();
     if(!Array.isArray(db.lots))db.lots=[];
@@ -7927,7 +7991,12 @@ function saveNewMat(){
   view.form.newMat=blankNewMat();
   view.matQ='';
   render();
-  toast(name+' 상품을 등록했습니다 · '+packDesc(m)+' · 단위당 '+num(price/cap,2)+'원/'+unit,'ok');
+  var msg=name+' 상품을 등록했습니다';
+  if(noStock&&noCost)msg+=' · 재고·원가 관리 안 함';
+  else if(noStock)msg+=' · 재고 미관리 · 1회 원가 '+won(price)+'원';
+  else if(noCost)msg+=' · '+packDesc(m)+' · 원가 미관리';
+  else msg+=' · '+packDesc(m)+' · 단위당 '+num(price/cap,2)+'원/'+unit;
+  toast(msg,'ok');
   return true;
 }
 function paneStock(){
@@ -7958,7 +8027,8 @@ function buySyncCostItem(){
   var f=view.form.buy;
   if(!f)return null;
   var m=itemOf(f.materialId);
-  if(!m&&db.materials.length){m=db.materials[0];f.materialId=m.code;}
+  if(m&&m.noStock)m=null;
+  if(!m){var __bm=(db.materials||[]).filter(function(x){return !matNoStock(x);});if(__bm.length){m=__bm[0];f.materialId=m.code;}}
   if(m&&f.costCode!==m.code){
     f.cost=Number(m.price)||0;
     f.costCode=m.code;
@@ -7978,7 +8048,7 @@ function buyCard(){
   if(!f.date)f.date=iso(today());
   if(f.loc!=='nurse')f.loc='wh';
   var m=buySyncCostItem();
-  var opts=db.materials.map(function(x){
+  var opts=db.materials.filter(function(x){return !matNoStock(x);}).map(function(x){
     return '<option value="'+esc(x.code)+'"'+(x.code===f.materialId?' selected':'')+'>'+esc(x.name)+' · '+esc(x.buy)+'</option>';
   }).join('');
   return '<div class="card" id="purchaseCard" style="margin-top:12px">'
@@ -8173,7 +8243,7 @@ function stockCheckCard(){
   if(!rows.length)return '';
   var html='',diffN=0;
   rows.forEach(function(x){
-    var m=itemOf(x.materialId);if(!m)return;
+    var m=itemOf(x.materialId);if(!m||m.noStock)return;
     var diff=Number(x.diffUnits)||0,theo=Number(x.theoUnits)||0,zero=Math.abs(diff)<0.0001;
     if(!zero)diffN++;
     var rate=Math.abs(theo)>0.0001?(Math.round(Math.abs(diff)/Math.abs(theo)*1000)/10):0;
@@ -8466,6 +8536,7 @@ function splitApplyPaste(){
   return true;
 }
 function matCard(m){
+  var ns=matNoStock(m), nc=matNoCost(m);
   var uc=fifoUnitCost(m.code);
   var low=m.stock<m.safe;
   var miss=matCostMissing(m),zlots=matZeroCostLots(m);
@@ -8490,22 +8561,44 @@ function matCard(m){
       if(u>maxU)maxU=u;
     });
   }
-  return '<div class="mat'+(low?' low':'')+(miss?' nocost':'')+'" id="mat-'+esc(m.code)+'">'
+  var flagBadge=(ns||nc)
+    ?((ns?'<span class="badge" title="재고 관리안함 — 입고·재고 차감 없음">재고 미관리</span>':'')+(nc?'<span class="badge amber" title="원가 관리안함 — 재료원가 0원">원가 미관리</span>':''))
+    :(low?'<button class="badge warn po-badge" type="button" data-act="poToggle" data-code="'+esc(m.code)+'" aria-expanded="'+(poOpen?'true':'false')+'" aria-label="'+esc(m.name)+' 발주 담당 확인">발주필요</button>'
+      :(miss?'<span class="badge warn" title="원가 미입력 — 순이익 과대평가 주의">원가 미입력</span>':'<span class="badge ok">정상</span>'));
+  var chkRow='<div class="npchk" role="group" aria-label="재고·원가 관리 설정">'
+   +'<label class="'+(ns?'on':'')+'"><input type="checkbox" data-mat="noStock" data-code="'+esc(m.code)+'"'+(ns?' checked':'')+'><span>재고 관리안함</span></label>'
+   +'<label class="'+(nc?'on':'')+'"><input type="checkbox" data-mat="noCost" data-code="'+esc(m.code)+'"'+(nc?' checked':'')+'><span>원가 관리안함</span></label>'
+   +'</div>';
+  var h='<div class="mat'+(low?' low':'')+(miss?' nocost':'')+(ns||nc?' flag':'')+'" id="mat-'+esc(m.code)+'">'
    +'<div class="mat-h">'
    +'<label class="pick"><input type="checkbox" data-matpick="'+esc(m.code)+'"'+((view.matSel||{})[m.code]?' checked':'')+' aria-label="'+esc(m.name)+' 선택"></label>'
    +'<div class="mat-n">'+esc(m.name)+'<span class="tag">'+esc(m.cat)+'</span></div>'
-   +(low?'<button class="badge warn po-badge" type="button" data-act="poToggle" data-code="'+esc(m.code)+'" aria-expanded="'+(poOpen?'true':'false')+'" aria-label="'+esc(m.name)+' 발주 담당 확인">발주필요</button>'
-     :(miss?'<span class="badge warn" title="원가 미입력 — 순이익 과대평가 주의">원가 미입력</span>':'<span class="badge ok">정상</span>'))
+   +flagBadge
    +'<span class="mat-acts"><button class="x" type="button" data-act="del" data-kind="material" data-id="'+esc(m.code)+'" aria-label="'+esc(m.name)+' 삭제">✕</button></span>'
    +'</div>'
    +askHTML('material',m.code,'이 품목을 삭제할까요? 로트·재고·발주 정보도 함께 삭제되고 매입·거래처 기록은 남습니다.')
-   +(miss?'<div class="warn-note" role="note">⚠️ <b>원가 미입력 — 순이익 과대평가 주의</b>'+(zlots.length?' · 단가 0원 로트 '+zlots.length+'건':'')+' <button class="mini" type="button" data-act="costFixOpen" data-code="'+esc(m.code)+'">로트 단가 입력</button></div>':'')
-   +(view.costAsk&&view.costAsk.code===m.code?'<div class="ask" role="alertdialog" aria-label="0원 매입가 저장 확인"><span><b>최근 매입가를 0원으로 저장할까요?</b> 재고가 있는데 단가가 0원이면 재료원가·순이익이 과대평가됩니다.</span><button class="mini danger" type="button" data-act="costAskYes" data-code="'+esc(m.code)+'">0원 저장</button><button class="mini" type="button" data-act="costAskNo">취소</button></div>':'')
-   +(m.portalOrder?'<div class="portal-ord">✅ 원장님 발주 승인'+(m.portalOrder.comment?' · '+esc(m.portalOrder.comment):'')+(m.portalOrder.approvedAt?' · '+esc(String(m.portalOrder.approvedAt).slice(0,10)):'')+'</div>':'')
-   +'<div class="formula"><span class="fifo">FIFO</span> <b class="uc num'+(miss?' hot':'')+'">'+num(uc,2)+'</b><small>원/'+esc(m.unit)+'</small>'
-   +(miss?'<em style="color:var(--red);font-style:normal;font-weight:700">· 원가 미입력</em>':'')
-   +(next?'<em>· 다음 차감</em> <span class="num">'+esc(String(next.date).slice(5))+'</span> <span class="num">'+won(next.packCost)+'</span>원/'+esc(m.buy):'<em>· 로트 없음(기준 매입가)</em>')
-   +'</div>'
+   +chkRow
+   +(!ns&&!nc&&miss?'<div class="warn-note" role="note">⚠️ <b>원가 미입력 — 순이익 과대평가 주의</b>'+(zlots.length?' · 단가 0원 로트 '+zlots.length+'건':'')+' <button class="mini" type="button" data-act="costFixOpen" data-code="'+esc(m.code)+'">로트 단가 입력</button></div>':'')
+   +(!ns&&!nc&&view.costAsk&&view.costAsk.code===m.code?'<div class="ask" role="alertdialog" aria-label="0원 매입가 저장 확인"><span><b>최근 매입가를 0원으로 저장할까요?</b> 재고가 있는데 단가가 0원이면 재료원가·순이익이 과대평가됩니다.</span><button class="mini danger" type="button" data-act="costAskYes" data-code="'+esc(m.code)+'">0원 저장</button><button class="mini" type="button" data-act="costAskNo">취소</button></div>':'')
+   +(m.portalOrder?'<div class="portal-ord">✅ 원장님 발주 승인'+(m.portalOrder.comment?' · '+esc(m.portalOrder.comment):'')+(m.portalOrder.approvedAt?' · '+esc(String(m.portalOrder.approvedAt).slice(0,10)):'')+'</div>':'');
+  if(ns){
+    if(ns&&nc)h+='<div class="warn-note" role="note"><b>재고·원가 관리 안 함</b> — 입고·창고/간호팀 재고·매출 재고 차감 없이 판매만 기록되고, 재료원가는 0원으로 계산됩니다.</div>';
+    else h+='<div class="warn-note" role="note"><b>재고 미관리</b> — 입고·창고/간호팀 재고·매출 재고 차감을 하지 않습니다. 원가는 1회 원가 기준으로 계산됩니다.</div>';
+    if(!nc)h+='<div class="mgrid"><label class="fld span2"><span>1회 원가 (원)</span><input type="text" inputmode="numeric" data-money data-mat="price" data-code="'+esc(m.code)+'" value="'+won(m.price)+'"></label></div>';
+    if(linked.length)h+='<div class="linked">'+linked.map(function(p){return esc(p.name)+' <b class="num">'+won(procCost(p))+'</b>';}).join(' · ')+'</div>';
+    h+='</div>';
+    return h;
+  }
+  if(nc)h+='<div class="warn-note" role="note"><b>원가 미관리</b> — 매입가·로트 단가 없이 재고 수량만 관리합니다. 재료원가는 0원으로 계산됩니다.</div>';
+  h+='<div class="formula">';
+  if(nc){
+    h+='<span class="badge amber">원가 미관리</span> <small>재료원가는 0원으로 계산합니다</small>';
+  }else{
+    h+='<span class="fifo">FIFO</span> <b class="uc num'+(miss?' hot':'')+'">'+num(uc,2)+'</b><small>원/'+esc(m.unit)+'</small>'
+     +(miss?'<em style="color:var(--red);font-style:normal;font-weight:700">· 원가 미입력</em>':'')
+     +(next?'<em>· 다음 차감</em> <span class="num">'+esc(String(next.date).slice(5))+'</span> <span class="num">'+won(next.packCost)+'</span>원/'+esc(m.buy):'<em>· 로트 없음(기준 매입가)</em>');
+  }
+  h+='</div>'
    +(packLineHTML(m)?'<div class="formula pack">'+packLineHTML(m)+'</div>':'')
    +'<div class="loc2">'
    +'<div class="lwh"><span>🏬 창고 재고</span><b class="num">'+esc(qtyVolShort(m,wU))+'</b><small>'+num(wU,2)+esc(m.unit)+'</small></div>'
@@ -8514,7 +8607,7 @@ function matCard(m){
    +'</div>'
    +matDbCheckHTML(m,lastCnt)
    +'<div class="mgrid">'
-   +'<label class="fld"><span>최근 매입가 (원)</span><input type="text" inputmode="numeric" data-money data-mat="price" data-code="'+esc(m.code)+'" value="'+won(m.price)+'"></label>'
+   +(!nc?'<label class="fld"><span>최근 매입가 (원)</span><input type="text" inputmode="numeric" data-money data-mat="price" data-code="'+esc(m.code)+'" value="'+won(m.price)+'"></label>':'')
    +'<label class="fld"><span>포함 용량 ('+esc(m.unit)+')'+(threeTier(m)?' · 낱개수 × 개당 용량':'')+'</span><input type="number" step="any" min="0.01" data-mat="cap" data-code="'+esc(m.code)+'" value="'+m.cap+'"'+(threeTier(m)?' readonly':'')+'></label>'
    +'<label class="fld"><span>🏬 창고 재고 · '+esc(countVolText(m,wP))+'</span><input type="number" step="any" min="0" data-mat="stock" data-code="'+esc(m.code)+'" value="'+roundQty(wP)+'"></label>'
    +'<label class="fld"><span>안전재고 · '+esc(countVolText(m,m.safe))+'</span><input type="number" step="any" min="0" data-mat="safe" data-code="'+esc(m.code)+'" value="'+m.safe+'"></label>'
@@ -8541,6 +8634,7 @@ function matCard(m){
    +(open?'<div class="lots">'+(ls.length?ls.map(function(l){return lotRow(l,m);}).join(''):'<p class="note" style="margin:2px 0">이 품목의 로트가 없습니다. 위 구매(입고) 등록으로 추가하세요.</p>')+'</div>':'')
    +(linked.length?'<div class="linked">'+linked.map(function(p){return esc(p.name)+' <b class="num">'+won(procCost(p))+'</b>';}).join(' · ')+'</div>':'')
    +'</div>';
+  return h;
 }
 /* 발주 담당 패널 — 발주필요 배지를 누르면 카드 아래에 펼쳐짐 (거래처·담당자·전화·바로 입고) */
 function poPanelHTML(m,rep){
@@ -8620,9 +8714,15 @@ function procCard(p){
      +(hasPieceDef(it)&&vol>0?'<button type="button" data-act="procPiece" data-code="'+esc(p.code)+'" data-add="'+vol+'" aria-label="1'+esc(pieceUnitOf(it))+'만큼 소모량 늘리기">＋1'+esc(pieceUnitOf(it))+' ('+num(vol,2)+esc(it.unit)+')</button>':'')
      +'</div>';
   }
+  var fflags='';
+  if(!it)fflags='<span class="badge" title="연결된 소모 품목 없음 — 재고 차감·재료원가 없음">재고·원가 미관리</span>';
+  else{
+    if(it.noStock)fflags+='<span class="badge">재고 미관리</span>';
+    if(it.noCost)fflags+='<span class="badge amber">원가 미관리</span>';
+  }
   return '<div class="proc"><div class="proc-h">'
    +'<label class="pick"><input type="checkbox" data-procpick="'+esc(p.code)+'"'+((view.procSel||{})[p.code]?' checked':'')+' aria-label="'+esc(p.name)+' 선택"></label>'
-   +'<b>'+esc(p.name)+'</b><span class="rate '+cls+'">'+pct(rate)+'%</span>'
+   +'<b>'+esc(p.name)+'</b>'+fflags+'<span class="rate '+cls+'">'+pct(rate)+'%</span>'
    +'<span class="mat-acts"><button class="x" type="button" data-act="del" data-kind="proc" data-id="'+esc(p.code)+'" aria-label="'+esc(p.name)+' 삭제">✕</button></span>'
    +'</div>'
    +askHTML('proc',p.code,'이 시술을 삭제할까요? 지난 매출 기록은 그대로 남습니다.')
@@ -9887,7 +9987,7 @@ function vtxFormCard(){
 }
 function vStockBlock(){
   var f=view.form.vtx,on=!!f.stock,m=itemOf(f.materialId);
-  var opts=db.materials.map(function(x){
+  var opts=db.materials.filter(function(x){return !matNoStock(x);}).map(function(x){
     return '<option value="'+esc(x.code)+'"'+(x.code===f.materialId?' selected':'')+'>'+esc(x.name)+' · '+esc(x.buy)+'</option>';
   }).join('');
   var h='<div class="fld span2 vstock"><label class="switch"><input type="checkbox" id="vtxStock"'+(on?' checked':'')+'><span>재고 입고에도 바로 적용</span><i class="knob"></i></label>';
@@ -11871,7 +11971,10 @@ function saveSale(){
     var matCost=0;
     if(itemCode&&units>0){
       var m=itemOf(itemCode);
-      if(auto){
+      if(m&&m.noStock){
+        /* 재고 관리안함 — 매출이 나도 재고 차감 없음 (원가 관리하면 1회 원가 기준으로만 계산) */
+        matCost=fifoCostOf(itemCode,units);
+      }else if(auto){
         ensureLots(m);
         var res=consumeFIFO(itemCode,units);
         matCost=res.cost;
@@ -12061,7 +12164,7 @@ function doDelete(kind,id){
           else if(l.matCode){itemCode=l.matCode;units=(Number(l.useUnits)||0)*(l.qty||1);}
           if(!itemCode||units<=0)return;
           var m=itemOf(itemCode);
-          if(!m||!(m.cap>0))return;
+          if(!m||m.noStock||!(m.cap>0))return;
           var packs=units/m.cap;
           if(packs>0){ensureLots(m);addAdjustLot(m,packs,target.date,'매출 삭제 복원');touched[m.code]=1;}
         });
@@ -14633,6 +14736,8 @@ function onChange(e){
     }
   }
   if(id==='nsExempt'){view.form.newStaff.annualExempt=!!t.checked;return;}
+  if(id==='npNoStock'){var __nm=view.form.newMat||(view.form.newMat=blankNewMat());__nm.noStock=!!t.checked;view.newMatErr='';render();return;}
+  if(id==='npNoCost'){var __nm2=view.form.newMat||(view.form.newMat=blankNewMat());__nm2.noCost=!!t.checked;view.newMatErr='';render();return;}
   if(t.hasAttribute&&t.hasAttribute('data-se')){
     var csef=t.getAttribute('data-se'),ced=view.saleEdit;
     if(ced){
@@ -14874,6 +14979,21 @@ function onChange(e){
     var m=itemOf(t.getAttribute('data-code'));
     if(!m)return;
     var f=t.getAttribute('data-mat');
+    if(f==='noStock'){
+      m.noStock=!!t.checked;
+      if(!m.noStock){try{syncStock(m.code);}catch(e){}}
+      save('materials');
+      render();
+      toast(m.name+(m.noStock?' 재고 관리 안 함 — 입고·매출 재고 차감을 건너뜁니다':' 재고 관리함 — 매출 시 재고를 차감합니다'),'ok');
+      return;
+    }
+    if(f==='noCost'){
+      m.noCost=!!t.checked;
+      save('materials');
+      render();
+      toast(m.name+(m.noCost?' 원가 관리 안 함 — 재료원가 0원으로 계산합니다':' 원가 관리함 — 매입가·로트 단가로 계산합니다'),'ok');
+      return;
+    }
     if(f==='price'){
       var npr=Math.max(0,digits(t.value));
       if(npr<=0&&matHasStockUnits(m)){
@@ -14885,7 +15005,7 @@ function onChange(e){
       m.price=npr;
       save('materials');
       render();
-      toast(m.name+' 최근 매입가 '+won(m.price)+'원 · 새 입고 기본값에 반영','ok');
+      toast(m.name+(m.noStock?(' 1회 원가 '+won(m.price)+'원'):(' 최근 매입가 '+won(m.price)+'원 · 새 입고 기본값에 반영')),'ok');
       return;
     }
     if(f==='cap'){
