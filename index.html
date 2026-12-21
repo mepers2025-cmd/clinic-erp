@@ -659,6 +659,28 @@ main{min-width:0}
 .vdate .fld>span{font-size:9.6px}
 .vdate .fld input{padding:7px 8px;font-size:13px}
 .vdate .tilde{font-size:11px;color:var(--sub);padding-bottom:9px}
+/* 전일 이동 · 추가근무 필터 · 직원 상세 모달 */
+.daynav{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:8px 0 9px}
+.daystep{border:1px solid var(--teal);background:var(--teal-soft);color:var(--teal-ink);font-weight:700;font-size:12px;padding:8px 13px;border-radius:9px;cursor:pointer;line-height:1;white-space:nowrap}
+.daystep:active{transform:scale(.97)}
+.daynav .daynav-cur{font-size:11px;color:var(--sub);font-weight:600}
+.daynav .daynav-fld{flex:1 1 150px;min-width:130px}
+.daynav .daynav-fld>span{font-size:9.6px}
+.daynav .daynav-fld input{padding:7px 8px;font-size:13px}
+.vchips.c2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.vchips.c3{grid-template-columns:repeat(3,minmax(0,1fr))}
+@media (min-width:560px){.vchips.c2{grid-template-columns:repeat(2,minmax(0,1fr))}.vchips.c3{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.flt-h{display:flex;justify-content:space-between;align-items:center;gap:6px;margin:9px 1px 5px;font-size:10.5px;color:var(--sub);font-weight:600}
+.flt-h b{font-size:10px;color:var(--sub);font-weight:600}
+.hrv-dbtn{border:1px solid var(--teal);background:var(--teal-soft);color:var(--teal-ink);font-weight:700;font-size:10px;padding:4px 7px;border-radius:7px;cursor:pointer;white-space:nowrap;margin-top:4px}
+.hrvmodal{position:fixed;inset:0;z-index:78;background:rgba(15,23,42,.46);display:flex;align-items:flex-end;justify-content:center}
+.hrvmodal-card{position:relative;background:var(--card);border:1px solid var(--line);border-radius:16px 16px 0 0;width:100%;max-width:680px;max-height:88vh;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:13px;box-shadow:0 -10px 40px rgba(15,23,42,.28)}
+@media (min-width:640px){.hrvmodal{align-items:center;padding:18px}.hrvmodal-card{border-radius:16px;max-height:85vh}}
+.hrvmodal-h{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;margin-bottom:9px}
+.hrvmodal-h b{font-size:15px}
+.hrvmodal-h span{display:block;font-size:11px;color:var(--sub);margin-top:2px;font-weight:500}
+.hrvmodal-summary{font-size:11.5px;color:var(--sub);line-height:1.7;background:var(--chip);border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin-bottom:9px}
+.hrvmodal-summary b{color:var(--ink)}
 .vkpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin-bottom:12px}
 .vkpi{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:9px 8px;min-width:0}
 .vkpi span{display:block;font-size:9.4px;color:var(--sub);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -1700,8 +1722,8 @@ var view={
   saleF:{mode:'all',start:'',end:'',q:''},
   expF:{mode:'all',start:'',end:'',cat:'전체'},
   saleHistMore:false,expHistMore:false,leaveHistMore:false,attHistMore:false,staffHistMore:false,
-  repCustom:{start:'',end:''},
-  hrF:{mode:'all',start:'',end:'',staffId:''},hrvMore:false,hrSub:'att',
+  repCustom:{start:'',end:''},repDay:'',
+  hrF:{mode:'all',start:'',end:'',staffId:'',ot:'all'},hrvMore:false,hrSub:'att',hrvDetail:'',
   lvLedgerF:'all',lvLedgerMore:false,
   mealMon:'',mealEdit:'',
   stockF:{mode:'all',start:'',end:'',code:''},
@@ -2746,6 +2768,29 @@ function rangeFor(period){
   }
   return {start:iso(t),end:iso(t),fixed:db.settings.fixedCost/30};
 }
+/* 손익리포트 기준일 — ◀ 전일로 하루씩 이동한 날짜(미래는 오늘로 제한) */
+function repAnchorDate(){
+  var t=today(),s=String(view.repDay||'');
+  if(!validISODate(s))return t;
+  var d=parseISO(s);
+  return d.getTime()>t.getTime()?t:d;
+}
+function repDayStr(){return iso(repAnchorDate());}
+function repRange(){
+  var p=view.period||'day';
+  if(p==='custom')return rangeFor('custom');
+  if(p==='week'||p==='month')return rangeFor(p);
+  var d=repAnchorDate();
+  return {start:iso(d),end:iso(d),fixed:db.settings.fixedCost/30};
+}
+function repPrevDay(){
+  var r=(view.period==='custom')?rangeFor('custom'):repRange();
+  var t=todayStr();
+  var base=(r&&validISODate(r.end)&&r.end<=t)?r.end:t;
+  view.period='day';
+  view.repDay=iso(shift(parseISO(base),-1));
+  render();
+}
 function inRange(d,r){return d>=r.start&&d<=r.end;}
 /* 날짜 구간 필터 공통 도우미 — 전체 / 오늘 / 이번 주 / 이번 달 / 직접 지정 */
 function drEarliest(list,field){
@@ -2775,7 +2820,7 @@ function drLabel(st,r){
   if(m==='today')return '오늘 · '+labelMDW(parseISO(r.start));
   if(m==='week')return '이번 주 · '+labelMD(parseISO(r.start))+'~'+labelMD(parseISO(r.end));
   if(m==='month')return '이번 달 · '+(parseISO(r.start).getMonth()+1)+'월';
-  if(m==='custom')return labelMD(parseISO(r.start))+'~'+labelMD(parseISO(r.end))+' 직접 지정';
+  if(m==='custom')return r.start===r.end?dateHead(r.start):(labelMD(parseISO(r.start))+'~'+labelMD(parseISO(r.end))+' 직접 지정');
   return '전체 기간';
 }
 function drStartChange(st,which,val,earliest){
@@ -2784,12 +2829,23 @@ function drStartChange(st,which,val,earliest){
   else{st.end=val||cur.to;if(!st.start)st.start=cur.from;}
   st.mode='custom';
 }
+/* ◀ 전일 — 보고 있는 구간의 마지막 날(전체·빈 값이면 오늘)에서 하루 전 날짜 하나만 보여준다 */
+function drPrevDay(st){
+  if(!st)return;
+  var t=todayStr(),r=drRange(st),base=t;
+  if(!(st.mode==='all'||r.start<='0000-01-01')){
+    var e=validISODate(r.end)?r.end:t;
+    base=e>t?t:e;
+  }
+  var prev=iso(shift(parseISO(base),-1));
+  st.mode='custom';st.start=prev;st.end=prev;
+}
 function resetFilterState(){
   view.saleF={mode:'all',start:'',end:'',q:''};
   view.expF={mode:'all',start:'',end:'',cat:'전체'};
   view.saleHistMore=false;view.expHistMore=false;view.leaveHistMore=false;view.attHistMore=false;view.staffHistMore=false;
-  view.repCustom={start:'',end:''};
-  view.hrF={mode:'all',start:'',end:'',staffId:''};
+  view.repCustom={start:'',end:''};view.repDay='';
+  view.hrF={mode:'all',start:'',end:'',staffId:'',ot:'all'};view.hrvDetail='';
   view.hrSub='att';
   view.lvLedgerF='all';view.lvLedgerMore=false;
   view.mealMon='';view.mealEdit='';
@@ -2825,7 +2881,7 @@ function agg(r){
     net:rev-varcost-exp-r.fixed,rate:rev>0?(varcost/rev*100):0};
 }
 function buckets(period){
-  var t=today(),out=[],i,s,e,mon,wd;
+  var t=period==='day'?repAnchorDate():today(),out=[],i,s,e,mon,wd;
   if(period==='custom'){
     var rc=rangeFor('custom');
     var sd=parseISO(rc.start),ed=parseISO(rc.end);
@@ -3232,15 +3288,17 @@ function hrSummary(base){
         if(l.date>=r.start&&l.date<=r.end)compUsedMonth+=(Number(l.hours)||0);
       }
     });
-    /* 소진 수동 반영(조정) — 음수 = 소진 빼주기(잔여 증가), 양수 = 소진 추가 */
+    /* 추가 근무시간 수동 반영 — 양수 = 사용(소진 추가), 음수 = 적립(잔여 증가) */
     var compUsedAuto=compUsed,compAdj=0,compAdjMonth=0;
     (s.leaveAdj||[]).forEach(function(aj){
       if(!aj||aj.kind!=='comp')return;
       var ah=Number(aj.hours)||0;
+      var inM2=(aj.date>=r.start&&aj.date<=r.end);
       compAdj+=ah;
-      if(aj.date>=r.start&&aj.date<=r.end)compAdjMonth+=ah;
+      if(inM2)compAdjMonth+=ah;
+      if(ah>0){compUsed+=ah;if(inM2)compUsedMonth+=ah;}
+      else if(ah<0){compAccrued+=-ah;if(inM2)vacaAccrued+=-ah;}
     });
-    compUsed+=compAdj;compUsedMonth+=compAdjMonth;
     var autoMd=mealDays(s.id,r);
     var mealYm=String(r.start||'').slice(0,7);
     var mlRec=(s.mealLedger&&s.mealLedger[mealYm])||null;
@@ -4187,11 +4245,12 @@ function cardRecent(){
   var r=saleRange(),d=drInputDates(r,saleEarliest()),list=saleFiltered(),sum=saleFSum(list);
   return '<div class="card" id="saleHistCard">'
    +'<div class="card-h"><b>매출 내역</b><span class="cnt" id="saleHistCnt">'+esc(drLabel(st,r))+' · 전체 '+db.sales.length+'건</span></div>'
-   +'<div class="vchips">'
+   +'<div class="vchips c2">'
    +'<button class="vchip" type="button" data-act="salePeriod" data-v="all" aria-pressed="'+(st.mode==='all'?'true':'false')+'">전체</button>'
-   +'<button class="vchip" type="button" data-act="salePeriod" data-v="today" aria-pressed="'+(st.mode==='today'?'true':'false')+'">오늘</button>'
-   +'<button class="vchip" type="button" data-act="salePeriod" data-v="week" aria-pressed="'+(st.mode==='week'?'true':'false')+'">이번 주</button>'
    +'<button class="vchip" type="button" data-act="salePeriod" data-v="month" aria-pressed="'+(st.mode==='month'?'true':'false')+'">이번 달</button>'
+   +'</div>'
+   +'<div class="daynav">'
+   +'<button class="daystep" type="button" data-act="salePrevDay" aria-label="전일 보기">◀ 전일</button>'
    +'</div>'
    +'<div class="vdate">'
    +'<label class="fld"><span>시작일</span><input type="date" id="saleFStart" value="'+esc(d.from)+'"></label>'
@@ -5986,11 +6045,12 @@ function expList(){
   var body=expHistBodyHTML();
   return '<div class="card" id="expHistCard">'
    +'<div class="card-h"><b>지출 내역</b><span class="cnt">'+esc(drLabel(st,r))+' · 전체 '+db.expenses.length+'건</span></div>'
-   +'<div class="vchips">'
+   +'<div class="vchips c2">'
    +'<button class="vchip" type="button" data-act="expPeriod" data-v="all" aria-pressed="'+(st.mode==='all'?'true':'false')+'">전체</button>'
-   +'<button class="vchip" type="button" data-act="expPeriod" data-v="today" aria-pressed="'+(st.mode==='today'?'true':'false')+'">오늘</button>'
-   +'<button class="vchip" type="button" data-act="expPeriod" data-v="week" aria-pressed="'+(st.mode==='week'?'true':'false')+'">이번 주</button>'
    +'<button class="vchip" type="button" data-act="expPeriod" data-v="month" aria-pressed="'+(st.mode==='month'?'true':'false')+'">이번 달</button>'
+   +'</div>'
+   +'<div class="daynav">'
+   +'<button class="daystep" type="button" data-act="expPrevDay" aria-label="전일 보기">◀ 전일</button>'
    +'</div>'
    +'<div class="vdate">'
    +'<label class="fld"><span>시작일</span><input type="date" id="expFStart" value="'+esc(d.from)+'"></label>'
@@ -6910,10 +6970,11 @@ function expbApply(){
    8. 손익리포트
    ========================================================================= */
 function paneReport(){
-  var r=rangeFor(view.period),a=agg(r),rank=rankData(r),mix=payMix(r);
+  var r=repRange(),a=agg(r),rank=rankData(r),mix=payMix(r);
   var custom=view.period==='custom';
   var html='<section class="pane">';
   html+='<div class="pane-head"><div><h2>📊 손익리포트</h2><p class="hint">'+esc(rangeLabel(view.period))+' 기준</p></div>'+segPeriod()+'</div>';
+  if(view.period==='day')html+=repDayNavHTML();
   html+=((db.sales.length||db.expenses.length)?'':emptyGuideHTML(''));
   html+=reportPublishCardHTML('report');
   if(custom)html+=repCustomBar(r);
@@ -6930,6 +6991,14 @@ function paneReport(){
   html+='<p class="note" style="margin-top:12px">순이익 = 매출 − 재료원가 − 카드수수료 − 에이전시 커미션 − 현장지출 − 고정비(일할). 재료원가는 매출 저장 시점에 선입선출로 차감된 로트 단가로, 커미션은 저장 시점의 업체 요율로 고정되어 이후 단가·요율을 바꿔도 과거 기록은 그대로입니다. 모든 금액 단위는 원입니다.</p>';
   html+='</section>';
   return html;
+}
+function repDayNavHTML(){
+  var d=repDayStr(),t=todayStr();
+  return '<div class="card" id="repDayNav" style="margin-bottom:12px"><div class="daynav" style="margin:0">'
+   +'<button class="daystep" type="button" data-act="repPrevDay" aria-label="전일 보기">◀ 전일</button>'
+   +'<label class="fld daynav-fld"><span>기준일 (일간 리포트)</span><input type="date" id="repDayPick" max="'+esc(t)+'" value="'+esc(d)+'"></label>'
+   +'<span class="daynav-cur">'+esc(rangeLabel('day'))+'</span>'
+   +'</div></div>';
 }
 function repCustomInputs(){
   var t=today();
@@ -7021,15 +7090,15 @@ function repProcCard(rank){
    +'</tbody></table></div></div>';
 }
 function rangeLabel(period){
-  var r=rangeFor(period);
-  if(period==='day')return '오늘 · '+labelMDW(parseISO(r.start));
+  var r=(period==='day')?repRange():rangeFor(period);
+  if(period==='day')return dateHead(r.start);
   if(period==='week')return '이번 주 · '+labelMD(parseISO(r.start))+'~'+labelMD(parseISO(r.end));
   if(period==='month')return '이번 달 · '+(parseISO(r.start).getMonth()+1)+'월';
   var days=r.days||Math.max(1,Math.round((parseISO(r.end).getTime()-parseISO(r.start).getTime())/86400000)+1);
   return '기간 지정 · '+labelMD(parseISO(r.start))+'~'+labelMD(parseISO(r.end))+' ('+days+'일)';
 }
 function segPeriod(){
-  var items=[['day','일별'],['week','주별'],['month','월별'],['custom','📅 기간 지정 상세']];
+  var items=[['day','일별'],['month','월별'],['custom','📅 기간 지정 상세']];
   return '<div class="seg" role="group" aria-label="리포트 기간" style="flex-wrap:wrap">'+items.map(function(it){
     return '<button type="button" data-act="period" data-period="'+it[0]+'" aria-pressed="'+(view.period===it[0]?'true':'false')+'">'+it[1]+'</button>';
   }).join('')+'</div>';
@@ -8343,10 +8412,11 @@ function paneHr(){
    +hrNegBannerHTML(sum)
    +hrvCardHTML(sum)
    +hrSubTabsHTML()
-   +hrPanelHTML('att', uploadCard()+attCard())
-   +hrPanelHTML('leave', leaveCard()+leaveAdjCard()+leaveLedgerCard())
+   +hrPanelHTML('att', uploadCard()+attCard()+attAdjCard())
+   +hrPanelHTML('leave', leaveCard())
    +hrPanelHTML('staff', staffCard())
    +hrPanelHTML('policy', mealLedgerCard()+mealCard(sum)+compCard())
+   +(view.hrvDetail?hrvDetailHTML(view.hrvDetail):'')
    +'<p class="note" style="margin-top:12px">시간외 = 실제 퇴근 − 기준 퇴근(반차·보상휴가 사용일은 사용시간만큼 기준 퇴근이 앞당겨짐)을 '+db.settings.otUnit+'분 단위로 절사. 세콤 건별로 <b>수당 정산</b>이면 이번 달 시간외 시간으로만 집계되고, <b>보상휴가 적립</b>이면 초과시간 ÷ 60 × '+num(compMultiplier(),1)+'배가 잔여 보상휴가에 쌓입니다. 연차는 입사일 기준 자동 발생(1년 미만 만 개월 × 1일 · 1~3년 15일 · 3년 이상 15일+가산, 최대 25일)에 <b>이월·조정 연차</b>와 현재 연차기간의 <b>대체근무</b>를 더하고, 기간 안의 연차 1.0일 · 반차 0.5일만 차감합니다(잔여 = 발생 + 이월·조정 + 대체 − 사용). 엑셀에서 가져온 4분기 근태는 원본의 <b>발생(적립)</b>·<b>소진(사용)</b> 시간을 그대로 보관해 잔여 보상휴가 = 기초 보상휴가 + 적립 − 사용으로 맞춥니다. 식대는 출근 기록이 있는 날을 기준으로 자동 계산하며 연차·경조휴가·<b>반차일은 지급하지 않습니다</b>. 출퇴근 기록이 없는 직원·원장님 식대는 <b>🍱 식대·지급 기준</b> 탭의 <b>월별 식대 지급대장</b>에서 월별로 수동 입력할 수 있습니다(수동 입력값이 있으면 그 달 자동 계산보다 우선). 근속 1년 이상 직원은 입사 주년이 지나면 직전 연차 잔여(+)가 자동 이월됩니다(1년 미만 월차 기간은 자동 이월 제외).</p>'
    +'</section>';
 }
@@ -8410,7 +8480,7 @@ function hrvStatus(x){
   return {cls:'ok',label:'정상'};
 }
 function hrvWhoHTML(s){
-  return '<td class="hrv-who"><b>'+esc(s.name)+'</b>'+(s.role?'<span class="hrv-role">'+esc(s.role)+'</span>':'')+'</td>';
+  return '<td class="hrv-who"><b>'+esc(s.name)+'</b>'+(s.role?'<span class="hrv-role">'+esc(s.role)+'</span>':'')+'<button class="hrv-dbtn" type="button" data-act="hrvDetail" data-id="'+esc(s.id)+'">상세보기 ▸</button></td>';
 }
 function hrvStHTML(x){
   var st=hrvStatus(x);
@@ -8540,7 +8610,11 @@ function importBoxHTML(){
 /* ---------- 근태 기록 날짜 구간 · 직원 필터 ---------- */
 function hrRange(){return drRange(view.hrF);}
 function hrEarliest(){return drEarliest(db.attendance)||todayStr();}
-function attFiltered(){
+/* 추가 근무시간(보상휴가) 적립/사용 판별 — 엑셀 확정(otHours/useHours)과 자동계산 모두 포함 */
+function attAccrues(a){return !!(a&&a.mode==='휴가'&&attAccruedHours(a)>0);}
+function attUses(a){return attUsedHours(a)>0;}
+function attOtMode(){var v=view.hrF&&view.hrF.ot;return (v==='accrue'||v==='use')?v:'all';}
+function attBaseFiltered(){
   var r=hrRange(),sid=(view.hrF&&view.hrF.staffId)||'';
   return db.attendance.filter(function(a){
     if(!inRange(a.date,r))return false;
@@ -8548,9 +8622,17 @@ function attFiltered(){
     return true;
   }).sort(function(a,b){return a.date<b.date?1:(a.date>b.date?-1:0);});
 }
+function attFiltered(){
+  var of=attOtMode(),base=attBaseFiltered();
+  if(of==='accrue')return base.filter(attAccrues);
+  if(of==='use')return base.filter(attUses);
+  return base;
+}
 function attCard(){
-  var st=view.hrF||(view.hrF={mode:'all',start:'',end:'',staffId:''});
-  var r=hrRange(),d=drInputDates(r,hrEarliest()),list=attFiltered();
+  var st=view.hrF||(view.hrF={mode:'all',start:'',end:'',staffId:'',ot:'all'});
+  var r=hrRange(),d=drInputDates(r,hrEarliest()),list=attFiltered(),of=attOtMode();
+  var base=attBaseFiltered(),nAcc=0,nUse=0;
+  base.forEach(function(a){if(attAccrues(a))nAcc++;if(attUses(a))nUse++;});
   var more=!!view.attHistMore,shown=more?list:list.slice(0,HIST_LIMIT);
   var groups=[],cur=null;
   shown.forEach(function(a){
@@ -8563,7 +8645,7 @@ function attCard(){
     var lvTxt=lv.length?' · 휴가 '+lv.map(function(l){return l.type;}).join('/'):'';
     return '<div class="dhead"><span>'+esc(dateHead(g.date))+'</span><b>'+g.items.length+'명'+esc(lvTxt)+'</b></div>'+g.items.map(attRow).join('');
   }).join('');
-  if(!groups.length)body='<div class="empty" style="margin-top:8px"><b>조건에 맞는 근태 기록이 없습니다</b><span>기간이나 직원을 바꿔 보세요.</span></div>';
+  if(!groups.length)body='<div class="empty" style="margin-top:8px"><b>조건에 맞는 근태 기록이 없습니다</b><span>기간·직원·추가 근무시간 필터를 바꿔 보세요.</span></div>';
   var staffOpts='<option value="">전체 직원</option>'+db.staff.map(function(s){
     return '<option value="'+esc(s.id)+'"'+(st.staffId===s.id?' selected':'')+'>'+esc(s.name)+(s.role?' · '+esc(s.role):'')+'</option>';
   }).join('');
@@ -8580,6 +8662,12 @@ function attCard(){
    +'<label class="fld"><span>종료일</span><input type="date" id="attFEnd" value="'+esc(d.to)+'"></label>'
    +'</div>'
    +'<label class="fld" style="margin-top:7px"><span>직원</span><select id="attFStaff">'+staffOpts+'</select></label>'
+   +'<div class="flt-h"><span>추가 근무시간 필터</span><b>적립 '+nAcc+'건 · 사용 '+nUse+'건</b></div>'
+   +'<div class="vchips c3" role="group" aria-label="추가 근무시간 사용·적립 필터">'
+   +'<button class="vchip" type="button" data-act="attOtF" data-v="all" aria-pressed="'+(of==='all'?'true':'false')+'">전체 <b>'+base.length+'</b></button>'
+   +'<button class="vchip" type="button" data-act="attOtF" data-v="accrue" aria-pressed="'+(of==='accrue'?'true':'false')+'">적립만 <b>'+nAcc+'</b></button>'
+   +'<button class="vchip" type="button" data-act="attOtF" data-v="use" aria-pressed="'+(of==='use'?'true':'false')+'">사용만 <b>'+nUse+'</b></button>'
+   +'</div>'
    +'<div class="att-bar" style="margin-top:9px"><button class="mini plus" type="button" data-act="attAddOpen" aria-expanded="'+(view.att.add.open?'true':'false')+'">'+(view.att.add.open?'닫기':'＋ 근태 수동 추가')+'</button>'
    +'<span>직원이 까먹고 안 찍었거나 오류로 빠진 기록을 직접 넣고 고칩니다</span></div>'
    +attAddHTML()
@@ -8619,7 +8707,8 @@ function attRow(a){
   return '<div class="att"><div class="att-l"><b>'+esc(s?s.name:'(직원 없음)')+'</b>'
    +'<span class="t">'+esc(a.in||'미기록')+'–'+esc(a.out||'미기록')+'</span>'
    +'<span class="badge">'+esc(s?(s.role||''):'')+'</span>'
-   +(Number(a.useHours)>0?'<span class="badge amber">소진 '+num(a.useHours,1)+'h</span>':'')
+   +(attAccrues(a)?'<span class="badge ok">적립 +'+num(attAccruedHours(a),2)+'h</span>':'')
+   +(attUses(a)?'<span class="badge amber">사용 −'+num(attUsedHours(a),2)+'h</span>':'')
    +(a.edited?'<span class="badge edited">수정됨</span>':'')+'</div>'
    +'<div class="att-r"><span class="ot'+(m?'':' zero')+'">'+hhmm(m)+'</span>'
    +'<button class="mode '+(a.mode==='수당'?'pay':'off')+'" type="button" data-act="attMode" data-id="'+esc(a.id)+'" title="수당 정산(시간 기록) ↔ 보상휴가 적립">'+(a.mode==='수당'?'수당 정산':'보상 적립')+'</button>'
@@ -8827,90 +8916,67 @@ function mealLedDel(id){
   render();
   toast('식대 수동 입력을 지우고 자동 계산으로 되돌렸습니다 · '+s.name,'ok');
 }
-/* ---------- ✍️ 소진 수동 반영(조정) — 자동 계산 소진에 임의 빼주기(−)/추가(+) 합산 ----------
-   staff.leaveAdj = [{id, kind:'annual'|'comp', date:'YYYY-MM-DD', days, hours, memo, ts}]
-   · kind 'annual' → days (일). 1일=8시간 기준이라 '-1h' 입력은 -0.125일로 환산한다.
-   · kind 'comp'   → hours (보상휴가 h)
-   · 음수 = 소진 빼주기(잔여 증가), 양수 = 소진 추가(잔여 감소)
-   · 연차 조정은 반영 날짜가 속한 연차기간의 사용에 합산된다(기존 연차기간 규칙과 동일). */
-function parseLeaveAdj(raw,kind){
-  var s=String(raw==null?'':raw).trim().replace(/\u2212/g,'-').replace(/\s+/g,'').toLowerCase();
-  if(!s)return null;
-  var m=/^([+-]?\d+(?:\.\d+)?)(h|시간|일|d)?$/.exec(s);
-  if(!m)return null;
-  var v=Number(m[1]),u=m[2]||'';
-  if(!isFinite(v)||v===0)return null;
-  if(kind==='annual'){
-    if(u==='h'||u==='시간')return round3(v/8);
-    return round3(v);
-  }
-  return round2(v);
-}
-function leaveAdjCard(){
+/* ---------- ✍️ 추가 근무시간(보상휴가) 수동 사용·적립 — 근태 기록 화면 ----------
+   staff.leaveAdj = [{id, kind:'comp', date:'YYYY-MM-DD', hours:±h, memo, ts}]
+   · 사용(잔여 차감) → hours +h  (hrSummary 의 compUsed 에 합산)
+   · 적립(잔여 증가) → hours −h
+   · 기존 kind:'annual' 값이 있으면 연차 계산(annualUsedIn)은 그대로 유지한다. */
+function attAdjCard(){
   var st=db.staff||[];
   var opts='<option value="">직원 선택</option>'+st.map(function(s){
     return '<option value="'+esc(s.id)+'">'+esc(s.name)+' · '+esc(s.role||'')+'</option>';
   }).join('');
-  var allAdj=[];
-  st.forEach(function(s){(s.leaveAdj||[]).forEach(function(a){allAdj.push({s:s,a:a});});});
-  allAdj.sort(function(x,y){
-    var xd=String(x.a.date||''),yd=String(y.a.date||'');
-    if(xd!==yd)return xd<yd?1:-1;
-    return (Number(y.a.ts)||0)-(Number(x.a.ts)||0);
-  });
-  var rows=allAdj.map(function(o){
-    var a=o.a,v=Number(a.kind==='annual'?a.days:a.hours)||0;
-    var amt=(v<0?'−':'+')+num(Math.abs(v),a.kind==='annual'?3:2)+(a.kind==='annual'?'일':'h');
-    var lab=(a.kind==='annual'?'연차':'보상휴가')+(v<0?' 소진 차감(빼주기) ':' 소진 추가 ')+amt;
-    return '<div class="lv"><div class="lv-l"><b>'+esc(o.s.name)+'</b><span>'+esc(lab)+(a.memo?' · '+esc(a.memo):'')+'</span></div>'
-     +'<div style="display:flex;align-items:center;gap:4px"><span class="badge amber">수동 반영</span><span class="badge">'+esc(labelMD(parseISO(a.date)))+'</span>'
-     +'<button class="x" type="button" data-act="lvAdjDel" data-staff="'+esc(o.s.id)+'" data-id="'+esc(a.id)+'" aria-label="수동 반영 삭제">✕</button></div></div>';
+  var rows=[];
+  st.forEach(function(s){(s.leaveAdj||[]).forEach(function(a){if(a&&a.kind==='comp'&&Number(a.hours))rows.push({s:s,a:a});});});
+  rows.sort(function(x,y){var xd=String(x.a.date||''),yd=String(y.a.date||'');if(xd!==yd)return xd<yd?1:-1;return (Number(y.a.ts)||0)-(Number(x.a.ts)||0);});
+  var list=rows.slice(0,10).map(function(o){
+    var h=Number(o.a.hours)||0,use=h>0;
+    return '<div class="lv"><div class="lv-l"><b>'+esc(o.s.name)+'</b><span>'+esc(use?'수동 사용':'수동 적립')+' '+num(Math.abs(h),2)+'h'+(o.a.memo?' · '+esc(o.a.memo):'')+'</span></div>'
+     +'<div style="display:flex;align-items:center;gap:4px"><span class="badge '+(use?'warn':'ok')+'">'+(use?'사용':'적립')+'</span><span class="badge">'+esc(labelMD(parseISO(o.a.date)))+'</span>'
+     +'<button class="x" type="button" data-act="attAdjDel" data-staff="'+esc(o.s.id)+'" data-id="'+esc(o.a.id)+'" aria-label="수동 반영 삭제">✕</button></div></div>';
   }).join('');
-  if(!rows)rows='<div class="empty" style="margin-top:8px"><b>수동 반영 기록이 없습니다</b><span>예: 보상휴가 소진 2.5h 중 협의로 1시간을 빼줄 때 조정값에 −1h를 입력합니다.</span></div>';
-  return '<div class="card" style="margin-top:12px" id="lvAdjCard"><div class="card-h"><b>✍️ 소진 수동 반영 (조정)</b><span class="cnt">'+(allAdj.length?allAdj.length+'건':'소진 빼주기 · 추가 입력')+' · 잔여 즉시 반영</span></div>'
-   +'<p class="note" style="margin-top:0">자동 계산된 소진 외에 임의로 <b>빼주기(−)</b>·<b>추가(+)</b>한 값을 반영합니다. <b>음수 = 소진 빼주기(잔여 증가)</b>, <b>양수 = 소진 추가(잔여 감소)</b>. 연차는 <b>1일 = 8시간</b> 기준이라 <b>−1h = −0.125일</b>로 환산됩니다.</p>'
+  if(!list)list='<div class="empty" style="margin-top:8px"><b>수동 반영 기록이 없습니다</b><span>세콤 기록 외 추가 근무시간을 사용·적립으로 직접 반영할 수 있습니다.</span></div>';
+  var more=rows.length>10?'<p class="note">최근 10건만 표시 · 나머지 '+(rows.length-10)+'건은 연차 탭 직원별 [상세보기]에서 확인</p>':'';
+  return '<div class="card" style="margin-top:12px" id="attAdjCard"><div class="card-h"><b>✍️ 추가 근무시간 수동 사용·적립</b><span class="cnt">'+(rows.length?rows.length+'건':'수동 반영')+' · 잔여 즉시 반영</span></div>'
+   +'<p class="note" style="margin-top:0">세콤 출퇴근 외에 <b>추가 근무시간(보상휴가)</b>을 직접 <b>사용</b>·<b>적립</b>으로 반영합니다. <b>사용</b>은 보상휴가 잔여에서 차감하고 <b>적립</b>은 잔여에 더합니다. 일자별 전체 내역은 연차 탭의 직원별 [상세보기]에서 볼 수 있습니다.</p>'
    +'<div class="grid2">'
-   +'<label class="fld span2"><span>직원</span><select id="lvAdjStaff">'+opts+'</select></label>'
-   +'<label class="fld"><span>구분</span><select id="lvAdjKind"><option value="annual">연차 (일)</option><option value="comp">보상휴가 (시간)</option></select></label>'
-   +'<label class="fld"><span>반영 날짜</span><input type="date" id="lvAdjDate" value="'+esc(todayStr())+'"></label>'
-   +'<label class="fld span2"><span>조정값 (예: -1h · -0.125 · 0.5)</span><input type="text" id="lvAdjVal" maxlength="12" autocomplete="off" placeholder="-1h (빼주기) / 0.5 (추가)"></label>'
-   +'<label class="fld span2"><span>사유 메모 (선택)</span><input type="text" id="lvAdjMemo" maxlength="40" placeholder="예: 협의로 1시간 빼줌, 착오 소진 정정"></label>'
+   +'<label class="fld span2"><span>직원</span><select id="attAdjStaff">'+opts+'</select></label>'
+   +'<label class="fld"><span>구분</span><select id="attAdjKind"><option value="use">사용 (잔여 차감)</option><option value="accrue">적립 (잔여 증가)</option></select></label>'
+   +'<label class="fld"><span>반영 날짜</span><input type="date" id="attAdjDate" value="'+esc(todayStr())+'"></label>'
+   +'<label class="fld span2"><span>시간 (h)</span><input type="number" inputmode="decimal" min="0.01" step="0.25" id="attAdjHours" placeholder="예: 1"></label>'
+   +'<label class="fld span2"><span>사유 메모 (선택)</span><input type="text" id="attAdjMemo" maxlength="40" placeholder="예: 조기퇴근 1시간 사용, 연장근무 1시간 적립"></label>'
    +'</div>'
-   +'<button class="btn-teal" type="button" data-act="lvAdjSave" style="margin-top:9px;width:100%">수동 반영 추가</button>'
-   +'<p class="err" id="lvAdjErr"></p>'
-   +'<p class="note">연차 반영은 <b>반영 날짜가 속한 연차기간</b>의 사용에 합산되고, 보상휴가는 기초·적립·소진 잔여에 바로 합산됩니다. 등록한 값은 아래 기록에서 ✕로 삭제할 수 있습니다.</p>'
-   +'<div class="dhead"><span>수동 반영 기록</span><b>'+allAdj.length+'건</b></div>'
-   +rows
-   +'</div>';
+   +'<button class="btn-teal" type="button" data-act="attAdjSave" style="margin-top:9px;width:100%">수동 반영 추가</button>'
+   +'<p class="err" id="attAdjErr"></p>'
+   +'<div class="dhead"><span>수동 반영 기록</span><b>'+rows.length+'건</b></div>'
+   +list+more+'</div>';
 }
-function leaveAdjSave(){
-  var err=document.getElementById('lvAdjErr');
+function attAdjSave(){
+  var err=document.getElementById('attAdjErr');
   function fail(msg,id){
     if(err)err.textContent=msg;
     var el=id?document.getElementById(id):null;
     if(el&&el.focus){try{el.focus({preventScroll:true});}catch(e){try{el.focus();}catch(e2){}}}
   }
-  var sEl=document.getElementById('lvAdjStaff'),kEl=document.getElementById('lvAdjKind'),dEl=document.getElementById('lvAdjDate'),vEl=document.getElementById('lvAdjVal'),mEl=document.getElementById('lvAdjMemo');
-  var stId=sEl?String(sEl.value||''):'';
-  var s=staffOf(stId);
-  if(!s){fail('직원을 선택해 주세요.','lvAdjStaff');return;}
-  var kind=(kEl&&kEl.value==='comp')?'comp':'annual';
-  if(kind==='annual'&&s.annualExempt){fail('연차 미적용 직원입니다. 보상휴가로 반영하거나 연차 적용을 먼저 바꿔 주세요.','lvAdjKind');return;}
+  var sEl=document.getElementById('attAdjStaff'),kEl=document.getElementById('attAdjKind'),dEl=document.getElementById('attAdjDate'),hEl=document.getElementById('attAdjHours'),mEl=document.getElementById('attAdjMemo');
+  var s=staffOf(sEl?String(sEl.value||''):'');
+  if(!s){fail('직원을 선택해 주세요.','attAdjStaff');return;}
+  var dir=(kEl&&kEl.value==='accrue')?'accrue':'use';
   var date=dEl?String(dEl.value||'').slice(0,10):'';
-  if(!validISODate(date)){fail('반영 날짜를 선택해 주세요.','lvAdjDate');return;}
-  var rawV=vEl?String(vEl.value||''):'';
-  var val=parseLeaveAdj(rawV,kind);
-  if(val==null){fail('조정값을 확인해 주세요 (예: -1h, -0.125, 0.5). 0은 입력할 수 없습니다.','lvAdjVal');return;}
+  if(!validISODate(date)){fail('반영 날짜를 선택해 주세요.','attAdjDate');return;}
+  var raw=hEl?String(hEl.value||'').trim():'';
+  var h=Number(raw);
+  if(!isFinite(h)||!(h>0)){fail('시간을 0보다 크게 입력해 주세요 (예: 1, 0.5).','attAdjHours');return;}
+  if(h>720){fail('한 번에 720시간(30일)까지 반영할 수 있습니다.','attAdjHours');return;}
+  h=Math.round(h*100)/100;
   var memo=mEl?String(mEl.value||'').trim():'';
   s.leaveAdj=Array.isArray(s.leaveAdj)?s.leaveAdj:[];
-  s.leaveAdj.push({id:'LA'+uid(),kind:kind,date:date,days:kind==='annual'?val:0,hours:kind==='comp'?val:0,memo:memo.slice(0,60),ts:Date.now()});
+  s.leaveAdj.push({id:'LA'+uid(),kind:'comp',date:date,days:0,hours:(dir==='use'?h:-h),memo:memo.slice(0,60),ts:Date.now()});
   save('staff');
   render();
-  var amtTxt=kind==='annual'?num(val,3)+'일':num(val,2)+'h';
-  if(kind==='annual'&&/[h시간]/.test(rawV.toLowerCase()))amtTxt+=' ('+num(val*8,2)+'h 기준)';
-  toast('수동 반영 · '+s.name+' '+amtTxt+' '+(val<0?'소진 차감(빼주기)':'소진 추가'),'ok');
+  toast('추가 근무시간 수동 '+(dir==='use'?'사용 −':'적립 +')+num(h,2)+'h · '+s.name+' ('+date+')','ok');
 }
-function leaveAdjDel(staffId,id){
+function attAdjDel(staffId,id){
   var s=staffOf(staffId);
   if(!s||!Array.isArray(s.leaveAdj))return;
   var before=s.leaveAdj.length;
@@ -8921,84 +8987,87 @@ function leaveAdjDel(staffId,id){
   render();
   toast('수동 반영 기록을 삭제했습니다','ok');
 }
-
-/* ---------- 📒 소진·적립 내역 (연차·휴가 원장) + 전체/소진만/적립만 필터 ---------- */
-function leaveLedgerItems(){
+/* ---------- 👤 직원별 사용·적립 내역 (연차 탭 상세보기) — 연차 + 추가근무(보상휴가) ---------- */
+function staffLedgerItems(staffId){
   var out=[];
   (db.leaves||[]).forEach(function(l){
-    if(!l||!l.date)return;
-    var s=staffOf(l.staffId);
-    var nm=s?s.name:'(직원 없음)';
+    if(!l||l.staffId!==staffId||!l.date)return;
     if(l.type==='대체근무'){
       var d=Number(l.days)>0?Number(l.days):1;
-      out.push({date:l.date,staffId:l.staffId,name:nm,cat:'대체근무',grp:'accrue',qty:d,txt:'+'+num(d,3)+'일',memo:l.memo||'',ts:0});
+      out.push({date:l.date,grp:'accrue',scope:'연차',cat:'대체근무',qty:d,txt:'+'+num(d,3)+'일',memo:l.memo||'',ts:0});
     }else if(l.type==='보상휴가'){
       var h=Number(l.hours)||0;
-      if(h>0)out.push({date:l.date,staffId:l.staffId,name:nm,cat:'보상휴가 사용',grp:'use',qty:-h,txt:'−'+num(h,2)+'h',memo:l.memo||'',ts:0});
+      if(h>0)out.push({date:l.date,grp:'use',scope:'보상',cat:'보상휴가 사용',qty:-h,txt:'−'+num(h,2)+'h',memo:l.memo||'',ts:0});
     }else if(l.type==='연차'||l.type==='반차'||l.type==='경조휴가'){
       var dd=Number(l.days)>0?Number(l.days):(l.type==='반차'?0.5:1);
-      out.push({date:l.date,staffId:l.staffId,name:nm,cat:(l.type==='반차'&&l.half?l.half+' 반차':l.type),grp:'use',qty:-dd,txt:'−'+num(dd,3)+'일',memo:l.memo||'',ts:0});
+      out.push({date:l.date,grp:'use',scope:'연차',cat:(l.type==='반차'&&l.half?l.half+' 반차':l.type),qty:-dd,txt:'−'+num(dd,3)+'일',memo:l.memo||'',ts:0});
     }
   });
   (db.attendance||[]).forEach(function(a){
-    if(!a||!a.date)return;
-    var s=staffOf(a.staffId);
-    var nm=s?s.name:'(직원 없음)';
+    if(!a||a.staffId!==staffId||!a.date)return;
     if(a.mode==='휴가'){
       var acc=attAccruedHours(a);
-      if(acc>0)out.push({date:a.date,staffId:a.staffId,name:nm,cat:'보상휴가 적립',grp:'accrue',qty:acc,txt:'+'+num(acc,2)+'h',memo:(hasExplicitOt(a)?'엑셀 확정 적립':(a.note||'시간외 적립')),ts:0});
+      if(acc>0)out.push({date:a.date,grp:'accrue',scope:'보상',cat:'보상휴가 적립',qty:acc,txt:'+'+num(acc,2)+'h',memo:(hasExplicitOt(a)?'엑셀 확정 적립':(a.note||'시간외 적립')),ts:0});
     }
     var u=attUsedHours(a);
-    if(u>0)out.push({date:a.date,staffId:a.staffId,name:nm,cat:'보상휴가 소진',grp:'use',qty:-u,txt:'−'+num(u,2)+'h',memo:(a.note||'근태 소진'),ts:0});
+    if(u>0)out.push({date:a.date,grp:'use',scope:'보상',cat:'보상휴가 사용',qty:-u,txt:'−'+num(u,2)+'h',memo:(a.note||'근태 사용'),ts:0});
   });
-  (db.staff||[]).forEach(function(s){
-    (s.leaveAdj||[]).forEach(function(aj){
-      if(!aj)return;
-      var sign=Number(aj.kind==='annual'?aj.days:aj.hours)||0;
-      if(!sign)return;
-      var v=Math.abs(sign);
-      out.push({date:aj.date,staffId:s.id,name:s.name,cat:'수동 반영'+(sign<0?' (빼주기)':' (추가)'),grp:'use',qty:sign,
-        txt:(sign<0?'−':'+')+num(v,aj.kind==='annual'?3:2)+(aj.kind==='annual'?'일':'h'),memo:aj.memo||'',manual:true,ts:Number(aj.ts)||0});
-    });
+  var st=staffOf(staffId);
+  (st&&st.leaveAdj||[]).forEach(function(aj){
+    if(!aj)return;
+    if(aj.kind==='comp'){
+      var hh=Number(aj.hours)||0;if(!hh)return;
+      var use=hh>0;
+      out.push({date:aj.date,grp:use?'use':'accrue',scope:'보상',cat:use?'보상휴가 수동 사용':'보상휴가 수동 적립',qty:use?-Math.abs(hh):Math.abs(hh),txt:(use?'−':'+')+num(Math.abs(hh),2)+'h',memo:aj.memo||'',manual:true,adjId:aj.id,ts:Number(aj.ts)||0});
+    }else if(aj.kind==='annual'){
+      var ad=Number(aj.days)||0;if(!ad)return;
+      out.push({date:aj.date,grp:'use',scope:'연차',cat:'연차 수동 반영',qty:ad,txt:(ad>0?'−':'+')+num(Math.abs(ad),3)+'일',memo:aj.memo||'',manual:true,adjId:aj.id,ts:Number(aj.ts)||0});
+    }
   });
-  out.sort(function(a,b){
-    if(a.date!==b.date)return a.date<b.date?1:-1;
-    return (b.ts||0)-(a.ts||0);
-  });
+  out.sort(function(a,b){if(a.date!==b.date)return a.date<b.date?1:-1;return (b.ts||0)-(a.ts||0);});
   return out;
 }
-function leaveLedgerFiltered(){
-  var f=(view.lvLedgerF==='use'||view.lvLedgerF==='accrue')?view.lvLedgerF:'all';
-  var all=leaveLedgerItems(),use=0,acc=0;
-  all.forEach(function(x){if(x.grp==='use')use++;else acc++;});
-  var list=f==='use'?all.filter(function(x){return x.grp==='use';}):(f==='accrue'?all.filter(function(x){return x.grp==='accrue';}):all);
-  return {all:all,list:list,f:f,use:use,acc:acc};
-}
-function leaveLedgerCard(){
-  var d=leaveLedgerFiltered();
-  var more=!!view.lvLedgerMore;
-  var show=more?d.list.slice(0,300):d.list.slice(0,LGR_LIMIT);
-  var chips=[['all','전체',d.all.length],['use','소진만',d.use],['accrue','적립만',d.acc]];
-  var chipHtml=chips.map(function(c){
-    return '<button class="vchip" type="button" data-act="lvLedgerF" data-v="'+c[0]+'" aria-pressed="'+(d.f===c[0]?'true':'false')+'">'+c[1]+' <b>'+c[2]+'</b></button>';
+function hrvDetailClose(){view.hrvDetail='';render();}
+function hrvDetailHTML(staffId){
+  var x=null;hrSummary().forEach(function(o){if(o.s&&o.s.id===staffId)x=o;});
+  var s=staffOf(staffId)||(x&&x.s);
+  if(!s)return '';
+  var items=staffLedgerItems(staffId);
+  var accH=0,useH=0;
+  items.forEach(function(it){
+    if(it.scope!=='보상')return;
+    if(it.grp==='accrue')accH+=Math.abs(Number(it.qty)||0);else useH+=Math.abs(Number(it.qty)||0);
+  });
+  accH=Math.round(accH*100)/100;useH=Math.round(useH*100)/100;
+  var initial=x?Number(x.compInitial)||0:compInitialOf(s);
+  var compLeft=x?x.compLeft:Math.round((initial+accH-useH)*100)/100;
+  var rows=items.map(function(it){
+    return '<div class="lv"><div class="lv-l"><b>'+esc(it.cat)+'</b><span>'+esc(it.date)+(it.memo?' · '+esc(it.memo):'')+'</span></div>'
+     +'<div style="display:flex;align-items:center;gap:4px">'
+     +'<span class="badge">'+esc(it.scope)+'</span>'
+     +'<span class="badge '+(it.grp==='use'?'warn':'ok')+'">'+(it.grp==='use'?'사용':'적립')+'</span>'
+     +'<b class="num" style="font-size:11px;color:'+(it.grp==='use'?'var(--red)':'var(--teal-ink)')+'">'+esc(it.txt)+'</b>'
+     +(it.manual?'<button class="x" type="button" data-act="attAdjDel" data-staff="'+esc(s.id)+'" data-id="'+esc(it.adjId)+'" aria-label="수동 반영 삭제">✕</button>':'')
+     +'</div></div>';
   }).join('');
-  var rows=show.map(function(x){
-    var sign='+';
-    return '<div class="lv"><div class="lv-l"><b>'+esc(x.name)+'</b><span>'+esc(x.cat)+(x.memo?' · '+esc(x.memo):'')+'</span></div>'
-     +'<div style="display:flex;align-items:center;gap:4px"><span class="badge '+(x.grp==='use'?'warn':'ok')+'">'+(x.grp==='use'?'소진':'적립')+'</span>'
-     +'<b class="num" style="font-size:11px;color:'+(x.grp==='use'?'var(--red)':'var(--teal-ink)')+'">'+esc(x.txt)+'</b>'
-     +'<span class="badge">'+esc(labelMD(parseISO(x.date)))+'</span></div></div>';
-  }).join('');
-  if(!rows)rows='<div class="empty" style="margin-top:8px"><b>표시할 내역이 없습니다</b><span>이 필터에 해당하는 소진·적립 내역이 없습니다.</span></div>';
-  var moreHtml='';
-  if(d.list.length>LGR_LIMIT){
-    moreHtml='<div class="lmore"><button class="mini'+(more?'':' plus')+'" type="button" data-act="lvLedgerMore">'+(more?'▴ 접기':('▾ 더보기 · '+(d.list.length-LGR_LIMIT)+'건 더 (전체 '+d.list.length+'건)'))+'</button></div>';
-  }
-  var capNote=(more&&d.list.length>300)?'<p class="note">최근 300건까지 표시합니다.</p>':'';
-  return '<div class="card" style="margin-top:12px" id="lvLedgerCard"><div class="card-h"><b>📒 소진·적립 내역</b><span class="cnt">전체 '+d.all.length+'건 · 소진 '+d.use+'건 · 적립 '+d.acc+'건</span></div>'
-   +'<div class="vchips" role="group" aria-label="소진·적립 필터">'+chipHtml+'</div>'
-   +'<p class="note" style="margin-top:0">연차·반차·경조휴가·보상휴가 사용·근태 소진·<b>수동 반영</b>은 <b>소진</b>, 대체근무·보상휴가 적립은 <b>적립</b>입니다. 필터를 눌러 해당 내역만 볼 수 있습니다.</p>'
-   +rows+moreHtml+capNote+'</div>';
+  if(!rows)rows='<div class="empty" style="margin-top:8px"><b>사용·적립 내역이 없습니다</b><span>휴가·근태 기록을 등록하면 여기에 표시됩니다.</span></div>';
+  var sumLine=x
+    ? ('연차: 발생 <b>'+num(x.annualGrant,3)+'일</b> · 이월·조정 <b>'+num(x.annualCarry,3)+'일</b> · 대체 <b>'+num(x.annualCredit,3)+'일</b> · 사용 <b>'+num(x.annualUsed,3)+'일</b> · 잔여 <b>'+num(x.annualLeft,3)+'일</b>')
+    : ((s.joinDate?'입사 '+esc(s.joinDate):''));
+  return '<div class="hrvmodal" role="dialog" aria-modal="true" aria-label="직원 연차·보상휴가 상세">'
+   +'<div class="bell-back" data-act="hrvDetailClose" style="position:absolute;inset:0;background:transparent"></div>'
+   +'<div class="hrvmodal-card">'
+   +'<div class="hrvmodal-h"><div><b>👤 '+esc(s.name)+' · 사용·적립 상세</b><span>'+esc(s.role||'')+(s.annualExempt?' · 연차 미적용':'')+'</span></div>'
+   +'<button class="bell-x" type="button" data-act="hrvDetailClose">✕ 닫기</button></div>'
+   +'<div class="hrvmodal-summary">'+sumLine+'</div>'
+   +'<div class="vkpis" style="grid-template-columns:repeat(3,minmax(0,1fr));margin-bottom:0">'
+   +'<div class="vkpi"><span>추가근무 총 적립</span><b>+'+num(accH,2)+'h</b><small>기초 '+num(initial,2)+'h 별도</small></div>'
+   +'<div class="vkpi"><span>추가근무 총 사용</span><b>−'+num(useH,2)+'h</b><small>근태·휴가·수동</small></div>'
+   +'<div class="vkpi"><span>보상휴가 잔여</span><b class="'+(compLeft<0?'neg':'zero')+'">'+num(compLeft,2)+'h</b><small>기초+적립−사용</small></div>'
+   +'</div>'
+   +'<div class="dhead" style="margin-top:11px"><span>일자별 사용·적립 내역</span><b>'+items.length+'건</b></div>'
+   +rows+'<p class="note" style="margin-top:8px">수동 사용·적립은 근태 기록 탭의 [✍️ 추가 근무시간 수동 사용·적립]에서 등록하고, 여기서 ✕로 삭제할 수 있습니다.</p>'
+   +'</div></div>';
 }
 function staffCard(){
   var ns=view.form.newStaff;
@@ -10538,7 +10607,7 @@ function auditTrack(k){
   if(row)auditLog(row.action,row.entity,row.entityId,row.summary,row.detail);
 }
 /* ---------- 역할별 클릭/입력 허용 목록 ---------- */
-var READ_ACTS={tab:1,period:1,salePeriod:1,expPeriod:1,attPeriod:1,stockPeriod:1,vPeriod:1,
+var READ_ACTS={tab:1,period:1,salePeriod:1,expPeriod:1,salePrevDay:1,expPrevDay:1,repPrevDay:1,attPeriod:1,attOtF:1,hrvDetail:1,hrvDetailClose:1,stockPeriod:1,vPeriod:1,
   saleHistMore:1,saleHistLess:1,expHistMore:1,expHistLess:1,leaveHistMore:1,leaveHistLess:1,
   attHistMore:1,attHistLess:1,staffHistMore:1,staffHistLess:1,hrvMore:1,hrSub:1,
   bell:1,bellClose:1,bellMore:1,poToggle:1,poOpen:1,lotToggle:1,vOpen:1,apprCopyClose:1,
@@ -10554,7 +10623,7 @@ var ADMIN_ACTS={settings:1,resetAsk:1,resetYes:1,resetYes2:1,clearAllAsk:1,clear
   backupNow:1,backupRestore:1,backupDel:1,memberCreate:1,memberSave:1,memberDel:1,memberDelYes:1,memberReset:1,
   trashRestore:1,trashPurge:1,trashEmptyAsk:1,trashEmptyYes:1,trashEmptyNo:1};
 var DELETE_ACTS={del:1,delYes:1,confirmLot:1,confirmAg:1,confirmRem:1,matBulkAsk:1,matBulkYes:1,procBulkAsk:1,procBulkYes:1};
-var RO_INPUT_IDS={saleFQ:1,procQ:1,matQ:1,matCatF:1,matSort:1,vendQ:1,vendSort:1,procStockQ:1,saleFStart:1,saleFEnd:1,expFStart:1,expFEnd:1,expFCat:1,attFStart:1,attFEnd:1,attFStaff:1,stockFStart:1,stockFEnd:1,stockFItem:1,repFStart:1,repFEnd:1,vStart:1,vEnd:1,commMonth:1,mealMon:1};
+var RO_INPUT_IDS={saleFQ:1,procQ:1,matQ:1,matCatF:1,matSort:1,vendQ:1,vendSort:1,procStockQ:1,saleFStart:1,saleFEnd:1,expFStart:1,expFEnd:1,expFCat:1,attFStart:1,attFEnd:1,attFStaff:1,stockFStart:1,stockFEnd:1,stockFItem:1,repFStart:1,repFEnd:1,repDayPick:1,vStart:1,vEnd:1,commMonth:1,mealMon:1};
 function roInputAllowed(t){return !!(t&&t.id&&RO_INPUT_IDS[t.id]);}
 var SETTING_INPUT_IDS={stockToggle:1,setHospital:1,setFee:1,setFixed:1,setOtUnit:1,setOtMode:1,setMealMode:1,setMealRate:1,setCompMul:1,setClinicCode:1,hrMealRate:1};
 
@@ -13562,6 +13631,9 @@ function onClick(e){
     case 'commClose': commClose(); break;
     case 'commApply': commSettleApply(); break;
     case 'salePeriod': view.saleF.mode=el.getAttribute('data-v')||'all'; view.saleHistMore=false; render(); break;
+    case 'salePrevDay': drPrevDay(view.saleF); view.saleHistMore=false; render(); break;
+    case 'expPrevDay': drPrevDay(view.expF); view.expHistMore=false; render(); break;
+    case 'repPrevDay': repPrevDay(); break;
     case 'saleHistMore': view.saleHistMore=true; render(); break;
     case 'saleHistLess': view.saleHistMore=false; render(); break;
     case 'saleEdit': saleEditOpen(id); break;
@@ -13582,6 +13654,11 @@ function onClick(e){
     case 'staffHistMore': view.staffHistMore=true; render(); break;
     case 'staffHistLess': view.staffHistMore=false; render(); break;
     case 'attPeriod': view.hrF.mode=el.getAttribute('data-v')||'all'; view.attHistMore=false; view.leaveHistMore=false; render(); break;
+    case 'attOtF': view.hrF.ot=el.getAttribute('data-v')||'all'; view.attHistMore=false; render(); break;
+    case 'attAdjSave': attAdjSave(); break;
+    case 'attAdjDel': attAdjDel(el.getAttribute('data-staff'),id); break;
+    case 'hrvDetail': view.hrvDetail=id||''; render(); break;
+    case 'hrvDetailClose': hrvDetailClose(); break;
     case 'hrvMore': view.hrvMore=!view.hrvMore; render(); break;
     case 'hrSub': view.hrSub=el.getAttribute('data-v')||'att'; render(); break;
     case 'stockPeriod': view.stockF.mode=el.getAttribute('data-v')||'all'; render(); break;
@@ -13693,10 +13770,6 @@ function onClick(e){
     case 'attSave': attSave(id); break;
     case 'attAddOpen': attAddOpen(); break;
     case 'attAdd': attAddSave(); break;
-    case 'lvAdjSave': leaveAdjSave(); break;
-    case 'lvAdjDel': leaveAdjDel(el.getAttribute('data-staff'),id); break;
-    case 'lvLedgerF': view.lvLedgerF=el.getAttribute('data-v')||'all'; view.lvLedgerMore=false; render(); break;
-    case 'lvLedgerMore': view.lvLedgerMore=true; render(); break;
     case 'mealLedOpen': mealLedOpen(id); break;
     case 'mealLedCancel': mealLedCancel(); break;
     case 'mealLedSave': mealLedSave(id); break;
@@ -14169,6 +14242,15 @@ function onChange(e){
     view.vend.end=t.value;
     view.vend.start=view.vend.start||ce.from;
     view.vend.mode='custom';
+    render();
+    return;
+  }
+  if(id==='repDayPick'){
+    var rdv=String(t.value||'').slice(0,10);
+    if(!validISODate(rdv))return;
+    var rdt=todayStr();if(rdv>rdt)rdv=rdt;
+    view.repDay=(rdv===rdt?'':rdv);
+    view.period='day';
     render();
     return;
   }
