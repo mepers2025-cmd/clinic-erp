@@ -1062,6 +1062,20 @@ body[data-role="staff"] [data-act="del"],body[data-role="viewer"] [data-act="con
 .undo-bar button.undo-main{background:var(--teal);border-color:transparent}
 @media (min-width:900px){.undo-bar{bottom:24px}}
 .audit-act{font-weight:700}
+
+/* ===== 실수 방지: 읽기 전용 값 표시 · 편집바 ===== */
+.roffld{display:flex;flex-direction:column;gap:3px;min-width:0}
+.roffld>span{font-size:9.5px;color:var(--sub);font-weight:700;letter-spacing:.01em}
+.roffld>b{font-size:12.5px;font-weight:800;color:var(--ink);word-break:keep-all}
+.editbar{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:8px;padding:7px 8px;border:1px dashed var(--teal);border-radius:9px;background:var(--teal-soft)}
+.editbar .note{margin:0;flex:1 1 140px;font-size:10px}
+.editbar.btnless{border-style:solid}
+.roline{display:flex;flex-wrap:wrap;gap:5px;margin-top:7px}
+.rochip{font-size:10px;font-weight:700;color:var(--sub);background:var(--field);border:1px solid var(--line);border-radius:999px;padding:3px 8px;white-space:nowrap}
+.rochip b{color:var(--ink)}
+.ask-inline{display:inline-flex;align-items:center;gap:4px;flex-wrap:wrap;font-size:10.5px;color:var(--ink);background:var(--amber-soft,var(--field));border:1px dashed var(--amber,var(--line));border-radius:9px;padding:5px 7px}
+.sw-ro{display:flex;align-items:center;gap:6px;margin-top:8px}
+.mopt.ro{cursor:default}
 </style>
 </head>
 <body class="auth-locked">
@@ -1757,7 +1771,7 @@ var view={
   hrF:{mode:'all',start:'',end:'',staffId:'',ot:'all'},hrvMore:false,hrSub:'att',hrvDetail:'',attMon:'',
   lvLedgerF:'all',lvLedgerMore:false,
   mealMon:'',mealEdit:'',
-  stockF:{mode:'all',start:'',end:'',code:''},
+  stockF:{mode:'today',start:'',end:'',code:''},
   fix:blankFix(),
   fixConf:null,
   commSettle:null,
@@ -1778,6 +1792,7 @@ var view={
     paste:''
   },
   pending:null,resetAsk:false,clearAsk:false,settingsOpen:false,imp:null,
+  edit:null,pieceAsk:'',remAsk:'',otAsk:null,apprAsk:null,trashPurgeAsk:'',backupDelAsk:'',mealDelAsk:'',attAdjDelAsk:'',fixApplyAsk:'',
   wiz:{open:false,target:'materials',text:'',fileName:'',enc:'',sheets:null,sheetIdx:0,
     rows:null,headerRow:0,map:{},mode:'replace',status:null,notice:null,sourceLabel:'',timer:null}
 };
@@ -2993,7 +3008,8 @@ function resetFilterState(){
   view.hrSub='att';
   view.lvLedgerF='all';view.lvLedgerMore=false;
   view.mealMon='';view.mealEdit='';
-  view.stockF={mode:'all',start:'',end:'',code:''};
+  view.stockF={mode:'today',start:'',end:'',code:''};
+  view.edit=null;view.pieceAsk='';view.remAsk='';view.otAsk=null;view.apprAsk=null;view.trashPurgeAsk='';view.backupDelAsk='';view.mealDelAsk='';view.attAdjDelAsk='';view.fixApplyAsk='';
   view.fix=blankFix();
   view.fixConf=null;
   view.commSettle=null;
@@ -3626,8 +3642,11 @@ function remRowHTML(x){
    +'</div>'
    +'<div class="rem-a">'
    +fixApplyActHTML(r,info,'')
+   +fixApplyAskHTML(r)
    +'<button class="mini" type="button" data-act="remEdit" data-id="'+esc(r.id)+'">수정</button>'
-   +'<button class="mini" type="button" data-act="remActive" data-id="'+esc(r.id)+'">'+(off?'알림 켜기':'알림 끄기')+'</button>'
+   +(view.remAsk===r.id
+     ?'<span class="ask-inline"><span>'+(off?'알림을 다시 켤까요?':'알림을 끌까요? (알림 대상에서 제외)')+'</span><button class="mini" type="button" data-act="remActiveYes" data-id="'+esc(r.id)+'">확인</button><button class="mini" type="button" data-act="remActiveNo">취소</button></span>'
+     :'<button class="mini" type="button" data-act="remActiveAsk" data-id="'+esc(r.id)+'">'+(off?'알림 켜기':'알림 끄기')+'</button>')
    +'<button class="mini danger" type="button" data-act="confirmRem" data-id="'+esc(r.id)+'">삭제</button>'
    +askHTML('rem',r.id,'이 항목을 삭제할까요?')
    +'</div>'+fixConfHTML(r)+'</div>';
@@ -3695,16 +3714,7 @@ function renderSettings(){
    +'<option value="근무일"'+(s.mealMode!=='급여포함'?' selected':'')+'>근무일 기준 (반차일 제외)</option>';
   p.innerHTML='<div class="set-h"><b>기본 설정</b><button class="x" type="button" data-act="settings" aria-label="닫기">✕</button></div>'
    +'<button class="wz-entry" type="button" data-act="wizOpen"><span class="ico">📥</span><span class="t"><b>엑셀 초기세팅</b><em>관리하던 품목·수가·거래처·직원 엑셀을 올리면 자동으로 채웁니다</em></span><span class="go">›</span></button>'
-   +'<div class="grid2">'
-   +'<label class="fld span2"><span>병원명</span><input type="text" id="setHospital" maxlength="24" value="'+esc(s.hospital)+'"></label>'
-   +'<label class="fld"><span>카드 수수료율 (%)</span><input type="number" id="setFee" step="0.1" min="0" max="30" value="'+s.cardFee+'"></label>'
-   +'<label class="fld"><span>월 고정비 (원)</span><input type="text" inputmode="numeric" id="setFixed" value="'+won(s.fixedCost)+'"></label>'
-   +'<label class="fld"><span>시간외 절사 단위</span><select id="setOtUnit">'+unitOpts+'</select></label>'
-   +'<label class="fld"><span>시간외 기본 처리</span><select id="setOtMode"><option value="수당"'+(s.otMode==='수당'?' selected':'')+'>수당 지급</option><option value="휴가"'+(s.otMode==='휴가'?' selected':'')+'>보상휴가 적립</option></select></label>'
-   +'<label class="fld"><span>식대 지급 기준</span><select id="setMealMode">'+mealOpts+'</select></label>'
-   +'<label class="fld"><span>1일 식대 (원)</span><input type="text" inputmode="numeric" id="setMealRate" value="'+won(s.mealRate)+'"></label>'
-   +'<label class="fld"><span>보상휴가 적립 배율'+(Number(s.compLeaveMultiplier)===1?' ⚠️ 법정 1.5배 미달':'')+'</span><select id="setCompMul"><option value="1.5"'+(Number(s.compLeaveMultiplier)===1?'':' selected')+'>1.5배 (법정 가산)</option><option value="1"'+(Number(s.compLeaveMultiplier)===1?' selected':'')+'>1.0배 (1:1 대체 · 법정 미달)</option></select></label>'
-   +'</div>'
+   +setBasicHTML(s)
    +(Number(s.compLeaveMultiplier)===1?'<p class="warn-note" role="note">⚠️ 보상휴가 배율이 1.0배(1:1 대체)로 설정되어 있습니다. 근로기준법상 법정 기준은 1.5배 가산입니다. 직원 동의 등 별도 근거가 없다면 1.5배로 바꿔 주세요.</p>':'')
    +'<p class="note">고정비는 임대료·인건비·관리비 등 매달 나가는 총액입니다. 일별·주별 리포트에는 30일 기준으로 나눠 반영됩니다. 시간외 초과근무는 건별로 수당 정산(시간 기록) 또는 보상휴가 적립으로 처리하며, 적립은 초과시간 × 보상휴가 배율로 계산합니다.</p>'
    +'<div class="set-h" style="margin-top:15px;padding-top:11px;border-top:1px solid var(--line)"><b>에이전시 · 소개 커미션</b><span style="font-size:10px;color:var(--sub);font-weight:500">업체별 0~30%</span></div>'
@@ -3723,10 +3733,19 @@ function renderSettings(){
 }
 function agRow(a){
   var fixed=a.id==='AG0';
+  if(fixed)return '<div class="ag"><span><b>'+esc(a.name)+'</b> <span class="badge">기본</span></span><div class="agr"><b>'+num(a.rate,1)+'%</b></div><span></span></div>';
+  if(editIs('ag',a.id)){
+    var d=view.edit.d||{name:a.name,rate:String(a.rate)};
+    return '<div class="ag">'
+     +'<input type="text" data-ag="name" data-id="'+esc(a.id)+'" value="'+esc(d.name)+'" maxlength="20" aria-label="업체명">'
+     +'<div class="agr"><input type="number" data-ag="rate" data-id="'+esc(a.id)+'" min="0" max="30" step="0.5" value="'+esc(d.rate)+'" aria-label="커미션율"><span>%</span></div>'
+     +'<span style="display:flex;gap:4px"><button class="mini plus" type="button" data-act="agEditDone" data-id="'+esc(a.id)+'">완료</button><button class="mini" type="button" data-act="editCancel">취소</button></span>'
+     +'</div>';
+  }
   return '<div class="ag">'
-   +'<input type="text" data-ag="name" data-id="'+esc(a.id)+'" value="'+esc(a.name)+'" maxlength="20" aria-label="업체명"'+(fixed?' readonly':'')+'>'
-   +'<div class="agr"><input type="number" data-ag="rate" data-id="'+esc(a.id)+'" min="0" max="30" step="0.5" value="'+num(a.rate,1)+'" aria-label="커미션율"'+(fixed?' readonly':'')+'><span>%</span></div>'
-   +(fixed?'<span class="badge">기본</span>':'<button class="mini danger" type="button" data-act="confirmAg" data-id="'+esc(a.id)+'">삭제</button>')
+   +'<span><b>'+esc(a.name)+'</b></span><div class="agr"><b>'+num(a.rate,1)+'%</b></div>'
+   +'<span style="display:flex;gap:4px"><button class="mini" type="button" data-act="agEdit" data-id="'+esc(a.id)+'">✏️ 수정</button>'
+   +'<button class="mini danger" type="button" data-act="confirmAg" data-id="'+esc(a.id)+'">삭제</button></span>'
    +(isPending('ag',a.id)?askHTML('ag',a.id,'이 에이전시를 삭제할까요? 지난 매출 기록은 그대로 남습니다.'):'')
    +'</div>';
 }
@@ -3762,7 +3781,9 @@ function backupRowHTML(b){
   return '<div class="sec-row"><span class="grow"><b>'+esc(fmtTS(b.created_at))+'</b> <span class="sec-tag'+(b.kind==='pre_destructive'?' warn':'')+'">'+kn+'</span><br><small>'+esc(b.label||'')+' · '+esc(secCountText(b.counts))+'</small></span>'
    +(view.backupRestoreAsk===b.id
       ?'<span>정말 복원? <button class="mini danger" type="button" data-act="backupRestoreYes" data-id="'+esc(b.id)+'">복원</button><button class="mini" type="button" data-act="backupRestoreNo">취소</button></span>'
-      :'<button class="mini" type="button" data-act="backupRestore" data-id="'+esc(b.id)+'">복원</button><button class="mini danger" type="button" data-act="backupDel" data-id="'+esc(b.id)+'">삭제</button>')
+      :(view.backupDelAsk===b.id
+        ?'<span>정말 삭제? <button class="mini danger" type="button" data-act="backupDelYes" data-id="'+esc(b.id)+'">삭제</button><button class="mini" type="button" data-act="backupDelNo">취소</button></span>'
+        :'<button class="mini" type="button" data-act="backupRestore" data-id="'+esc(b.id)+'">복원</button><button class="mini danger" type="button" data-act="backupDelAsk" data-id="'+esc(b.id)+'">삭제</button>'))
    +'</div>';
 }
 function trashRowHTML(t){
@@ -3781,7 +3802,10 @@ function trashRowHTML(t){
   else if(t.kind==='lots')name=(d.date||'')+' · '+won(d.packCost||0);
   else name=t.id||'';
   return '<div class="sec-row"><span class="grow"><span class="sec-tag">'+esc(meta.label)+'</span> <b>'+esc(name)+'</b><br><small>'+esc(fmtTS(t.deletedAt))+' · '+esc(t.deletedBy||'')+'</small></span>'
-   +'<button class="mini" type="button" data-act="trashRestore" data-id="'+esc(t.tid)+'">복원</button><button class="mini danger" type="button" data-act="trashPurge" data-id="'+esc(t.tid)+'">영구 삭제</button></div>';
+   +(view.trashPurgeAsk===t.tid
+     ?'<span class="ask-inline"><span>영구 삭제? 되돌릴 수 없습니다</span><button class="mini danger" type="button" data-act="trashPurgeYes" data-id="'+esc(t.tid)+'">영구 삭제</button><button class="mini" type="button" data-act="trashPurgeNo">취소</button></span>'
+     :'<button class="mini" type="button" data-act="trashRestore" data-id="'+esc(t.tid)+'">복원</button><button class="mini danger" type="button" data-act="trashPurgeAsk" data-id="'+esc(t.tid)+'">영구 삭제</button>')
+   +'</div>';
 }
 function auditActLabel(action,entity){
   var s=String(action||'');
@@ -4287,7 +4311,7 @@ function receiptInner(){
    +'<div class="rc-row"><span>카드수수료'+(f.pay==='카드'?' <em>'+pct(db.settings.cardFee)+'%</em>':'')+'</span><span class="num" id="rcFee">'+won(t.fee)+'</span></div>'
    +'<div class="rc-row"><span id="rcCommLbl">에이전시 커미션'+commLabelHTML(t)+'</span><span class="num" id="rcComm">'+won(t.comm)+'</span></div>'
    +'<div class="rc-row"><span>예상 마진</span><span><b class="num" id="rcMargin">'+won(t.margin)+'</b> <em class="num" id="rcRate">'+(t.amt>0?('('+pct(100*t.margin/t.amt)+'%)'):'')+'</em></span></div>'
-   +'<label class="switch"><input type="checkbox" id="stockToggle"'+(db.settings.autoStock?' checked':'')+'><span>재고 자동 차감</span><i class="knob"></i></label>'
+   +autoStockHTML()
    +'<button class="btn-primary" type="button" data-act="saveSale"'+(view.cart.length?'':' disabled')+'>매출 저장</button>'
    +'<p class="err" id="saleErr"></p>';
   return html;
@@ -6334,13 +6358,53 @@ function expList(){
    +'</div>';
 }
 function expRow(e){
-  return '<div class="rec">'
+  var ed=editIs('exp',e.id);
+  return '<div class="rec'+(ed?' rec-editing':'')+'">'
    +'<div class="rec-m"><div class="rec-n">'+acctTextHTML(e.memo,'expense',e.id)+'</div>'
    +'<div class="rec-t"><span class="badge">'+esc(e.cat)+'</span><span class="badge">'+esc(e.pay)+'</span>'
    +(e.remId?'<span class="badge ok">고정지출</span>':'')+(e.approvalId?'<span class="badge ok">결재 이체</span>':'')+'</div></div>'
    +'<div style="display:flex;align-items:flex-start;gap:2px"><b class="num" style="font-size:12.5px">'+won(e.amount)+'</b>'
+   +'<button class="mini" type="button" data-act="expEdit" data-id="'+esc(e.id)+'" aria-expanded="'+(ed?'true':'false')+'">✏️ 수정</button>'
    +'<button class="x" type="button" data-act="del" data-kind="exp" data-id="'+esc(e.id)+'" aria-label="지출 삭제">✕</button></div>'
-   +askHTML('exp',e.id,'이 지출을 삭제할까요?')+'</div>';
+   +askHTML('exp',e.id,'이 지출을 삭제할까요?')
+   +(ed?expEditHTML(e):'')+'</div>';
+}
+function expEditHTML(e){
+  var d=view.edit.d;
+  var cats=EXP_CATS.slice();if(e.cat&&cats.indexOf(e.cat)<0)cats.push(e.cat);
+  var catOpts=cats.map(function(c){return '<option value="'+esc(c)+'"'+(d.cat===c?' selected':'')+'>'+esc(c)+'</option>';}).join('');
+  return '<div class="sale-e" id="expEditBox">'
+   +'<div class="sale-e-h"><b>지출 수정</b><span>'+esc(e.date)+' · '+won(e.amount)+'원</span></div>'
+   +'<div class="grid2">'
+   +'<label class="fld"><span>날짜</span><input type="date" data-ee="date" max="'+esc(todayStr())+'" value="'+esc(d.date)+'"></label>'
+   +'<label class="fld"><span>분류</span><select data-ee="cat">'+catOpts+'</select></label>'
+   +'<label class="fld span2"><span>내용</span><input type="text" data-ee="memo" maxlength="80" value="'+esc(d.memo||'')+'"></label>'
+   +'<label class="fld"><span>금액 (원)</span><input type="text" inputmode="numeric" data-ee="amount" value="'+esc(won(digits(d.amount)))+'"></label>'
+   +'<div class="fld"><span>결제수단</span><div class="seg wide">'
+   +PAYS.map(function(p){return '<button type="button" data-act="expEditPay" data-v="'+p+'" aria-pressed="'+(d.pay===p?'true':'false')+'">'+p+'</button>';}).join('')
+   +'</div></div>'
+   +'</div>'
+   +'<div class="sale-eact"><button class="btn-teal" type="button" data-act="expEditDone" data-id="'+esc(e.id)+'">완료</button>'
+   +'<button class="btn-line" type="button" data-act="editCancel">취소</button></div>'
+   +'<p class="err" id="expEditErr"></p></div>';
+}
+function expEditCommit(id){
+  var e=view.edit;if(!e||e.kind!=='exp'||String(e.id)!==String(id))return;
+  var x=null;db.expenses.forEach(function(o){if(o.id===id)x=o;});
+  if(!x){view.edit=null;render();return;}
+  var d=e.d||{};
+  var date=String(d.date||'').trim(),memo=String(d.memo||'').trim(),amt=Math.round(Number(digits(d.amount))||0);
+  var err=document.getElementById('expEditErr');
+  function fail(msg){if(err)err.textContent=msg;toast(msg,'warn');}
+  if(!validISODate(date)){fail('날짜를 선택해 주세요.');return;}
+  if(date>todayStr()){fail('오늘 이후(미래) 날짜로는 수정할 수 없습니다.');return;}
+  if(!memo){fail('지출 내용을 입력해 주세요.');return;}
+  if(amt<=0){fail('금액을 입력해 주세요.');return;}
+  var same=(x.date===date&&x.memo===memo&&(Number(x.amount)||0)===amt&&x.cat===String(d.cat||x.cat)&&x.pay===String(d.pay||x.pay));
+  if(same){view.edit=null;render();toast('변경된 내용이 없습니다','warn');return;}
+  x.date=date;x.memo=memo;x.amount=amt;x.cat=String(d.cat||x.cat);x.pay=String(d.pay||x.pay);
+  save('expenses');view.edit=null;render();
+  toast('지출 수정 저장 · '+memo+' '+won(amt)+'원','ok');
 }
 
 /* ---------- 📌 고정지출 등록 (매월 납부일 + 기간 마감일) — 🔔 알림 센터와 같은 meppers_erp_reminders ---------- */
@@ -6648,8 +6712,11 @@ function fixRowHTML(x){
    +'</div>'
    +'<div class="rem-a">'
    +fixApplyActHTML(r,info,remIsOneOff(r)?'<span class="badge">지급일 지남 · 종료</span>':'<span class="badge">기간 종료 · 반영 대상 아님</span>')
+   +fixApplyAskHTML(r)
    +'<button class="mini" type="button" data-act="fixEdit" data-id="'+esc(r.id)+'">수정</button>'
-   +'<button class="mini" type="button" data-act="remActive" data-id="'+esc(r.id)+'">'+(off?'알림 켜기':'알림 끄기')+'</button>'
+   +(view.remAsk===r.id
+     ?'<span class="ask-inline"><span>'+(off?'알림을 다시 켤까요?':'알림을 끌까요? (알림 대상에서 제외)')+'</span><button class="mini" type="button" data-act="remActiveYes" data-id="'+esc(r.id)+'">확인</button><button class="mini" type="button" data-act="remActiveNo">취소</button></span>'
+     :'<button class="mini" type="button" data-act="remActiveAsk" data-id="'+esc(r.id)+'">'+(off?'알림 켜기':'알림 끄기')+'</button>')
    +'<button class="mini danger" type="button" data-act="confirmRem" data-id="'+esc(r.id)+'">삭제</button>'
    +askHTML('rem',r.id,'이 고정지출 항목을 삭제할까요?')
    +'</div>'+fixConfHTML(r)+'</div>';
@@ -6757,6 +6824,13 @@ function fixApplyActHTML(r,info,endedTxt){
   var h='<button class="mini plus" type="button" data-act="fixApply" data-id="'+esc(r.id)+'">이번 달 지출 반영</button>';
   if(!remInlineAmt(r))h+='<button class="mini" type="button" data-act="fixApplyAmt" data-id="'+esc(r.id)+'">금액 바꿔 반영</button>';
   return h;
+}
+function fixApplyAskHTML(r){
+  if(view.fixApplyAsk!==r.id)return '';
+  var amt=Math.round(Number(r.amount)||0);
+  return '<span class="ask-inline"><span><b>이번 달 지출로 반영할까요?</b> '+esc(r.title)+' '+won(amt)+'원</span>'
+   +'<button class="mini danger" type="button" data-act="fixApplyYes" data-id="'+esc(r.id)+'">지출 반영</button>'
+   +'<button class="mini" type="button" data-act="fixApplyNo">취소</button></span>';
 }
 function fixConfDateDefault(r){
   if(remIsOneOff(r)){var od=remOneOffDate(r);return od<=todayStr()?od:todayStr();}
@@ -7828,6 +7902,7 @@ function procEditDraft(p){
   var ms=procMats(p);
   var rows=ms.length?ms.map(function(r){return {item:r.item,qty:String(r.qty)};}):[{item:'',qty:''}];
   return {code:p.code,name:p.name||'',cat:p.cat||'',price:String(Number(p.price)||0),sub:String(Number(p.sub)||0),
+    defVol:(Number(p.defVol)>0?String(p.defVol):''),
     noMat:!ms.length,mats:rows};
 }
 function procNewOpen(code){
@@ -7856,6 +7931,14 @@ function nextProcCode(){
   var n=max+1;
   while(n<100000){var code='P'+('00'+n).slice(-3);if(!used[code.toUpperCase()])return code;n++;}
   return 'P'+String(uid()).slice(-4).toUpperCase();
+}
+function procDraftPiece(i,add){
+  var f=procDraft();
+  if(!f.mats||!f.mats[i])return;
+  var d=Number(add)||0;if(!(d>0))return;
+  f.mats[i].qty=String(roundQty((Number(f.mats[i].qty)||0)+d));
+  view.newProcErr='';
+  render();
 }
 function procMatAdd(){
   var f=procDraft();
@@ -7903,6 +7986,9 @@ function procNewCard(){
   }
   var priceVal=(String(f.price)===''?'':won(digits(f.price)));
   var subVal=(String(f.sub)===''?'':won(digits(f.sub)));
+  var pEdit=edit?procOf(f.code):null;
+  var pieceIt=(!nm&&(f.mats||[]).length===1&&f.mats[0].item)?itemOf(f.mats[0].item):null;
+  var pieceVol=(pieceIt&&hasPieceDef(pieceIt))?pieceSizeOf(pieceIt):0;
   return '<div class="card proc-new mat-new" id="procNewCard">'
    +'<div class="card-h"><b>'+(edit?'✎ 시술 수정 · '+esc(f.name):'＋ 새 시술 등록')+'</b><span class="cnt">'+(edit?('코드 '+esc(f.code)+' · 분류·수가·재료 수정'):'시술 코드는 자동 생성 · 매출 입력에 바로 표시')+'</span>'
    +'<button class="np-close" type="button" data-act="procNewCancel" aria-label="새 시술 등록 닫기">✕ 닫기</button></div>'
@@ -7911,13 +7997,17 @@ function procNewCard(){
    +'<label class="fld"><span>분류 (선택 · 직접 입력 가능)</span><input type="text" id="prCat" list="prCatList" maxlength="20" value="'+esc(f.cat)+'" placeholder="예: 스킨부스터"></label>'
    +'<label class="fld"><span>수가 (원) *</span><input type="text" inputmode="numeric" id="prPrice" value="'+priceVal+'" placeholder="0"></label>'
    +'<label class="fld"><span>1회 기타 원가 (재료 외 · 선택)</span><input type="text" inputmode="numeric" id="prSub" value="'+subVal+'" placeholder="0"></label>'
+   +(edit?'<label class="fld span2"><span>1회 기본 용량 (선택 · 비우면 기준용량 전체)</span><input type="number" step="any" min="0" id="prDefVol" value="'+esc(f.defVol||'')+'" placeholder="예: 600"></label>':'')
    +'</div>'
    +'<div class="npchk one"><label class="'+(nm?'on':'')+'"><input type="checkbox" id="prNoMat"'+(nm?' checked':'')+'><span>재고·원가 미관리 (재료 없이 등록)</span></label></div>'
    +(!nm?('<div class="prm-rows">'+(matRows||'')+'</div>'
-     +'<div class="prm-add"><button class="mini plus" type="button" data-act="procMatAdd">＋ 재료 추가</button></div>'
+     +'<div class="prm-add" style="display:flex;gap:6px;flex-wrap:wrap"><button class="mini plus" type="button" data-act="procMatAdd">＋ 재료 추가</button>'
+     +(edit&&pieceVol>0?'<button class="mini" type="button" data-act="procDraftPiece" data-i="0" data-add="'+pieceVol+'">＋ 낱개 1 ('+num(pieceVol,2)+' 늘리기)</button>':'')
+     +'</div>'
      +'<p class="prm-meta">품목을 하나도 고르지 않아도 시술명·수가만으로 등록됩니다(재료 없는 시술로 저장). 재료를 연결하면 매출 저장 시 품목별 1회 소모량만큼 FIFO 차감되고 재료원가·손익에 반영됩니다.</p>')
    :('<p class="prm-none">재료를 연결하지 않고 등록합니다 — 매출 시 재고 차감·재료원가 없음(1회 기타 원가만 있다면 위에 입력).</p>'))
-   +'<button class="btn-primary" type="button" data-act="procNewSave">'+(edit?'수정 저장':'시술 등록')+'</button>'
+   +'<div class="sale-eact" style="margin-top:8px"><button class="btn-teal" type="button" data-act="procNewSave">'+(edit?'완료 (수정 저장)':'시술 등록')+'</button>'
+   +'<button class="btn-line" type="button" data-act="procNewCancel">취소</button></div>'
    +'<p class="err" id="prErr">'+esc(view.newProcErr||'')+'</p>'
    +'<datalist id="prCatList">'+catOpts+'</datalist>'
    +'<p class="note">'+(edit?('코드 '+esc(f.code)+' · '):'코드는 기존 시술·품목과 겹치지 않게 자동으로 붙습니다 · ')
@@ -7970,7 +8060,8 @@ function saveNewProc(){
     p.qty=mats.length?mats[0].qty:0;
     if(mats.length)p.mats=mats;else delete p.mats;
     if(mats.length)delete p.noMat;else p.noMat=true;
-    if(!mats.length)p.defVol=0;
+    if(mats.length&&procHasVol(p)){var dvc=String(f.defVol==null?'':f.defVol).trim();p.defVol=dvc===''?0:Math.max(0,Number(dvc)||0);}
+    else p.defVol=0;
     save('procedures');
     view.newProcOpen=false;view.newProcErr='';view.newProcEditCode='';view.form.newProc=blankNewProc();
     render();
@@ -8373,7 +8464,7 @@ function stockHistRowHTML(x){
    +'</div>';
 }
 function buyHistoryCard(){
-  var st=view.stockF||(view.stockF={mode:'all',start:'',end:'',code:''});
+  var st=view.stockF||(view.stockF={mode:'today',start:'',end:'',code:''});
   var all=stockHistAll(),r=stockRange(),d=drInputDates(r,drEarliest(all)||todayStr());
   var list=stockHistFiltered();
   var inAmt=0,inCnt=0,outAmt=0,outCnt=0,mvCnt=0,mvRefund=0,mvUse=0;
@@ -8390,10 +8481,10 @@ function buyHistoryCard(){
   if(!body)body='<div class="empty"><b>조건에 맞는 입출고·사용 이력이 없습니다</b><span>기간이나 품목을 바꿔 보세요.</span></div>';
   return '<div class="card" style="margin-top:10px" id="stockHistCard"><div class="card-h"><b>재고 입출고·이동·반품 이력</b><span class="cnt">'+esc(drLabel(st,r))+' · '+list.length+'건</span></div>'
    +'<div class="vchips">'
-   +'<button class="vchip" type="button" data-act="stockPeriod" data-v="all" aria-pressed="'+(st.mode==='all'?'true':'false')+'">전체</button>'
    +'<button class="vchip" type="button" data-act="stockPeriod" data-v="today" aria-pressed="'+(st.mode==='today'?'true':'false')+'">오늘</button>'
    +'<button class="vchip" type="button" data-act="stockPeriod" data-v="week" aria-pressed="'+(st.mode==='week'?'true':'false')+'">이번 주</button>'
    +'<button class="vchip" type="button" data-act="stockPeriod" data-v="month" aria-pressed="'+(st.mode==='month'?'true':'false')+'">이번 달</button>'
+   +'<button class="vchip" type="button" data-act="stockPeriod" data-v="all" aria-pressed="'+(st.mode==='all'?'true':'false')+'">전체</button>'
    +'</div>'
    +'<div class="vdate">'
    +'<label class="fld"><span>시작일</span><input type="date" id="stockFStart" value="'+esc(d.from)+'"></label>'
@@ -8737,6 +8828,7 @@ function matCard(m){
   var poOpen=!!view.po[m.code];
   var rep=matRep(m);
   var two=ls.length>1;
+  var ed=editIs('mat',m.code), d=ed?view.edit.d:null;
   var minU=0,maxU=0;
   if(ls.length){
     minU=Number(ls[0].unitCost)||0;maxU=minU;
@@ -8750,16 +8842,19 @@ function matCard(m){
     ?((ns?'<span class="badge" title="재고 관리안함 — 입고·재고 차감 없음">재고 미관리</span>':'')+(nc?'<span class="badge amber" title="원가 관리안함 — 재료원가 0원">원가 미관리</span>':''))
     :(low?'<button class="badge warn po-badge" type="button" data-act="poToggle" data-code="'+esc(m.code)+'" aria-expanded="'+(poOpen?'true':'false')+'" aria-label="'+esc(m.name)+' 발주 담당 확인">발주필요</button>'
       :(miss?'<span class="badge warn" title="원가 미입력 — 순이익 과대평가 주의">원가 미입력</span>':'<span class="badge ok">정상</span>'));
-  var chkRow='<div class="npchk" role="group" aria-label="재고·원가 관리 설정">'
-   +'<label class="'+(ns?'on':'')+'"><input type="checkbox" data-mat="noStock" data-code="'+esc(m.code)+'"'+(ns?' checked':'')+'><span>재고 관리안함</span></label>'
-   +'<label class="'+(nc?'on':'')+'"><input type="checkbox" data-mat="noCost" data-code="'+esc(m.code)+'"'+(nc?' checked':'')+'><span>원가 관리안함</span></label>'
-   +'</div>';
+  var chkRow=ed
+    ?'<div class="npchk" role="group" aria-label="재고·원가 관리 설정">'
+      +'<label class="'+(d.noStock?'on':'')+'"><input type="checkbox" data-mat="noStock" data-code="'+esc(m.code)+'"'+(d.noStock?' checked':'')+'><span>재고 관리안함</span></label>'
+      +'<label class="'+(d.noCost?'on':'')+'"><input type="checkbox" data-mat="noCost" data-code="'+esc(m.code)+'"'+(d.noCost?' checked':'')+'><span>원가 관리안함</span></label>'
+     +'</div>'
+    :'<div class="roline"><span class="rochip">재고 관리 <b>'+(ns?'안함':'함')+'</b></span><span class="rochip">원가 관리 <b>'+(nc?'안함':'함')+'</b></span></div>';
+  var roChip=ed?'<span class="badge edited">✏️ 편집 중</span>':'';
   var h='<div class="mat'+(low?' low':'')+(miss?' nocost':'')+(ns||nc?' flag':'')+'" id="mat-'+esc(m.code)+'">'
    +'<div class="mat-h">'
    +'<label class="pick"><input type="checkbox" data-matpick="'+esc(m.code)+'"'+((view.matSel||{})[m.code]?' checked':'')+' aria-label="'+esc(m.name)+' 선택"></label>'
    +'<div class="mat-n">'+esc(m.name)+'<span class="tag">'+esc(m.cat)+'</span></div>'
-   +flagBadge
-   +'<span class="mat-acts"><button class="x" type="button" data-act="del" data-kind="material" data-id="'+esc(m.code)+'" aria-label="'+esc(m.name)+' 삭제">✕</button></span>'
+   +flagBadge+roChip
+   +'<span class="mat-acts">'+(ed?'':'<button class="mini" type="button" data-act="matEdit" data-code="'+esc(m.code)+'" aria-label="'+esc(m.name)+' 수정">✏️ 수정</button>')+'<button class="x" type="button" data-act="del" data-kind="material" data-id="'+esc(m.code)+'" aria-label="'+esc(m.name)+' 삭제">✕</button></span>'
    +'</div>'
    +askHTML('material',m.code,'이 품목을 삭제할까요? 로트·재고·발주 정보도 함께 삭제되고 매입·거래처 기록은 남습니다.')
    +chkRow
@@ -8769,8 +8864,12 @@ function matCard(m){
   if(ns){
     if(ns&&nc)h+='<div class="warn-note" role="note"><b>재고·원가 관리 안 함</b> — 입고·창고/간호팀 재고·매출 재고 차감 없이 판매만 기록되고, 재료원가는 0원으로 계산됩니다.</div>';
     else h+='<div class="warn-note" role="note"><b>재고 미관리</b> — 입고·창고/간호팀 재고·매출 재고 차감을 하지 않습니다. 원가는 1회 원가 기준으로 계산됩니다.</div>';
-    if(!nc)h+='<div class="mgrid"><label class="fld span2"><span>1회 원가 (원)</span><input type="text" inputmode="numeric" data-money data-mat="price" data-code="'+esc(m.code)+'" value="'+won(m.price)+'"></label></div>';
+    if(!nc){
+      if(ed)h+='<div class="mgrid"><label class="fld span2"><span>1회 원가 (원)</span><input type="text" inputmode="numeric" data-money data-mat="price" data-code="'+esc(m.code)+'" value="'+won(d.price)+'"></label></div>';
+      else h+='<div class="mgrid ro" style="grid-template-columns:1fr">'+roFld('1회 원가 (원)',won(m.price)+'원')+'</div>';
+    }
     if(linked.length)h+='<div class="linked">'+linked.map(function(p){return esc(p.name)+' <b class="num">'+won(procCost(p))+'</b>';}).join(' · ')+'</div>';
+    if(ed)h+=editBar('matEditDone',' data-code="'+esc(m.code)+'"','바꾼 뒤 [완료]를 눌러야 저장됩니다');
     h+='</div>';
     return h;
   }
@@ -8790,19 +8889,33 @@ function matCard(m){
    +'<div class="lnur'+(nU>0.0001?'':' zero')+'"><span>🏥 간호팀 재고</span><b class="num">'+esc(qtyVolShort(m,nU))+'</b></div>'
    +'<div class="ltot"><span>총합 (창고+간호팀)</span><b class="num">'+esc(qtyVolShort(m,left))+'</b></div>'
    +'</div>'
-   +matDbCheckHTML(m,lastCnt)
-   +'<div class="mgrid">'
-   +(!nc?'<label class="fld"><span>최근 매입가 (원)</span><input type="text" inputmode="numeric" data-money data-mat="price" data-code="'+esc(m.code)+'" value="'+won(m.price)+'"></label>':'')
-   +'<label class="fld"><span>포함 용량'+(threeTier(m)?' (낱개수 × 개당 용량)':'')+'</span><input type="number" step="any" min="0.01" data-mat="cap" data-code="'+esc(m.code)+'" value="'+m.cap+'"'+(threeTier(m)?' readonly':'')+'></label>'
-   +'<label class="fld"><span>🏬 창고 재고 · '+esc(countVolText(m,wP))+'</span><input type="number" step="any" min="0" data-mat="stock" data-code="'+esc(m.code)+'" value="'+roundQty(wP)+'"></label>'
-   +'<label class="fld"><span>안전재고 · '+esc(countVolText(m,m.safe))+'</span><input type="number" step="any" min="0" data-mat="safe" data-code="'+esc(m.code)+'" value="'+m.safe+'"></label>'
-   +'</div>'
-   +'<div class="mgrid p3" style="margin-top:7px">'
-   +'<label class="fld"><span>낱개수</span><input type="number" step="1" min="0" inputmode="numeric" data-mat="pieceCount" data-code="'+esc(m.code)+'" value="'+(Number(m.pieceCount)||0)+'" placeholder="0"></label>'
-   +'<label class="fld"><span>낱개 이름</span><input type="text" maxlength="6" data-mat="pieceUnit" data-code="'+esc(m.code)+'" value="'+esc(m.pieceUnit||'')+'" placeholder="시린지"></label>'
-   +'<label class="fld"><span>개당 용량</span><input type="number" step="any" min="0" data-mat="pieceSize" data-code="'+esc(m.code)+'" value="'+(Number(m.pieceSize)||0)+'" placeholder="0"></label>'
-   +'</div>'
-   +'<div class="mat-f"><span class="left">잔여 <b class="num">'+esc(qtyVol(m,left))+'</b>'+(threeTier(m)?' <span style="opacity:.7">· 낱개 '+num(roundQty(left/(pieceSizeOf(m)||1)),2)+'</span>':'')+' <span style="opacity:.7">· 로트 '+ls.length+'</span></span>'
+   +matDbCheckHTML(m,lastCnt);
+  if(ed){
+    h+='<div class="mgrid">'
+     +(d.noCost?'':'<label class="fld"><span>최근 매입가 (원)</span><input type="text" inputmode="numeric" data-money data-mat="price" data-code="'+esc(m.code)+'" value="'+won(digits(d.price))+'"></label>')
+     +'<label class="fld"><span>포함 용량'+(threeTier(m)?' (낱개수 × 개당 용량)':'')+'</span><input type="number" step="any" min="0.01" data-mat="cap" data-code="'+esc(m.code)+'" value="'+esc(d.cap)+'"'+(threeTier(m)?' readonly':'')+'></label>'
+     +'<label class="fld"><span>🏬 창고 재고</span><input type="number" step="any" min="0" data-mat="stock" data-code="'+esc(m.code)+'" value="'+esc(d.stock)+'"></label>'
+     +'<label class="fld"><span>안전재고</span><input type="number" step="any" min="0" data-mat="safe" data-code="'+esc(m.code)+'" value="'+esc(d.safe)+'"></label>'
+     +'</div>'
+     +'<div class="mgrid p3" style="margin-top:7px">'
+     +'<label class="fld"><span>낱개수</span><input type="number" step="1" min="0" inputmode="numeric" data-mat="pieceCount" data-code="'+esc(m.code)+'" value="'+esc(d.pieceCount)+'" placeholder="0"></label>'
+     +'<label class="fld"><span>낱개 이름</span><input type="text" maxlength="6" data-mat="pieceUnit" data-code="'+esc(m.code)+'" value="'+esc(d.pieceUnit)+'" placeholder="시린지"></label>'
+     +'<label class="fld"><span>개당 용량</span><input type="number" step="any" min="0" data-mat="pieceSize" data-code="'+esc(m.code)+'" value="'+esc(d.pieceSize)+'" placeholder="0"></label>'
+     +'</div>';
+  }else{
+    h+='<div class="mgrid ro">'
+     +(!nc?roFld('최근 매입가 (원)',won(m.price)+'원'):'')
+     +roFld('포함 용량'+(threeTier(m)?' (낱개수 × 개당 용량)':''),num(m.cap,4))
+     +roFld('🏬 창고 재고',qtyVolShort(m,wU))
+     +roFld('안전재고',num(m.safe,4))
+     +'</div>'
+     +'<div class="mgrid ro" style="margin-top:7px">'
+     +roFld('낱개수',num(Number(m.pieceCount)||0,0))
+     +roFld('낱개 이름',esc(m.pieceUnit||'—'))
+     +roFld('개당 용량',num(Number(m.pieceSize)||0,4))
+     +'</div>';
+  }
+  h+='<div class="mat-f"><span class="left">잔여 <b class="num">'+esc(qtyVol(m,left))+'</b>'+(threeTier(m)?' <span style="opacity:.7">· 낱개 '+num(roundQty(left/(pieceSizeOf(m)||1)),2)+'</span>':'')+' <span style="opacity:.7">· 로트 '+ls.length+'</span></span>'
    +'<span class="acts">'
    +(threeTier(m)?'<button class="mini" type="button" data-act="matPiece" data-code="'+esc(m.code)+'">− 낱개 1</button>':'')
    +'<button class="mini plus" type="button" data-act="matIn" data-code="'+esc(m.code)+'">＋ 입고</button>'
@@ -8812,18 +8925,22 @@ function matCard(m){
    +'<button class="mini" type="button" data-act="mvOpen" data-kind="count" data-code="'+esc(m.code)+'">🧮 실사</button>'
    +'<button class="mini" type="button" data-act="mvOpen" data-kind="refund" data-code="'+esc(m.code)+'">↩ 반품·환불</button>'
    +'<button class="mini" type="button" data-act="poToggle" data-code="'+esc(m.code)+'" aria-expanded="'+(poOpen?'true':'false')+'">'+(rep.repPhone?'👤 담당':'👤 담당 등록')+'</button></span></div>'
-   +(poOpen?poPanelHTML(m,rep):'')
+   +(view.pieceAsk===m.code?'<div class="ask" role="alertdialog" aria-label="낱개 사용 확인"><span><b>낱개 1개('+num(pieceSizeOf(m),2)+')를 사용 처리할까요?</b> 재고에서 차감되고 수동 사용 이력이 남습니다.</span><button class="mini danger" type="button" data-act="matPieceYes" data-code="'+esc(m.code)+'">사용</button><button class="mini" type="button" data-act="matPieceNo">취소</button></div>':'')
+   +(poOpen||ed?poPanelHTML(m,rep,ed):'')
    +((view.move&&view.move.code===m.code)?movePanelHTML(m):'')
    +'<button class="lotbtn" type="button" data-act="lotToggle" data-code="'+esc(m.code)+'" aria-expanded="'+(open?'true':'false')+'">'
    +(open?'▾':'▸')+' 잔여 로트 '+ls.length+'건'+(two?' · 단가 '+num(minU,2)+'~'+num(maxU,2):'')+' · '+(next?'다음 '+num(next.unitCost,2)+'원':'없음')+'</button>'
    +(open?'<div class="lots">'+(ls.length?ls.map(function(l){return lotRow(l,m);}).join(''):'<p class="note" style="margin:2px 0">이 품목의 로트가 없습니다. 위 구매(입고) 등록으로 추가하세요.</p>')+'</div>':'')
    +(linked.length?'<div class="linked">'+linked.map(function(p){return esc(p.name)+' <b class="num">'+won(procCost(p))+'</b>';}).join(' · ')+'</div>':'')
+   +(ed?editBar('matEditDone',' data-code="'+esc(m.code)+'"','바꾼 뒤 [완료]를 눌러야 저장됩니다'):'')
    +'</div>';
   return h;
 }
-/* 발주 담당 패널 — 발주필요 배지를 누르면 카드 아래에 펼쳐짐 (거래처·담당자·전화·바로 입고) */
-function poPanelHTML(m,rep){
-  var vId=(m.vendorId&&vendorOf(m.vendorId))?m.vendorId:(rep&&rep.vendor?rep.vendor.id:'');
+/* 발주 담당 패널 — 발주필요 배지를 누르면 카드 아래에 펼쳐짐 (거래처·담당자·전화·바로 입고)
+   [✏️ 수정](matEdit) 중에만 입력칸이 열리고, [완료]로만 저장된다 */
+function poPanelHTML(m,rep,ed){
+  var d=ed?view.edit.d:null;
+  var vId=(d?d.vendorId:(m.vendorId&&vendorOf(m.vendorId)?m.vendorId:(rep&&rep.vendor?rep.vendor.id:'')))||'';
   var opts='<option value=""'+(vId?'':' selected')+'>발주처 선택</option>'
    +db.vendors.map(function(v){
       return '<option value="'+esc(v.id)+'"'+(v.id===vId?' selected':'')+'>'+esc(v.name)+'</option>';
@@ -8836,13 +8953,15 @@ function poPanelHTML(m,rep){
    +(who?'<span class="po-who">'+esc(who)+'</span>':'<span class="po-who none">아직 발주처·담당자가 없습니다</span>')
    +(tel?'<a class="telbtn" href="'+esc(tel)+'">📞 '+esc(rep.repPhone)+'</a>':'')
    +'</div>'
-   +'<div class="grid2 po-g">'
-   +'<label class="fld span2"><span>기본 발주처</span><select data-mat="vendorId" data-code="'+esc(m.code)+'">'+opts+'</select></label>'
-   +'<label class="fld"><span>담당자명</span><input type="text" maxlength="20" data-mat="repName" data-code="'+esc(m.code)+'" value="'+esc(m.repName||'')+'" placeholder="예: 김민수 과장"></label>'
-   +'<label class="fld"><span>담당자 연락처</span><input type="tel" maxlength="20" data-mat="repPhone" data-code="'+esc(m.code)+'" value="'+esc(m.repPhone||'')+'" placeholder="010-0000-0000"></label>'
-   +'</div>'
+   +(ed
+     ?'<div class="grid2 po-g">'
+      +'<label class="fld span2"><span>기본 발주처</span><select data-mat="vendorId" data-code="'+esc(m.code)+'">'+opts+'</select></label>'
+      +'<label class="fld"><span>담당자명</span><input type="text" maxlength="20" data-mat="repName" data-code="'+esc(m.code)+'" value="'+esc(d.repName)+'" placeholder="예: 김민수 과장"></label>'
+      +'<label class="fld"><span>담당자 연락처</span><input type="tel" maxlength="20" data-mat="repPhone" data-code="'+esc(m.code)+'" value="'+esc(d.repPhone)+'" placeholder="010-0000-0000"></label>'
+      +'</div>'
+     :'')
    +'<div class="po-a"><button class="mini plus" type="button" data-act="poIn" data-code="'+esc(m.code)+'">＋ 바로 입고 등록</button>'
-   +'<span class="po-note">'+(rep.source==='material'?'품목에 지정한 담당자입니다':(rep.source==='vendor'?'거래처에 등록된 담당자입니다':(rep.source==='lot'?'최근 입고한 거래처의 담당자입니다':'')))+'</span></div>'
+   +'<span class="po-note">'+(rep.source==='material'?'품목에 지정한 담당자입니다':(rep.source==='vendor'?'거래처에 등록된 담당자입니다':(rep.source==='lot'?'최근 입고한 거래처의 담당자입니다':'')))+(ed?'':' · [✏️ 수정]에서 발주처·담당자를 고칠 수 있습니다')+'</span></div>'
    +'</div>';
 }
 function lotRow(l,m){
@@ -8851,40 +8970,131 @@ function lotRow(l,m){
   var used=q-rem;
   var untouched=used<=0.0001;
   var zeroCost=rem>0.0000001&&!(Number(l.unitCost)>0);
+  var le=editIs('lot',l.id);
+  var costBlock='';
+  if(zeroCost){
+    if(le){
+      costBlock='<div class="lot-cost"><span class="badge warn">단가 미입력</span><input type="text" inputmode="numeric" id="lotcost-'+esc(l.id)+'" data-lotcost="'+esc(l.id)+'" data-code="'+esc(m.code)+'" value="'+esc(won(digits(view.edit.d.cost)))+'" placeholder="매입가 (원)" aria-label="'+esc(m.name)+' 로트 매입 단가">'
+       +'<button class="mini plus" type="button" data-act="lotEditDone" data-id="'+esc(l.id)+'" data-code="'+esc(m.code)+'">완료</button><button class="mini" type="button" data-act="editCancel">취소</button></div>';
+    }else{
+      costBlock='<div class="lot-cost"><span class="badge warn">단가 미입력</span><b class="num">매입가 '+(Number(l.packCost)?won(l.packCost)+'원':'0원')+'</b><button class="mini" type="button" data-act="lotEdit" data-id="'+esc(l.id)+'" data-code="'+esc(m.code)+'">✏️ 수정</button></div>';
+    }
+  }
   return '<div class="lot'+(rem<=0?' used':'')+'">'
    +'<div class="lot-l"><div class="lot-d"><span>'+esc(l.date)+'</span><span>·</span><span>'+esc(packVol(m,l.packCount))+'</span><span>·</span><span>'+won(l.packCost)+'원</span>'+(l.note?'<em>'+esc(l.note)+'</em>':'')+'</div>'
    +'<div class="lot-n num">'+esc(qtyVolShort(m,rem))+'<small> / '+esc(qtyVolShort(m,q))+' · '+(zeroCost?'<b style="color:var(--red)">단가 미입력</b>':(num(l.unitCost,2)+'원'))+'</small></div>'
    +'<div class="lot-bar"><i class="'+(rem<=0?'gone':'')+'" style="width:'+Math.round(rat*100)+'%"></i></div></div>'
    +'<div class="lot-r">'+(rem<=0?'<b class="zero">소진</b>':(zeroCost?'<b class="zero">0원?</b>':'<b>'+won(Math.round(rem*(Number(l.unitCost)||0)))+'</b>원'))+'</div>'
-   +(zeroCost?'<div class="lot-cost"><span class="badge warn">단가 미입력</span><input type="text" inputmode="numeric" id="lotcost-'+esc(l.id)+'" data-lotcost="'+esc(l.id)+'" data-code="'+esc(m.code)+'" value="'+(Number(l.packCost)?won(l.packCost):'')+'" placeholder="매입가 (원)" aria-label="'+esc(m.name)+' 로트 매입 단가"><small>Enter로 저장 → 단위당 단가 자동 계산</small></div>':'')
+   +costBlock
    +(untouched?'<div class="lot-x"><button class="mini danger" type="button" data-act="confirmLot" data-id="'+esc(l.id)+'">입고 취소</button></div>':'')
    +(isPending('lot',l.id)?askHTML('lot',l.id,'이 입고 건을 삭제할까요? 재고에서 빠집니다.'):'')
    +'</div>';
 }
-function setLotCost(lotId,raw){
-  var lot=null;
-  (db.lots||[]).forEach(function(l){if(l.id===lotId)lot=l;});
-  if(!lot)return false;
-  var m=itemOf(lot.materialId);
-  if(!m)return false;
-  var pc=digits(raw);
-  if(pc<=0){toast('0원으로는 저장할 수 없습니다 · 매입 단가를 입력해 주세요.','warn');render();return false;}
+function matEditStart(m){
+  if(!m)return;
+  var wU=whUnits(m.code), wP=Number(m.cap)>0?roundQty(wU/Number(m.cap)):0;
+  editSet('mat',m.code,{noStock:matNoStock(m),noCost:matNoCost(m),price:String(Math.round(Number(m.price)||0)),
+    cap:String(Number(m.cap)||0),stock:String(wP),safe:String(Number(m.safe)||0),
+    pieceCount:String(Number(m.pieceCount)||0),pieceUnit:String(m.pieceUnit||''),pieceSize:String(Number(m.pieceSize)||0),
+    vendorId:String(m.vendorId||''),repName:String(m.repName||''),repPhone:String(m.repPhone||'')});
+  view.costAsk=null;
+  render();
+}
+function matCommit(code){
+  var e=view.edit;if(!e||e.kind!=='mat'||String(e.id)!==String(code))return;
+  var m=itemOf(code);if(!m){view.edit=null;render();return;}
+  var d=e.d||{};
+  var prevNS=matNoStock(m),prevNC=matNoCost(m);
+  var ns=!!d.noStock,nc=!!d.noCost;
+  var changed=false,lotsChanged=false,msgs=[];
+  if(ns!==prevNS){m.noStock=ns;if(!ns){try{syncStock(m.code);}catch(x){}}changed=true;msgs.push(m.name+(ns?' 재고 관리 안 함 — 입고·매출 재고 차감을 건너뜁니다':' 재고 관리함 — 매출 시 재고를 차감합니다'));}
+  if(nc!==prevNC){m.noCost=nc;changed=true;msgs.push(m.name+(nc?' 원가 관리 안 함 — 재료원가 0원으로 계산합니다':' 원가 관리함 — 매입가·로트 단가로 계산합니다'));}
+  if(!ns&&!nc){
+    var pcN=Math.max(0,Math.round(Number(d.pieceCount)||0));
+    var psN=Math.max(0,round4(Number(d.pieceSize)||0));
+    var puN=String(d.pieceUnit||'').trim().slice(0,6);
+    var prevPC=Math.round(Number(m.pieceCount)||0),prevPS=round4(Number(m.pieceSize)||0),prevPU=String(m.pieceUnit||'');
+    if(pcN!==prevPC||psN!==prevPS){
+      m.pieceCount=pcN;m.pieceSize=psN;changed=true;
+      var ps=packSizeOf(m,m.pieceCount,m.pieceSize);
+      if(ps>0){
+        if(Math.abs(ps-(Number(m.cap)||0))>1e-9){redefinePack(m,ps,true);lotsChanged=true;msgs.push(m.name+' 낱개 '+num(m.pieceCount,0)+' × '+num(m.pieceSize,2)+' = '+num(m.cap,2));}
+      }else{
+        msgs.push('낱개수와 개당 용량을 모두 입력하면 포함 용량이 자동 계산됩니다');
+      }
+    }
+    if(puN!==prevPU){m.pieceUnit=puN;changed=true;}
+    if(!threeTier(m)){
+      var oldCap=Number(m.cap)||0;
+      var ncap=Math.max(0.01,Number(d.cap)||0.01);
+      if(Math.abs(ncap-oldCap)>1e-9){
+        var k=ncap/oldCap;
+        (db.lots||[]).forEach(function(l){
+          if(l.materialId!==m.code)return;
+          l.qtyUnits=round4((Number(l.qtyUnits)||0)*k);
+          l.remainingUnits=round4((Number(l.remainingUnits)||0)*k);
+          if(l.packCost>0)l.unitCost=round4(l.packCost/ncap);
+        });
+        m.cap=ncap;syncStock(m.code);lotsChanged=true;changed=true;
+        msgs.push(m.name+' 포함 용량 '+num(m.cap,2)+' · 로트 단가 다시 계산');
+      }
+    }
+  }
+  if(!nc){
+    var npr=Math.max(0,digits(d.price));
+    if(npr!==Math.round(Number(m.price)||0)){
+      if(npr<=0&&matHasStockUnits(m)&&!(view.costAsk&&view.costAsk.ok)){
+        view.costAsk={code:m.code};render();
+        toast('재고가 있는 품목의 최근 매입가를 0원으로 저장하려면 확인이 필요합니다','warn');
+        return;
+      }
+      m.price=npr;changed=true;
+      msgs.push(m.name+(ns?' 1회 원가 '+won(m.price)+'원':' 최근 매입가 '+won(m.price)+'원 · 새 입고 기본값에 반영'));
+    }
+  }
+  var safeN=Math.max(0,Number(d.safe)||0);
+  if(safeN!==Number(m.safe||0)){m.safe=safeN;changed=true;}
+  if(!ns){
+    var stN=Math.max(0,round4(Number(d.stock)||0));
+    var curP=Number(m.cap)>0?roundQty(whUnits(m.code)/Number(m.cap)):0;
+    if(Math.abs(stN-curP)>1e-9){applyStock(m,stN,'wh');lotsChanged=true;changed=true;msgs.push(m.name+' 창고 재고 '+num(stN,4));}
+  }
+  var vid=String(d.vendorId||'');
+  if(vid!==String(m.vendorId||'')){m.vendorId=vid;changed=true;}
+  var rn=String(d.repName||'').trim(),rp=String(d.repPhone||'').trim();
+  if(rn!==String(m.repName||'')||rp!==String(m.repPhone||'')){m.repName=rn;m.repPhone=rp;changed=true;}
+  if(changed)saveMany(lotsChanged?['lots','materials']:['materials']);
+  view.edit=null;view.costAsk=null;render();
+  if(!changed){toast('변경된 내용이 없습니다','warn');return;}
+  toast(msgs.length?msgs.join(' · '):(m.name+' 수정 저장'),'ok');
+  if(lotsChanged&&matCostMissing(m))toast(m.name+' 원가 미입력 — 재고 조정 로트가 0원 단가로 생성될 수 있습니다. 로트 단가를 입력해 주세요.','warn');
+}
+function lotCommit(lotId){
+  var e=view.edit;if(!e||e.kind!=='lot'||String(e.id)!==String(lotId))return;
+  var pc=digits(e.d&&e.d.cost);
+  if(pc<=0){toast('0원으로는 저장할 수 없습니다 · 매입 단가를 입력해 주세요.','warn');return;}
+  var lot=null;(db.lots||[]).forEach(function(l){if(l.id===lotId)lot=l;});
+  if(!lot){view.edit=null;render();return;}
+  var m=itemOf(lot.materialId);if(!m){view.edit=null;render();return;}
   var capPack=(Number(m.cap)>0)?Number(m.cap):((Number(lot.qtyUnits)||0)/Math.max(0.000001,Number(lot.packCount)||1));
   lot.packCost=Math.round(pc);
   lot.unitCost=round4(pc/Math.max(capPack,0.000001));
   if(!(Number(m.price)>0))m.price=Math.round(pc);
   saveMany(['lots','materials']);
-  render();
+  view.edit=null;render();
   toast(m.name+' 로트 단가 입력 · '+won(Math.round(pc))+'원 → '+num(lot.unitCost,2)+'원','ok');
-  return true;
 }
 function costFixOpen(code){
   var m=itemOf(code);
   if(!m)return;
   view.openLots[code]=true;
-  render();
+  view.tab='stock';view.stockView='mats';
   var ls=matZeroCostLots(m);
-  if(ls.length){var el=document.getElementById('lotcost-'+ls[0].id);if(el&&el.focus){try{el.focus();}catch(e){}}}
+  if(ls.length){
+    editSet('lot',ls[0].id,{cost:Number(ls[0].packCost)?String(Math.round(Number(ls[0].packCost))):''});
+    render();
+    var el=document.getElementById('lotcost-'+ls[0].id);if(el&&el.focus){try{el.focus();}catch(e){}}
+  }else render();
 }
 function procCard(p){
   var c=procCost(p),dp=procDefPrice(p),rate=dp>0?(c/dp*100):0;
@@ -8899,7 +9109,7 @@ function procCard(p){
       conv='<div class="conv">'
        +'<span>· 1회 <b>'+esc(useVol(it1,procDefVol(p)))+'</b></span>'
        +(procHasVol(p)?'<span>· 재고 <b>'+esc(qtyVolShort(it1,procDefVol(p)))+'</b> 차감</span>':'')
-       +(hasPieceDef(it1)&&vol>0?'<button type="button" data-act="procPiece" data-code="'+esc(p.code)+'" data-add="'+vol+'" aria-label="낱개 1개만큼 소모량 늘리기">＋ 낱개 1</button>':'')
+       +(hasPieceDef(it1)&&vol>0?'<span>· 낱개 1 = <b>'+num(vol,2)+'</b></span>':'')
        +'</div>';
     }
   }else if(ms.length>1){
@@ -8924,13 +9134,13 @@ function procCard(p){
   return '<div class="proc"><div class="proc-h">'
    +'<label class="pick"><input type="checkbox" data-procpick="'+esc(p.code)+'"'+((view.procSel||{})[p.code]?' checked':'')+' aria-label="'+esc(p.name)+' 선택"></label>'
    +'<b>'+esc(p.name)+'</b>'+catTag+fflags+'<span class="rate '+cls+'">'+pct(rate)+'%</span>'
-   +'<span class="mat-acts"><button class="mini" type="button" data-act="procEdit" data-code="'+esc(p.code)+'" aria-label="'+esc(p.name)+' 분류·재료 수정">✎ 수정</button><button class="x" type="button" data-act="del" data-kind="proc" data-id="'+esc(p.code)+'" aria-label="'+esc(p.name)+' 삭제">✕</button></span>'
+   +'<span class="mat-acts"><button class="mini" type="button" data-act="procEdit" data-code="'+esc(p.code)+'" aria-label="'+esc(p.name)+' 수정">✏️ 수정</button><button class="x" type="button" data-act="del" data-kind="proc" data-id="'+esc(p.code)+'" aria-label="'+esc(p.name)+' 삭제">✕</button></span>'
    +'</div>'
    +askHTML('proc',p.code,'이 시술을 삭제할까요? 지난 매출 기록은 그대로 남습니다.')
-   +'<div class="proc-f">'
-   +'<label class="fld"><span>단가 (원)</span><input type="text" inputmode="numeric" data-money data-proc="price" data-code="'+esc(p.code)+'" value="'+won(p.price)+'"></label>'
-   +'<label class="fld"><span>1회 기준용량</span><input type="number" step="any" min="0" data-proc="qty" data-code="'+esc(p.code)+'" value="'+p.qty+'"></label>'
-   +(procHasVol(p)?'<label class="fld"><span>1회 기본 (선택)</span><input type="number" step="any" min="0" data-proc="defVol" data-code="'+esc(p.code)+'" value="'+esc(qtyText(procDefVol(p)))+'"></label>':'')
+   +'<div class="proc-f ro"'+(procHasVol(p)?' style="grid-template-columns:1.15fr .85fr .85fr"':'')+'>'
+   +roFld('단가 (원)','<span class="num">'+won(p.price)+'</span>원')
+   +roFld('1회 기준용량','<span class="num">'+esc(qtyText(p.qty))+'</span>')
+   +(procHasVol(p)?roFld('1회 기본 (선택)','<span class="num">'+esc(qtyText(procDefVol(p)))+'</span>'):'')
    +'</div>'
    +conv
    +'<div class="proc-c">재료원가 <b class="num">'+won(c)+'</b> <span>·</span> 마진 <b class="num">'+won(dp-c)+'</b>'+(procStep(p)<1?' <span>·</span> 1회 판매가 <b class="num">'+won(dp)+'</b>':'')+'</div>'
@@ -9097,12 +9307,25 @@ function compCard(){
   var low=mul<1.5;
   var opts=[['1.5','1.5배 (법정 가산)','초과 2시간 → 보상휴가 3.0시간'],
             ['1','1.0배 (1:1 대체 · 법정 미달)','초과 2시간 → 보상휴가 2.0시간']];
-  return '<div class="card"><div class="card-h"><b>보상휴가 적립 배율</b><span class="cnt">지금 '+num(mul,1)+'배로 적립 중'+(low?' · ⚠️ 법정 1.5배 미달':'')+'</span></div>'
-   +(low?'<div class="warn-note" role="note">⚠️ <b>법정 기준(1.5배) 미달</b> — 근로기준법상 연장근로는 통상임금의 50%를 가산(1.5배)한 보상휴가 또는 수당이 원칙입니다. 현재 '+num(mul,1)+'배(1:1 대체)로 설정되어 있습니다. 직원 동의 등 별도 근거가 없다면 1.5배로 바꿔 주세요. 저장된 설정값은 임의로 바꾸지 않았습니다.</div>':'')
+  var ed=editIs('hrcomp',''),d=ed?view.edit.d:{compMul:String(mul)};
+  var cur=ed&&String(d.compMul)==='1'?1:(ed?1.5:mul);
+  var head='<div class="card-h"><b>보상휴가 적립 배율</b><span class="cnt">지금 '+num(mul,1)+'배로 적립 중'+(low?' · ⚠️ 법정 1.5배 미달':'')+'</span></div>'
+   +(low?'<div class="warn-note" role="note">⚠️ <b>법정 기준(1.5배) 미달</b> — 근로기준법상 연장근로는 통상임금의 50%를 가산(1.5배)한 보상휴가 또는 수당이 원칙입니다. 현재 '+num(mul,1)+'배(1:1 대체)로 설정되어 있습니다. 직원 동의 등 별도 근거가 없다면 1.5배로 바꿔 주세요. 저장된 설정값은 임의로 바꾸지 않았습니다.</div>':'');
+  var note='<p class="note">초과근무를 수당 대신 휴가로 돌릴 때의 적립 비율입니다. 배율을 바꾸려면 [✏️ 수정]을 누른 뒤 [완료]를 눌러야 저장됩니다.</p></div>';
+  if(ed){
+    return '<div class="card">'+head
+     +'<div class="mealopts" style="grid-template-columns:1fr 1fr">'+opts.map(function(o){
+        return '<button class="mopt" type="button" data-act="hrCompPick" data-v="'+o[0]+'" aria-pressed="'+(String(cur)===o[0]?'true':'false')+'" style="min-width:0"><b>'+o[1]+'</b><span>'+o[2]+'</span></button>';
+      }).join('')+'</div>'
+     +editBar('hrCompDone','','바꾼 뒤 [완료]를 눌러야 저장됩니다')+note;
+  }
+  return '<div class="card">'+head
    +'<div class="mealopts" style="grid-template-columns:1fr 1fr">'+opts.map(function(o){
-      return '<button class="mopt" type="button" data-act="compMul" data-v="'+o[0]+'" aria-pressed="'+(String(mul)===o[0]?'true':'false')+'" style="min-width:0"><b>'+o[1]+'</b><span>'+o[2]+'</span></button>';
+      var on=String(mul)===o[0];
+      return '<div class="mopt ro" aria-pressed="'+(on?'true':'false')+'" style="min-width:0'+(on?';border-color:var(--teal);background:var(--teal-soft)':'')+'"><b>'+o[1]+'</b><span>'+o[2]+(on?' · 적용 중':'')+'</span></div>';
     }).join('')+'</div>'
-   +'<p class="note">초과근무를 수당 대신 휴가로 돌릴 때의 적립 비율입니다. 배율을 바꾸면 세콤 근태에서 계산된 보상휴가 적립량과 직원별 잔여가 바로 다시 계산됩니다.</p></div>';
+   +'<div class="editbar btnless"><button class="btn-line" type="button" data-act="hrCompEdit">✏️ 수정</button><span class="note">현재 '+num(mul,1)+'배 적용 중 · [✏️ 수정]을 누른 뒤 [완료]를 눌러야 저장됩니다</span></div>'
+   +note;
 }
 function mealCard(sum){
   var s=db.settings,days=0,pay=0;
@@ -9110,15 +9333,31 @@ function mealCard(sum){
   var opts=[['급여포함','급여 포함','식대가 급여에 포함 · 별도 지급 없음'],
             ['근무일','근무일 기준 (반차일 제외)','출근 기록이 있는 날 지급 · 반차일은 항상 제외']];
   var curMeal=(s.mealMode==='급여포함')?'급여포함':'근무일';
-  return '<div class="card"><div class="card-h"><b>식대 지급 기준</b><span class="cnt">이번 달 '+days+'일 · '+won(pay)+'원</span></div>'
+  var ed=editIs('hrmeal',''),d=ed?view.edit.d:{mealMode:(s.mealMode==='급여포함'?'급여포함':'근무일'),mealRate:String(s.mealRate)};
+  var pick=(d.mealMode==='급여포함')?'급여포함':'근무일';
+  var head='<div class="card-h"><b>식대 지급 기준</b><span class="cnt">이번 달 '+days+'일 · '+won(pay)+'원</span></div>';
+  var note='<p class="note">출근 기록과 연차·반차 등록을 기준으로 직원별 식대 인정일과 금액을 자동 계산합니다. <b>연차·경조휴가·반차를 쓴 날은 식대를 지급하지 않습니다</b>(반차는 지급 기준과 관계없이 제외). 정책이나 단가를 바꾸려면 [✏️ 수정]을 누른 뒤 [완료]를 눌러야 저장됩니다.</p></div>';
+  if(ed){
+    return '<div class="card">'+head
+     +'<div class="mealopts" style="grid-template-columns:1fr 1fr">'+opts.map(function(o){
+        return '<button class="mopt" type="button" data-act="hrMealPick" data-v="'+o[0]+'" aria-pressed="'+(pick===o[0]?'true':'false')+'"><b>'+o[1]+'</b><span>'+o[2]+'</span></button>';
+      }).join('')+'</div>'
+     +'<div class="mgrid2">'
+     +'<label class="fld"><span>1일 식대 단가 (원)</span><input type="text" inputmode="numeric" data-set="mealRate" value="'+esc(won(digits(d.mealRate)))+'"></label>'
+     +'<div class="mealsum"><span>이번 달 예상 식대</span><b class="num">'+won(pay)+'</b><em>'+days+'일 × '+won(s.mealRate)+'원</em></div>'
+     +'</div>'+editBar('hrMealDone','','바꾼 뒤 [완료]를 눌러야 저장됩니다')+note;
+  }
+  return '<div class="card">'+head
    +'<div class="mealopts" style="grid-template-columns:1fr 1fr">'+opts.map(function(o){
-      return '<button class="mopt" type="button" data-act="mealMode" data-v="'+o[0]+'" aria-pressed="'+(curMeal===o[0]?'true':'false')+'"><b>'+o[1]+'</b><span>'+o[2]+'</span></button>';
+      var on=curMeal===o[0];
+      return '<div class="mopt ro" aria-pressed="'+(on?'true':'false')+'" style="'+(on?'border-color:var(--teal);background:var(--teal-soft)':'')+'"><b>'+o[1]+'</b><span>'+o[2]+(on?' · 적용 중':'')+'</span></div>';
     }).join('')+'</div>'
    +'<div class="mgrid2">'
-   +'<label class="fld"><span>1일 식대 단가 (원)</span><input type="text" inputmode="numeric" id="hrMealRate" value="'+won(s.mealRate)+'"></label>'
+   +roFld('1일 식대 단가 (원)',won(s.mealRate)+'원')
    +'<div class="mealsum"><span>이번 달 예상 식대</span><b class="num">'+won(pay)+'</b><em>'+days+'일 × '+won(s.mealRate)+'원</em></div>'
    +'</div>'
-   +'<p class="note">출근 기록과 연차·반차 등록을 기준으로 직원별 식대 인정일과 금액을 자동 계산합니다. <b>연차·경조휴가·반차를 쓴 날은 식대를 지급하지 않습니다</b>(반차는 지급 기준과 관계없이 제외). 정책이나 단가를 바꾸면 위 정산표와 합계가 바로 다시 계산됩니다.</p></div>';
+   +'<div class="editbar btnless"><button class="btn-line" type="button" data-act="hrMealEdit">✏️ 수정</button><span class="note">식대 지급 기준·단가는 [✏️ 수정]을 누른 뒤 [완료]를 눌러야 저장됩니다</span></div>'
+   +note;
 }
 function uploadCard(){
   return '<div class="card"><div class="card-h"><b>세콤 출퇴근 올리기</b><span class="cnt">CSV · TXT · 엑셀 붙여넣기</span></div>'
@@ -9280,6 +9519,65 @@ function attEditHTML(a,s){
    +'<p class="err" id="attErr"></p>'
    +'</div>';
 }
+function leaveEditHTML(l){
+  var d=view.edit.d||{};
+  var s=staffOf(l.staffId);
+  var types=LVT.slice();if(l.type&&types.indexOf(l.type)<0)types.push(l.type);
+  var typeBtns=types.map(function(t){return '<button type="button" data-act="leaveEditType" data-v="'+esc(t)+'" aria-pressed="'+(d.type===t?'true':'false')+'">'+esc(t)+'</button>';}).join('');
+  var extra='';
+  if(d.type==='반차'){
+    extra='<div class="fld"><span>반차 구분</span><div class="seg wide" style="grid-template-columns:1fr 1fr">'
+     +'<button type="button" data-act="leaveEditHalf" data-v="오전" aria-pressed="'+(d.half==='오전'?'true':'false')+'">오전</button>'
+     +'<button type="button" data-act="leaveEditHalf" data-v="오후" aria-pressed="'+(d.half==='오후'?'true':'false')+'">오후</button></div></div>';
+  }
+  if(d.type==='보상휴가'){
+    extra='<label class="fld"><span>사용 시간(h)</span><input type="number" step="0.5" min="0" max="12" data-le="hours" value="'+esc(d.hours||'')+'"></label>'
+     +'<label class="fld"><span>보너스 시간(h)</span><input type="number" step="0.5" min="0" max="12" data-le="bonus" value="'+esc(d.bonus||'')+'" placeholder="예: 1 (선택)"></label>';
+  }
+  return '<div class="sale-e" id="leaveEditBox" style="flex:1 1 100%">'
+   +'<div class="sale-e-h"><b>휴가 기록 수정</b><span>'+esc(s?s.name:'(직원 없음)')+' · '+esc(l.date)+'</span></div>'
+   +'<div class="grid2">'
+   +'<label class="fld"><span>날짜</span><input type="date" data-le="date" value="'+esc(d.date)+'"></label>'
+   +'<div class="fld"><span>구분</span><div class="seg wide">'+typeBtns+'</div></div>'
+   +extra
+   +'<label class="fld span2"><span>메모 (선택)</span><input type="text" data-le="memo" maxlength="30" value="'+esc(d.memo||'')+'" placeholder="예: 병원 방문"></label>'
+   +'</div>'
+   +'<div class="sale-eact"><button class="btn-teal" type="button" data-act="leaveEditDone" data-id="'+esc(l.id)+'">완료</button>'
+   +'<button class="btn-line" type="button" data-act="editCancel">취소</button></div>'
+   +'<p class="err" id="leaveEditErr"></p></div>';
+}
+function leaveEditCommit(id){
+  var e=view.edit;if(!e||e.kind!=='leave'||String(e.id)!==String(id))return;
+  var l=null;db.leaves.forEach(function(o){if(o.id===id)l=o;});
+  if(!l){view.edit=null;render();return;}
+  var d=e.d||{};
+  var date=String(d.date||'').trim(),type=String(d.type||l.type||'연차'),memo=String(d.memo||'').trim();
+  var err=document.getElementById('leaveEditErr');
+  function fail(m){if(err)err.textContent=m;toast(m,'warn');}
+  if(!validISODate(date)){fail('날짜를 선택해 주세요.');return;}
+  var s=staffOf(l.staffId);
+  var hours=0,days=0,raw=0,bon=0;
+  if(type==='보상휴가'){
+    raw=Number(d.hours)||0;
+    if(!(raw>0)){fail('사용 시간을 입력해 주세요.');return;}
+    bon=String(d.bonus==null?'':d.bonus).trim()===''?0:Number(d.bonus);
+    if(!isFinite(bon)||bon<0){fail('보너스 시간은 0 이상의 숫자로 입력해 주세요.');return;}
+    bon=Math.round(bon*100)/100;
+    if(bon>raw){fail('보너스 시간은 사용 시간('+num(raw,2)+'h)보다 클 수 없습니다.');return;}
+    hours=bonusActual(raw,bon);
+  }else{
+    var prevType=l.type,prevDays=Number(l.days)||0;
+    days=type==='반차'?0.5:1;
+    if(type===prevType&&type!=='반차'&&prevDays>0)days=prevDays; /* 경조·대체 등 기존 일수 보존 */
+    if(s&&s.annualExempt&&type!=='대체근무'){fail('연차 미적용 직원입니다. 연차 적용을 먼저 바꿔 주세요.');return;}
+  }
+  var half=type==='반차'?(d.half==='오전'?'오전':'오후'):'';
+  var msgs='휴가 기록을 수정했습니다 · '+(s?s.name:'')+' '+date+' '+(type==='반차'?(half+' 반차'):(type==='보상휴가'?(bon>0?useBonusTxt(raw,bon)+' 보상휴가':hours+'시간 보상휴가'):type+' '+num(days,1)+'일'));
+  l.date=date;l.type=type;l.half=half;l.hours=hours;l.days=days;l.memo=memo;
+  if(type==='보상휴가'&&bon>0){l.rawHours=raw;l.bonusHours=bon;}else{delete l.rawHours;delete l.bonusHours;}
+  save('leaves');view.edit=null;render();
+  toast(msgs,'ok');
+}
 function leaveNegAskHTML(){
   var a=view.leaveNegAsk;
   if(!a)return '';
@@ -9315,10 +9613,12 @@ function leaveCard(){
       :(l.type==='대체근무'?'대체근무 '+num(Number(l.days)>0?Number(l.days):1,1)+'일'
       :(l.type==='경조휴가'?'경조휴가 '+num(Number(l.days)>0?Number(l.days):1,1)+'일'
       :'연차 '+num(Number(l.days)>0?Number(l.days):1,1)+'일')));
-    return '<div class="lv"><div class="lv-l"><b>'+esc(s?s.name:'(직원 없음)')+'</b><span>'+esc(label)+(l.memo?' · '+esc(l.memo):'')+'</span></div>'
+    var led=editIs('leave',l.id);
+    return '<div class="lv'+(led?' rec-editing':'')+'"><div class="lv-l"><b>'+esc(s?s.name:'(직원 없음)')+'</b><span>'+esc(label)+(l.memo?' · '+esc(l.memo):'')+'</span></div>'
      +'<div style="display:flex;align-items:center;gap:4px"><span class="badge">'+esc(labelMD(parseISO(l.date)))+'</span>'
+     +'<button class="mini" type="button" data-act="leaveEdit" data-id="'+esc(l.id)+'" aria-expanded="'+(led?'true':'false')+'">✏️ 수정</button>'
      +'<button class="x" type="button" data-act="del" data-kind="leave" data-id="'+esc(l.id)+'" aria-label="휴가 삭제">✕</button></div>'
-     +askHTML('leave',l.id,'이 휴가 기록을 삭제할까요?')+'</div>';
+     +askHTML('leave',l.id,'이 휴가 기록을 삭제할까요?')+(led?leaveEditHTML(l):'')+'</div>';
   }).join('');
   if(!rows)rows='<div class="empty" style="margin-top:8px"><b>등록된 연차·휴가가 없습니다</b><span>연차·반차·보상휴가를 등록하면 잔여가 자동 차감됩니다.</span></div>';
   var moreHtml=histMoreHTML('leave',all.length,list.length,more);
@@ -9400,9 +9700,11 @@ function mealLedgerCard(){
     var badge=x.manual?'<span class="badge amber">수동 우선</span>':'<span class="badge ok">자동</span>';
     var row='<div class="lv"><div class="lv-l"><b>'+esc(s.name)+' <span class="badge">'+esc(s.role||'')+'</span> '+badge+'</b>'
      +'<span>자동 '+x.autoDays+'일 · '+won(x.autoAmount)+'원'+(x.manual?(' → 수동 '+x.days+'일 · '+won(x.amount)+'원'+(x.memo?' · '+esc(x.memo):'')):'')+'</span></div>'
-     +'<div style="display:flex;align-items:center;gap:4px"><b class="num">'+won(x.amount)+'원</b>'
-     +'<button class="mini" type="button" data-act="mealLedOpen" data-id="'+esc(s.id)+'">'+(x.manual?'수정':'수동 입력')+'</button>'
-     +(x.manual?'<button class="mini danger" type="button" data-act="mealLedDel" data-id="'+esc(s.id)+'">자동으로</button>':'')
+     +'<div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap"><b class="num">'+won(x.amount)+'원</b>'
+     +'<button class="mini" type="button" data-act="mealLedOpen" data-id="'+esc(s.id)+'">✏️ '+(x.manual?'수정':'수동 입력')+'</button>'
+     +(x.manual?(view.mealDelAsk===s.id
+       ?'<span class="ask-inline"><span>수동 입력을 지우고 자동 계산으로 되돌릴까요?</span><button class="mini danger" type="button" data-act="mealLedDelYes" data-id="'+esc(s.id)+'">자동으로</button><button class="mini" type="button" data-act="mealLedDelNo">취소</button></span>'
+       :'<button class="mini danger" type="button" data-act="mealLedDelAsk" data-id="'+esc(s.id)+'">자동으로</button>'):'')
      +'</div></div>';
     if(editing){
       var edDays=x.manual?x.days:x.autoDays,edAmt=x.manual?x.amount:x.autoAmount,edMemo=x.memo||'';
@@ -9414,7 +9716,7 @@ function mealLedgerCard(){
        +'<label class="fld span2"><span>비고 (선택)</span><input type="text" id="mealEditMemo" maxlength="40" value="'+esc(edMemo)+'" placeholder="예: 출퇴근 미기록 · 원장님 식대 수동 지급"></label>'
        +'</div>'
        +'<p class="note">자동 계산은 '+x.autoDays+'일 · '+won(x.autoAmount)+'원입니다. 저장하면 '+esc(commYMLabel(ym))+'은 <b>수동 입력값이 우선</b>하며(자동 계산 대체), [자동으로]를 누르면 자동 계산으로 되돌아갑니다.</p>'
-       +'<button class="btn-primary" type="button" data-act="mealLedSave" data-id="'+esc(s.id)+'">수동 입력 저장</button>'
+       +'<div class="sale-eact"><button class="btn-teal" type="button" data-act="mealLedSave" data-id="'+esc(s.id)+'">완료 (수동 입력 저장)</button><button class="btn-line" type="button" data-act="mealLedCancel">취소</button></div>'
        +'<p class="err" id="mealEditErr"></p>'
        +'</div>';
     }
@@ -9541,9 +9843,19 @@ function attOtMonthCard(){
   var stlLine=sum.settled
     ?'<p class="note" style="margin-top:7px">✅ <b>'+esc(ym)+' 정산 완료</b> · '+esc(fmtTS(sum.settleAt))+(sum.settleBy?' · '+esc(sum.settleBy):'')+' · 정산값 적립 <b>+'+num(sum.settleAccrued,2)+'h</b> · 사용 <b>−'+num(sum.settleUsed,2)+'h</b>'+(changed?' — <b style="color:var(--amber)">⚠️ 정산 이후 기록이 바뀌었습니다. [정산 다시 완료]로 갱신하세요.</b>':'')+'</p>'
     :'<p class="note" style="margin-top:7px">아직 정산 전입니다. 노무사 정산에 넘기기 전에 '+esc(commYMLabel(ym))+' 적립·사용 시간을 확인하고 <b>['+esc(ym)+' 정산 완료]</b>를 누르면 이 달이 정산 완료로 기록됩니다.</p>';
-  var btn=sum.settled
-    ?'<div class="up-row" style="margin-top:9px;flex-wrap:wrap"><button class="btn-line" type="button" data-act="attOtSettleCancel" data-ym="'+esc(ym)+'">정산 완료 취소</button><button class="btn-line" type="button" data-act="attOtSettleAgain" data-ym="'+esc(ym)+'">정산 다시 완료</button></div>'
-    :'<button class="btn-teal" type="button" data-act="attOtSettle" data-ym="'+esc(ym)+'" style="margin-top:9px;width:100%">'+esc(ym)+' 정산 완료</button>';
+  var oask=(view.otAsk&&String(view.otAsk.ym)===String(ym))?view.otAsk:null;
+  var btn;
+  if(oask){
+    var ocan=!!oask.cancel;
+    btn='<div class="ask" role="alertdialog" aria-label="정산 확인" style="margin-top:9px"><span><b>'+esc(commYMLabel(ym))+(ocan?' 정산 완료를 취소할까요?':' 추가 근무시간을 정산 완료로 기록할까요?')+'</b> '
+     +(ocan?'기록된 정산값이 지워지고 미정산으로 돌아갑니다.':'적립 +'+num(sum.accrued,2)+'h · 사용 −'+num(sum.used,2)+'h · '+sum.staffCnt+'명')+'</span>'
+     +'<button class="mini'+(ocan?' danger':' plus')+'" type="button" data-act="attOtSettleYes">'+(ocan?'정산 완료 취소':'정산 완료')+'</button>'
+     +'<button class="mini" type="button" data-act="attOtSettleNo">취소</button></div>';
+  }else if(sum.settled){
+    btn='<div class="up-row" style="margin-top:9px;flex-wrap:wrap"><button class="btn-line" type="button" data-act="attOtSettleCancel" data-ym="'+esc(ym)+'">정산 완료 취소</button><button class="btn-line" type="button" data-act="attOtSettleAgain" data-ym="'+esc(ym)+'">정산 다시 완료</button></div>';
+  }else{
+    btn='<button class="btn-teal" type="button" data-act="attOtSettle" data-ym="'+esc(ym)+'" style="margin-top:9px;width:100%">'+esc(ym)+' 정산 완료</button>';
+  }
   return '<div class="card" id="attOtMonthCard"><div class="card-h"><b>📊 추가 근무시간 월별 정산</b><span class="cnt">'+esc(commYMLabel(ym))+' · '+badge+'</span></div>'
    +'<label class="fld"><span>정산 월</span><select id="attOtMon" aria-label="추가 근무시간 정산 월">'+opts+'</select></label>'
    +'<div class="vkpis" style="margin-top:9px;margin-bottom:0">'
@@ -9779,7 +10091,9 @@ function hrvDetailHTML(staffId){
      +'<span class="badge">'+esc(it.scope)+'</span>'
      +'<span class="badge '+(it.grp==='use'?'warn':'ok')+'">'+(it.grp==='use'?'사용':'적립')+'</span>'
      +'<b class="num" style="font-size:11px;color:'+(it.grp==='use'?'var(--red)':'var(--teal-ink)')+'">'+esc(it.txt)+'</b>'
-     +(it.manual&&it.adjId?'<button class="x" type="button" data-act="attAdjDel" data-staff="'+esc(s.id)+'" data-id="'+esc(it.adjId)+'" aria-label="수동 반영 삭제">✕</button>':'')
+     +(it.manual&&it.adjId?(view.attAdjDelAsk===it.adjId
+       ?'<span class="ask-inline"><span>삭제?</span><button class="mini danger" type="button" data-act="attAdjDelYes" data-staff="'+esc(s.id)+'" data-id="'+esc(it.adjId)+'">삭제</button><button class="mini" type="button" data-act="attAdjDelNo">취소</button></span>'
+       :'<button class="x" type="button" data-act="attAdjDelAsk" data-id="'+esc(it.adjId)+'" aria-label="수동 반영 삭제">✕</button>'):'')
      +'</div></div>';
   }).join('');
   if(!rows)rows='<div class="empty" style="margin-top:8px"><b>사용·적립 내역이 없습니다</b><span>휴가·근태 기록을 등록하면 여기에 표시됩니다.</span></div>';
@@ -9827,23 +10141,58 @@ function staffRow(s){
   var negLv=!s.annualExempt&&left<0;
   var months=serviceMonths(s.joinDate);
   var tenure=months<0?'입사일 미등록':(months<12?(months<1?'1개월 미만':months+'개월차'):Math.floor(months/12)+'년차');
+  var ed=editIs('staff',s.id), d=ed?view.edit.d:null;
   var lvLine=s.annualExempt
     ?(s.joinDate?'입사 '+esc(s.joinDate)+' · ':'')+esc(tenure)+' · <b>연차 미적용</b>'
     :(s.joinDate?'입사 '+esc(s.joinDate)+' · ':'')+esc(tenure)+' · 발생 <b>'+num(grant,3)+'일</b> / 이월 <b>'+num(carry,3)+'일</b> <span style="opacity:.75">(기초 '+num(plan.manual,3)+' + 자동 '+num(plan.auto,3)+')</span>'+(credit?' / 대체 <b>'+num(credit,3)+'일</b>':'')+' / 사용 '+num(used,3)+'일'+(adjLv?' <span style="opacity:.75">(수동 '+((adjLv<0?'−':'+')+num(Math.abs(adjLv),3))+'일)</span>':'')+' / 잔여 <b>'+num(left,3)+'일</b>';
-  return '<div class="staff"><div class="staff-h"><b>'+esc(s.name)+' <span class="badge">'+esc(s.role||'')+'</span>'+(s.annualExempt?' <span class="badge">연차 미적용</span>':'')+(negLv?' <span class="badge warn">잔여 연차 음수</span>':'')+'</b>'
-   +'<button class="x" type="button" data-act="del" data-kind="staff" data-id="'+esc(s.id)+'" aria-label="직원 삭제">✕</button></div>'
-   +'<div class="staff-g">'
-   +'<label class="fld"><span>이름</span><input type="text" data-staff="name" data-id="'+esc(s.id)+'" value="'+esc(s.name)+'" maxlength="12"></label>'
-   +'<label class="fld"><span>직급</span><input type="text" data-staff="role" data-id="'+esc(s.id)+'" value="'+esc(s.role||'')+'" maxlength="12"></label>'
-   +'<label class="fld"><span>출근 (숫자만 0930)</span><input type="text" inputmode="numeric" autocomplete="off" maxlength="5" data-time="1" data-staff="start" data-id="'+esc(s.id)+'" value="'+esc(s.start)+'" placeholder="0930"></label>'
-   +'<label class="fld"><span>퇴근 (숫자만 1830)</span><input type="text" inputmode="numeric" autocomplete="off" maxlength="5" data-time="1" data-staff="end" data-id="'+esc(s.id)+'" value="'+esc(s.end)+'" placeholder="1830"></label>'
-   +'<label class="fld"><span>입사일</span><input type="date" data-staff="joinDate" data-id="'+esc(s.id)+'" value="'+esc(s.joinDate||'')+'"></label>'
-   +'<label class="fld"><span>이월·조정 연차(일)</span><input type="number" step="0.5" data-staff="carryoverLeave" data-id="'+esc(s.id)+'" value="'+esc(Number(s.carryoverLeave)||0)+'"></label>'
-   +'<label class="fld"><span>기초 보상휴가(h)</span><input type="number" step="0.5" data-staff="compBase" data-id="'+esc(s.id)+'" value="'+compInitialOf(s)+'"></label>'
-   +'<label class="fld"><span>연차 적용</span><select data-staff="annualExempt" data-id="'+esc(s.id)+'"><option value="0"'+(s.annualExempt?'':' selected')+'>적용</option><option value="1"'+(s.annualExempt?' selected':'')+'>미적용</option></select></label>'
-   +'</div>'
-   +'<div class="staff-lv">'+lvLine+'</div>'
+  var h='<div class="staff"><div class="staff-h"><b>'+esc(s.name)+' <span class="badge">'+esc(s.role||'')+'</span>'+(s.annualExempt?' <span class="badge">연차 미적용</span>':'')+(negLv?' <span class="badge warn">잔여 연차 음수</span>':'')+(ed?' <span class="badge edited">✏️ 편집 중</span>':'')+'</b>'
+   +'<span style="display:flex;gap:4px">'+(ed?'':'<button class="mini" type="button" data-act="staffEdit" data-id="'+esc(s.id)+'">✏️ 수정</button>')+'<button class="x" type="button" data-act="del" data-kind="staff" data-id="'+esc(s.id)+'" aria-label="직원 삭제">✕</button></span></div>';
+  if(ed){
+    h+='<div class="staff-g">'
+     +'<label class="fld"><span>이름</span><input type="text" data-staff="name" data-id="'+esc(s.id)+'" value="'+esc(d.name)+'" maxlength="12"></label>'
+     +'<label class="fld"><span>직급</span><input type="text" data-staff="role" data-id="'+esc(s.id)+'" value="'+esc(d.role)+'" maxlength="12"></label>'
+     +'<label class="fld"><span>출근 (숫자만 0930)</span><input type="text" inputmode="numeric" autocomplete="off" maxlength="5" data-time="1" data-staff="start" data-id="'+esc(s.id)+'" value="'+esc(d.start)+'" placeholder="0930"></label>'
+     +'<label class="fld"><span>퇴근 (숫자만 1830)</span><input type="text" inputmode="numeric" autocomplete="off" maxlength="5" data-time="1" data-staff="end" data-id="'+esc(s.id)+'" value="'+esc(d.end)+'" placeholder="1830"></label>'
+     +'<label class="fld"><span>입사일</span><input type="date" data-staff="joinDate" data-id="'+esc(s.id)+'" value="'+esc(d.joinDate)+'"></label>'
+     +'<label class="fld"><span>이월·조정 연차(일)</span><input type="number" step="0.5" data-staff="carryoverLeave" data-id="'+esc(s.id)+'" value="'+esc(d.carryoverLeave)+'"></label>'
+     +'<label class="fld"><span>기초 보상휴가(h)</span><input type="number" step="0.5" data-staff="compBase" data-id="'+esc(s.id)+'" value="'+esc(d.compBase)+'"></label>'
+     +'<label class="fld"><span>연차 적용</span><select data-staff="annualExempt" data-id="'+esc(s.id)+'"><option value="0"'+(d.annualExempt?'':' selected')+'>적용</option><option value="1"'+(d.annualExempt?' selected':'')+'>미적용</option></select></label>'
+     +'</div>'
+     +editBar('staffEditDone',' data-id="'+esc(s.id)+'"','바꾼 뒤 [완료]를 눌러야 저장됩니다');
+  }else{
+    h+='<div class="staff-g ro">'
+     +roFld('이름',esc(s.name))
+     +roFld('직급',esc(s.role||'—'))
+     +roFld('출근',esc(s.start))
+     +roFld('퇴근',esc(s.end))
+     +roFld('입사일',esc(s.joinDate||'—'))
+     +roFld('이월·조정 연차(일)',num(Number(s.carryoverLeave)||0,1))
+     +roFld('기초 보상휴가(h)',num(compInitialOf(s),1))
+     +roFld('연차 적용',s.annualExempt?'미적용':'적용')
+     +'</div>';
+  }
+  h+='<div class="staff-lv">'+lvLine+'</div>'
    +askHTML('staff',s.id,'직원과 근태·휴가 기록을 모두 삭제할까요?')+'</div>';
+  return h;
+}
+function staffCommit(id){
+  var e=view.edit;if(!e||e.kind!=='staff'||String(e.id)!==String(id))return;
+  var s=staffOf(id);if(!s){view.edit=null;render();return;}
+  var d=e.d||{};
+  var before=JSON.stringify([s.name,s.role,s.start,s.end,s.joinDate,s.carryoverLeave,s.compBase,s.initialCompHours,!!s.annualExempt]);
+  s.name=String(d.name||'').trim()||s.name;
+  s.role=String(d.role||'').trim();
+  s.start=String(d.start||'').trim()||s.start;
+  s.end=String(d.end||'').trim()||s.end;
+  s.joinDate=String(d.joinDate||'').slice(0,10);
+  var cbv=Number(d.compBase)||0;s.compBase=cbv;s.initialCompHours=cbv;
+  s.carryoverLeave=Math.round((Number(d.carryoverLeave)||0)*10)/10;
+  s.annualExempt=!!d.annualExempt;
+  var after=JSON.stringify([s.name,s.role,s.start,s.end,s.joinDate,s.carryoverLeave,s.compBase,s.initialCompHours,!!s.annualExempt]);
+  view.edit=null;
+  if(before===after){render();toast('변경된 내용이 없습니다','warn');return;}
+  save('staff');render();
+  toast(s.name+' 직원 정보를 저장했습니다','ok');
 }
 
 /* =========================================================================
@@ -10785,12 +11134,19 @@ function apprCardHTML(a){
     }
   }
   h+='</div>';
+  var aask=(view.apprAsk&&String(view.apprAsk.id)===String(a.id))?view.apprAsk:null;
   h+='<div class="appr-a">'
     +'<button class="btn-teal" type="button" data-act="apprCopy" data-id="'+esc(a.id)+'">📋 계좌·금액 복사</button>'
-    +(done?'<button class="btn-line" type="button" data-act="apprUndo" data-id="'+esc(a.id)+'">↩ 되돌리기</button>'
-           :'<button class="btn-line" type="button" data-act="apprDone" data-id="'+esc(a.id)+'">✅ 이체 완료</button>'
+    +(done?'<button class="btn-line" type="button" data-act="apprUndoAsk" data-id="'+esc(a.id)+'">↩ 되돌리기</button>'
+           :'<button class="btn-line" type="button" data-act="apprDoneAsk" data-id="'+esc(a.id)+'">✅ 이체 완료</button>'
             +'<button class="mini danger" type="button" data-act="confirmAppr" data-id="'+esc(a.id)+'">🗑 삭제</button>')
     +'</div>';
+  if(aask){
+    h+='<div class="ask" role="alertdialog" aria-label="이체 완료 확인" style="margin-top:6px"><span><b>'+(aask.act==='done'?'이체 완료로 처리할까요?':'이체 완료를 되돌릴까요?')+'</b> '
+      +(aask.act==='done'?('지출입력에 '+won(amt)+'원 자동 등록'+(v?' · '+esc(v.name)+' 대금 차감 '+won(vendorBalance(v.id))+'→'+won(vendorBalance(v.id)-amt):'')):'자동 등록한 지출·거래처 결제를 취소합니다')+'</span>'
+      +'<button class="mini'+(aask.act==='done'?' plus':' danger')+'" type="button" data-act="apprAskYes">'+(aask.act==='done'?'이체 완료':'되돌리기')+'</button>'
+      +'<button class="mini" type="button" data-act="apprAskNo">취소</button></div>';
+  }
   if(done)h+='<div class="appr-done">완료 일시 <b>'+esc(apprDt(a.doneAt))+'</b> · 완료된 결재는 다시 반영되지 않습니다(중복 방지).</div>';
   h+='<div class="appr-cm"><span>원장님 코멘트 <em>읽기 전용</em></span>'
     +(a.comment?'<p>'+esc(a.comment)+'</p>'
@@ -11343,14 +11699,14 @@ var READ_ACTS={tab:1,period:1,salePeriod:1,expPeriod:1,salePrevDay:1,expPrevDay:
   saleHistMore:1,saleHistLess:1,expHistMore:1,expHistLess:1,leaveHistMore:1,leaveHistLess:1,
   attHistMore:1,attHistLess:1,staffHistMore:1,staffHistLess:1,hrvMore:1,hrSub:1,
   bell:1,bellClose:1,bellMore:1,poToggle:1,poOpen:1,lotToggle:1,vOpen:1,apprCopyClose:1,
-  commOpen:1,commClose:1,vendEdit:1,vendEditCancel:1,lvLedgerF:1,lvLedgerMore:1,mealLedOpen:1,mealLedCancel:1,
+  commOpen:1,commClose:1,vendEdit:1,vendEditCancel:1,lvLedgerF:1,lvLedgerMore:1,mealLedOpen:1,mealLedCancel:1,editCancel:1,
   revealPatient:1,revealAcct:1,authLogout:1,
   matFilter:1,matMore:1,matLess:1,costFixOpen:1,costAskNo:1,
   vendFilter:1,vendMore:1,vendLess:1,vendQClear:1,vendMgMore:1,
   leaveNegNo:1,undoDismiss:1};
 var ADMIN_ACTS={settings:1,resetAsk:1,resetYes:1,resetYes2:1,clearAllAsk:1,clearAllYes:1,clearAllFinal:1,
   cloudSave:1,cloudSaveCancel:1,cloudLoad:1,publishReport:1,portalSync:1,
-  compMul:1,mealMode:1,addAgency:1,openAgencies:1,wizOpen:1,wizApply:1,wizUndo:1,
+  setEdit:1,setEditDone:1,hrMealEdit:1,hrMealDone:1,hrMealPick:1,hrCompEdit:1,hrCompDone:1,hrCompPick:1,autoStockEdit:1,autoStockDone:1,agEdit:1,agEditDone:1,staffEdit:1,staffEditDone:1,addAgency:1,openAgencies:1,wizOpen:1,wizApply:1,wizUndo:1,
   apprDone:1,apprUndo:1,dangerToggle:1,undoDelete:1,undoOpenTrash:1,
   backupNow:1,backupRestore:1,backupDel:1,memberCreate:1,memberSave:1,memberDel:1,memberDelYes:1,memberReset:1,
   trashRestore:1,trashPurge:1,trashEmptyAsk:1,trashEmptyYes:1,trashEmptyNo:1};
@@ -11987,7 +12343,7 @@ function askHTML(kind,id,label){
 }
 function setTab(t){
   if(TABS.indexOf(t)<0)return;
-  view.tab=t;view.pending=null;
+  view.tab=t;view.pending=null;view.edit=null;
   try{sessionStorage.setItem('meppers_erp_tab',t);}catch(e){}
   render();
   window.scrollTo(0,0);
@@ -12629,18 +12985,6 @@ function matUsePiece(code){
   saveMany(['lots','materials','stockMoves']);
   render();
   toast('사용 낱개 1 ('+num(vol,2)+') · '+m.name+' → 잔여 '+qtyVol(m,stockUnits(code))+(res.short>0?' (재고 부족)':''),res.short>0?'warn':'ok');
-}
-/* 시술 레시피 소모량을 낱개 단위만큼 더하기 (＋1시린지 = 2cc) */
-function procPiece(code,add){
-  var p=procOf(code);
-  if(!p)return;
-  var d=Number(add)||0;
-  if(!(d>0))return;
-  p.qty=Math.max(0,roundQty((Number(p.qty)||0)+d));
-  save('procedures');
-  render();
-  var it=p.item?itemOf(p.item):null;
-  toast(p.name+' 1회 소모량 '+num(p.qty,2),'ok');
 }
 function matInOpen(code){
   var m=itemOf(code);
@@ -14349,6 +14693,114 @@ function wizUndo(){
 /* =========================================================================
    13. 이벤트
    ========================================================================= */
+/* =========================================================================
+   12-B. 실수 방지 잠금 — 이미 등록된 값은 읽기 전용, [✏️ 수정] → [완료]/[취소]
+   · 편집 중 입력은 view.edit.d 초안만 바꾸고, [완료] 때만 db 반영 + save()
+   · [취소] / editCancel 은 초안을 버리고 원래 값으로 되돌린다
+   ========================================================================= */
+function editIs(kind,id){var e=view.edit;return !!(e&&e.kind===kind&&String(e.id==null?'':e.id)===String(id==null?'':id));}
+function editSet(kind,id,d){view.edit={kind:kind,id:id==null?'':String(id),d:d||{}};}
+function editCancel(){if(!view.edit)return;view.edit=null;render();if(view.settingsOpen)renderSettings();}
+function roFld(label,val){return '<div class="roffld"><span>'+label+'</span><b>'+val+'</b></div>';}
+function editBar(doneAct,doneAttrs,note,extra){
+  return '<div class="editbar"><button class="btn-teal" type="button" data-act="'+doneAct+'"'+(doneAttrs||'')+'>완료</button>'
+   +'<button class="btn-line" type="button" data-act="editCancel">취소</button>'+(extra||'')
+   +'<span class="note">'+(note||'바꾼 뒤 [완료]를 눌러야 저장됩니다')+'</span></div>';
+}
+function draftSetField(t){
+  var e=view.edit;if(!e||!e.d)return;
+  if(!(e.kind==='set'||e.kind==='hrmeal'||e.kind==='hrcomp'||e.kind==='autostock'))return;
+  var f=t.getAttribute('data-set');
+  if(f==='autoStock')e.d[f]=!!t.checked;else e.d[f]=String(t.value==null?'':t.value);
+}
+function draftEeField(t){
+  var e=view.edit;if(!e||e.kind!=='exp'||!e.d)return;
+  var f=t.getAttribute('data-ee');
+  if(f==='amount'){var v=String(t.value||'').replace(/[^0-9]/g,'');e.d.amount=v;t.value=v?won(parseInt(v,10)):'';}
+  else e.d[f]=String(t.value==null?'':t.value);
+}
+function draftLeField(t){
+  var e=view.edit;if(!e||e.kind!=='leave'||!e.d)return;
+  e.d[t.getAttribute('data-le')]=String(t.value==null?'':t.value);
+}
+function setBasicHTML(s){
+  var ed=editIs('set','basic'),d=ed?view.edit.d:{};
+  var mulNow=Number(s.compLeaveMultiplier);
+  if(ed){
+    var otOpts=[1,5,10,15,30].map(function(u){return '<option value="'+u+'"'+(String(d.otUnit)===String(u)?' selected':'')+'>'+u+'분</option>';}).join('');
+    var modeOpts='<option value="수당"'+(d.otMode==='수당'?' selected':'')+'>수당 지급</option><option value="휴가"'+(d.otMode==='휴가'?' selected':'')+'>보상휴가 적립</option>';
+    var mealOpts='<option value="급여포함"'+(d.mealMode==='급여포함'?' selected':'')+'>급여 포함 (별도 지급 없음)</option><option value="근무일"'+(d.mealMode!=='급여포함'?' selected':'')+'>근무일 기준 (반차일 제외)</option>';
+    var mulOpts='<option value="1.5"'+(Number(d.compMul)===1?'':' selected')+'>1.5배 (법정 가산)</option><option value="1"'+(Number(d.compMul)===1?' selected':'')+'>1.0배 (1:1 대체 · 법정 미달)</option>';
+    return '<div class="grid2">'
+     +'<label class="fld span2"><span>병원명</span><input type="text" data-set="hospital" maxlength="24" value="'+esc(d.hospital)+'"></label>'
+     +'<label class="fld"><span>카드 수수료율 (%)</span><input type="number" data-set="fee" step="0.1" min="0" max="30" value="'+esc(d.fee)+'"></label>'
+     +'<label class="fld"><span>월 고정비 (원)</span><input type="text" inputmode="numeric" data-set="fixed" value="'+esc(won(digits(d.fixed)))+'"></label>'
+     +'<label class="fld"><span>시간외 절사 단위</span><select data-set="otUnit">'+otOpts+'</select></label>'
+     +'<label class="fld"><span>시간외 기본 처리</span><select data-set="otMode">'+modeOpts+'</select></label>'
+     +'<label class="fld"><span>식대 지급 기준</span><select data-set="mealMode">'+mealOpts+'</select></label>'
+     +'<label class="fld"><span>1일 식대 (원)</span><input type="text" inputmode="numeric" data-set="mealRate" value="'+esc(won(digits(d.mealRate)))+'"></label>'
+     +'<label class="fld"><span>보상휴가 적립 배율</span><select data-set="compMul">'+mulOpts+'</select></label>'
+     +'</div>'+editBar('setEditDone','','바꾼 뒤 [완료]를 눌러야 저장됩니다');
+  }
+  return '<div class="mgrid ro" style="grid-template-columns:repeat(2,minmax(0,1fr))">'
+   +roFld('병원명',esc(s.hospital))
+   +roFld('카드 수수료율',pct(s.cardFee)+'%')
+   +roFld('월 고정비',won(s.fixedCost)+'원')
+   +roFld('시간외 절사 단위',num(s.otUnit,0)+'분')
+   +roFld('시간외 기본 처리',s.otMode==='휴가'?'보상휴가 적립':'수당 지급')
+   +roFld('식대 지급 기준',s.mealMode==='급여포함'?'급여 포함':'근무일 기준 (반차일 제외)')
+   +roFld('1일 식대',won(s.mealRate)+'원')
+   +roFld('보상휴가 적립 배율',num(compMultiplier(),1)+'배'+(mulNow===1?' ⚠️ 법정 1.5배 미달':''))
+   +'</div>'
+   +'<div class="editbar btnless"><button class="btn-line" type="button" data-act="setEdit">✏️ 수정</button><span class="note">기본 설정은 [✏️ 수정]을 누른 뒤 [완료]를 눌러야 저장됩니다</span></div>';
+}
+function setCommit(){
+  var e=view.edit;if(!e||e.kind!=='set'||!isAdmin())return;
+  var d=e.d||{},s=db.settings;
+  s.hospital=String(d.hospital||'').trim()||'우리 병원';
+  s.cardFee=clamp(Number(d.fee)||0,0,30);
+  s.fixedCost=digits(d.fixed);
+  s.otUnit=Number(d.otUnit)||10;
+  s.otMode=d.otMode==='휴가'?'휴가':'수당';
+  s.mealMode=d.mealMode==='급여포함'?'급여포함':(d.mealMode==='반차제외'?'반차제외':'근무일');
+  s.mealRate=digits(d.mealRate);
+  s.compLeaveMultiplier=Number(d.compMul)===1?1:1.5;
+  save('settings');view.edit=null;renderSettings();render();
+  toast('기본 설정을 저장했습니다','ok');
+}
+function hrMealCommit(){
+  var e=view.edit;if(!e||e.kind!=='hrmeal')return;
+  var d=e.d||{};
+  db.settings.mealMode=d.mealMode==='급여포함'?'급여포함':(d.mealMode==='반차제외'?'반차제외':'근무일');
+  db.settings.mealRate=digits(d.mealRate);
+  save('settings');view.edit=null;render();
+  toast('식대 지급 기준을 저장했습니다 · '+(db.settings.mealMode==='급여포함'?'급여 포함':'근무일 기준')+' · 1일 '+won(db.settings.mealRate)+'원','ok');
+}
+function hrCompCommit(){
+  var e=view.edit;if(!e||e.kind!=='hrcomp')return;
+  var d=e.d||{};
+  db.settings.compLeaveMultiplier=String(d.compMul)==='1'?1:1.5;
+  save('settings');view.edit=null;render();
+  toast('보상휴가 적립 배율 '+num(compMultiplier(),1)+'배','ok');
+}
+function agCommit(id){
+  var e=view.edit;if(!e||e.kind!=='ag'||String(e.id)!==String(id))return;
+  var ag=agencyOf(id);if(!ag||ag.id==='AG0'){view.edit=null;renderSettings();return;}
+  ag.name=String(e.d.name||'').trim()||ag.name;
+  ag.rate=clamp(Number(e.d.rate)||0,0,30);
+  save('agencies');view.edit=null;
+  renderSettings();render();
+  toast(ag.name+' · '+num(ag.rate,1)+'% 저장','ok');
+}
+function autoStockHTML(){
+  var ed=editIs('autostock','');var d=ed?view.edit.d:{autoStock:!!db.settings.autoStock};
+  if(ed){
+    return '<div class="editbar"><label class="switch"><input type="checkbox" data-set="autoStock"'+(d.autoStock?' checked':'')+'><span>재고 자동 차감</span><i class="knob"></i></label>'
+     +'<button class="btn-teal mini" type="button" data-act="autoStockDone">완료</button><button class="btn-line mini" type="button" data-act="editCancel">취소</button></div>';
+  }
+  return '<div class="sw-ro"><span class="rochip">재고 자동 차감 <b>'+(db.settings.autoStock?'켜짐':'꺼짐')+'</b></span>'
+   +'<button class="mini" type="button" data-act="autoStockEdit">✏️ 수정</button></div>';
+}
 function onClick(e){
   var el=e.target&&e.target.closest?e.target.closest('[data-act]'):null;
   if(!el)return;
@@ -14362,6 +14814,58 @@ function onClick(e){
   switch(act){
     case 'tab': setTab(el.getAttribute('data-tab')); break;
     case 'settings': toggleSettings(); break;
+    case 'editCancel': view.edit=null; render(); if(view.settingsOpen)renderSettings(); break;
+    /* ---- 기본 설정·에이전시·식대/보상휴가 기준·재고 자동 차감 (✏️ 수정 → 완료/취소) ---- */
+    case 'setEdit': if(!isAdmin())break; editSet('set','basic',{hospital:db.settings.hospital,fee:String(db.settings.cardFee),fixed:String(db.settings.fixedCost),otUnit:String(db.settings.otUnit),otMode:db.settings.otMode,mealMode:db.settings.mealMode,mealRate:String(db.settings.mealRate),compMul:String(db.settings.compLeaveMultiplier)}); renderSettings(); break;
+    case 'setEditDone': setCommit(); break;
+    case 'hrMealEdit': if(!isAdmin())break; editSet('hrmeal','',{mealMode:(db.settings.mealMode==='급여포함'?'급여포함':(db.settings.mealMode==='반차제외'?'반차제외':'근무일')),mealRate:String(db.settings.mealRate)}); render(); break;
+    case 'hrMealPick': if(view.edit&&view.edit.kind==='hrmeal'){view.edit.d.mealMode=el.getAttribute('data-v')==='급여포함'?'급여포함':'근무일'; render();} break;
+    case 'hrMealDone': hrMealCommit(); break;
+    case 'hrCompEdit': if(!isAdmin())break; editSet('hrcomp','',{compMul:String(db.settings.compLeaveMultiplier)}); render(); break;
+    case 'hrCompPick': if(view.edit&&view.edit.kind==='hrcomp'){view.edit.d.compMul=String(el.getAttribute('data-v'))==='1'?'1':'1.5'; render();} break;
+    case 'hrCompDone': hrCompCommit(); break;
+    case 'autoStockEdit': if(!isAdmin())break; editSet('autostock','',{autoStock:!!db.settings.autoStock}); render(); break;
+    case 'autoStockDone': if(!isAdmin())break; if(!view.edit||view.edit.kind!=='autostock')break; db.settings.autoStock=!!view.edit.d.autoStock; save('settings'); view.edit=null; render(); toast('재고 자동 차감 '+(db.settings.autoStock?'켜짐':'꺼짐'),'ok'); break;
+    case 'agEdit': if(!isAdmin())break; { var agE=agencyOf(id); if(!agE||agE.id==='AG0')break; editSet('ag',id,{name:agE.name,rate:String(agE.rate)}); renderSettings(); } break;
+    case 'agEditDone': agCommit(id); break;
+    /* ---- 📦 원가·재고 ---- */
+    case 'matEdit': { var mmE=itemOf(code); if(mmE)matEditStart(mmE); } break;
+    case 'matEditDone': matCommit(code); break;
+    case 'lotEdit': { var lE=null; (db.lots||[]).forEach(function(x){if(x.id===id)lE=x;}); if(!lE)break; if(!view.edit||view.edit.kind!=='mat')view.openLots[code]=true; editSet('lot',id,{cost:Number(lE.packCost)?String(Math.round(Number(lE.packCost))):''}); render(); } break;
+    case 'lotEditDone': lotCommit(id); break;
+    case 'matPieceYes': view.pieceAsk=''; matUsePiece(code); break;
+    case 'matPieceNo': view.pieceAsk=''; render(); break;
+    /* ---- 👤 직원 ---- */
+    case 'staffEdit': if(!isAdmin())break; { var sE=staffOf(id); if(!sE)break; editSet('staff',id,{name:sE.name,role:sE.role||'',start:sE.start,end:sE.end,joinDate:sE.joinDate||'',carryoverLeave:String(Number(sE.carryoverLeave)||0),compBase:String(compInitialOf(sE)),annualExempt:!!sE.annualExempt}); render(); } break;
+    case 'staffEditDone': staffCommit(id); break;
+    /* ---- 💉 시술 수정 폼: 재료 1회 소모량 ＋ 낱개 1 ---- */
+    case 'procDraftPiece': procDraftPiece(Number(el.getAttribute('data-i')||0),Number(el.getAttribute('data-add')||0)); break;
+    /* ---- 💸 지출 내역 ✏️ 수정 ---- */
+    case 'expEdit': { var eE=null; db.expenses.forEach(function(x){if(x.id===id)eE=x;}); if(!eE)break; editSet('exp',id,{date:eE.date,cat:eE.cat,memo:eE.memo,amount:String(Math.round(Number(eE.amount)||0)),pay:eE.pay}); render(); } break;
+    case 'expEditPay': if(view.edit&&view.edit.kind==='exp'){var epv=el.getAttribute('data-v'); if(PAYS.indexOf(epv)>=0){view.edit.d.pay=epv; render();}} break;
+    case 'expEditDone': expEditCommit(id); break;
+    /* ---- 🌴 연차·휴가 내역 ✏️ 수정 ---- */
+    case 'leaveEdit': { var lvE=null; db.leaves.forEach(function(x){if(x.id===id)lvE=x;}); if(!lvE)break; editSet('leave',id,{date:lvE.date,type:lvE.type,half:lvE.half||'오후',hours:String(lvE.type==='보상휴가'?leaveUseRaw(lvE):''),bonus:String(lvE.type==='보상휴가'&&leaveUseBonus(lvE)>0?leaveUseBonus(lvE):''),memo:lvE.memo||''}); render(); } break;
+    case 'leaveEditType': if(view.edit&&view.edit.kind==='leave'){view.edit.d.type=el.getAttribute('data-v'); render();} break;
+    case 'leaveEditHalf': if(view.edit&&view.edit.kind==='leave'){view.edit.d.half=el.getAttribute('data-v'); render();} break;
+    case 'leaveEditDone': leaveEditCommit(id); break;
+    /* ---- 단일 액션 버튼 확인 단계 ---- */
+    case 'remActiveYes': view.remAsk=''; remToggleActive(id); break;
+    case 'remActiveNo': view.remAsk=''; render(); break;
+    case 'fixApplyYes': view.fixApplyAsk=''; fixApply(id); break;
+    case 'fixApplyNo': view.fixApplyAsk=''; render(); break;
+    case 'attAdjDelYes': view.attAdjDelAsk=''; attAdjDel(el.getAttribute('data-staff'),id); break;
+    case 'attAdjDelNo': view.attAdjDelAsk=''; render(); break;
+    case 'mealLedDelYes': view.mealDelAsk=''; mealLedDel(id); break;
+    case 'mealLedDelNo': view.mealDelAsk=''; render(); break;
+    case 'attOtSettleYes': { var oq=view.otAsk||{}; view.otAsk=null; if(oq.ym)attOtSettleToggle(oq.ym,!!oq.cancel); } break;
+    case 'attOtSettleNo': view.otAsk=null; render(); break;
+    case 'apprAskYes': { var apq=view.apprAsk; view.apprAsk=null; if(apq&&apq.id){ if(apq.act==='done')approveDone(apq.id); else approveUndo(apq.id); } } break;
+    case 'apprAskNo': view.apprAsk=null; render(); break;
+    case 'trashPurgeYes': view.trashPurgeAsk=''; trashPurge(id); break;
+    case 'trashPurgeNo': view.trashPurgeAsk=''; renderSettings(); break;
+    case 'backupDelYes': view.backupDelAsk=''; backupDelete(id); break;
+    case 'backupDelNo': view.backupDelAsk=''; renderSettings(); break;
     case 'publishReport': publishReport(el.getAttribute('data-v')); break;
     case 'portalSync': portalSyncManual(); break;
     case 'portalCopy': portalCopyLink(); break;
@@ -14376,14 +14880,14 @@ function onClick(e){
     case 'remEdit': remEdit(id); break;
     case 'remCancel': remCancel(); break;
     case 'remSave': remSave(); break;
-    case 'remActive': remToggleActive(id); break;
+    case 'remActiveAsk': view.remAsk=id; render(); break;
     case 'confirmRem': view.pending={kind:'rem',id:id}; renderBell(); if(view.tab==='expenses')render(); break;
     case 'remCat': view.rem.category=el.getAttribute('data-v'); renderBell(); break;
     case 'fixNew': fixNew(); break;
     case 'fixEdit': fixEdit(id); break;
     case 'fixCancel': fixCancel(); break;
     case 'fixSave': fixSave(); break;
-    case 'fixApply': fixApply(id); break;
+    case 'fixApply': view.fixApplyAsk=id; render(); break;
     case 'fixApplyAmt': fixApplyAmt(id); break;
     case 'fixConfirm': fixConfirmApply(); break;
     case 'fixApplyCancel': fixApplyCancel(); break;
@@ -14421,15 +14925,15 @@ function onClick(e){
     case 'attAdjClose': attAdjClose(); break;
     case 'attAdjKind': attAdjKindSet(el.getAttribute('data-v')); break;
     case 'attAdjApply': attAdjApply(id); break;
-    case 'attAdjDel': attAdjDel(el.getAttribute('data-staff'),id); break;
-    case 'attOtSettle': attOtSettleToggle(el.getAttribute('data-ym'),false); break;
-    case 'attOtSettleAgain': attOtSettleToggle(el.getAttribute('data-ym'),false); break;
-    case 'attOtSettleCancel': attOtSettleToggle(el.getAttribute('data-ym'),true); break;
+    case 'attAdjDelAsk': view.attAdjDelAsk=id; render(); break;
+    case 'attOtSettle': view.otAsk={ym:el.getAttribute('data-ym'),cancel:false}; render(); break;
+    case 'attOtSettleAgain': view.otAsk={ym:el.getAttribute('data-ym'),cancel:false}; render(); break;
+    case 'attOtSettleCancel': view.otAsk={ym:el.getAttribute('data-ym'),cancel:true}; render(); break;
     case 'hrvDetail': view.hrvDetail=id||''; render(); break;
     case 'hrvDetailClose': hrvDetailClose(); break;
     case 'hrvMore': view.hrvMore=!view.hrvMore; render(); break;
     case 'hrSub': view.hrSub=el.getAttribute('data-v')||'att'; render(); break;
-    case 'stockPeriod': view.stockF.mode=el.getAttribute('data-v')||'all'; render(); break;
+    case 'stockPeriod': view.stockF.mode=el.getAttribute('data-v')||'today'; render(); break;
     case 'expbAnalyze': expbAnalyzeClick(); break;
     case 'expbClear': expbClear(); break;
     case 'expbSample': expbDownloadSample(); break;
@@ -14466,7 +14970,7 @@ function onClick(e){
     case 'matLess': view.matMore=false; render(); break;
     case 'costFixOpen': costFixOpen(code); break;
     case 'costAskNo': view.costAsk=null; render(); break;
-    case 'costAskYes': { var cam=itemOf(code); if(cam){cam.price=0; save('materials');} view.costAsk=null; render(); toast(cam?(cam.name+' 최근 매입가를 0원으로 저장했습니다 · 원가 미입력 경고가 유지됩니다'):'저장했습니다','warn'); break; }
+    case 'costAskYes': { var cam=itemOf(code); if(cam&&view.edit&&view.edit.kind==='mat'&&String(view.edit.id)===String(code)){ view.edit.d.price='0'; view.costAsk={code:cam.code,ok:true}; matCommit(code); view.costAsk=null; render(); toast(cam.name+' 최근 매입가를 0원으로 저장했습니다 · 원가 미입력 경고가 유지됩니다','warn'); break; } if(cam){cam.price=0; save('materials');} view.costAsk=null; render(); toast(cam?(cam.name+' 최근 매입가를 0원으로 저장했습니다 · 원가 미입력 경고가 유지됩니다'):'저장했습니다','warn'); break; }
     case 'buyQuickOpen': buyQuickOpen(); break;
     case 'buyQuickClose': buyQuickClose(); break;
     case 'procStockQClear': clearProcQ(); break;
@@ -14527,7 +15031,7 @@ function onClick(e){
     case 'period': setPeriod(el.getAttribute('data-period')); break;
     case 'matIn': matAdjust(code,1); break;
     case 'matOut': mvOpenPanel(code,'use'); break;
-    case 'matPiece': matUsePiece(code); break;
+    case 'matPiece': view.pieceAsk=code; render(); break;
     case 'mvOpen': mvOpenPanel(code,el.getAttribute('data-kind')); break;
     case 'mvClose': view.move=null; render(); break;
     case 'mvKind': if(view.move){view.move.kind=el.getAttribute('data-v')||'transfer'; render();} break;
@@ -14537,7 +15041,6 @@ function onClick(e){
     case 'splitOpen': view.splitOpen=!view.splitOpen; render(); break;
     case 'splitClose': view.splitOpen=false; render(); break;
     case 'splitApply': splitApplyPaste(); break;
-    case 'procPiece': procPiece(code,el.getAttribute('data-add')); break;
     case 'attEdit': attEditOpen(id); break;
     case 'attEditCancel': attEditCancel(); break;
     case 'attSave': attSave(id); break;
@@ -14546,20 +15049,7 @@ function onClick(e){
     case 'mealLedOpen': mealLedOpen(id); break;
     case 'mealLedCancel': mealLedCancel(); break;
     case 'mealLedSave': mealLedSave(id); break;
-    case 'mealLedDel': mealLedDel(id); break;
-    case 'compMul':
-      db.settings.compLeaveMultiplier=String(el.getAttribute('data-v'))==='1'?1:1.5;
-      save('settings');
-      if(view.settingsOpen)renderSettings();
-      render();
-      toast('보상휴가 적립 배율 '+num(compMultiplier(),1)+'배','ok');
-      break;
-    case 'mealMode':
-      db.settings.mealMode=el.getAttribute('data-v');
-      save('settings');
-      if(view.settingsOpen)renderSettings();
-      render();
-      break;
+    case 'mealLedDelAsk': view.mealDelAsk=id; render(); break;
     case 'lvType': view.form.leave.type=el.getAttribute('data-v'); view.leaveNegAsk=null; view.leaveNegReason=''; render(); break;
     case 'lvHalf': view.form.leave.half=el.getAttribute('data-v'); render(); break;
     case 'saveLeave': saveLeave(); break;
@@ -14587,8 +15077,8 @@ function onClick(e){
     case 'apprSave': saveAppr(); break;
     case 'apprCopy': apprCopy(id); break;
     case 'apprCopyClose': view.apprCopyId=''; render(); break;
-    case 'apprDone': approveDone(id); break;
-    case 'apprUndo': approveUndo(id); break;
+    case 'apprDoneAsk': view.apprAsk={id:id,act:'done'}; render(); break;
+    case 'apprUndoAsk': view.apprAsk={id:id,act:'undo'}; render(); break;
     case 'apprFromVendor': apprFromVendor(id); break;
     case 'confirmAppr': view.pending={kind:'appr',id:id}; render(); break;
     case 'revealPatient': { if(!canReveal()){toast('권한이 없습니다','warn');break;} REVEAL.patient[id]=!REVEAL.patient[id]; if(REVEAL.patient[id]){var sn='';db.sales.forEach(function(x){if(x.id===id)sn=x.name||'';});auditLog('reveal_patient','sale',id,'환자명 전체 조회 · '+maskName(sn),{sale_id:id});} render(); break; }
@@ -14601,7 +15091,7 @@ function onClick(e){
     case 'backupRestore': view.backupRestoreAsk=id; renderSettings(); break;
     case 'backupRestoreNo': view.backupRestoreAsk=''; renderSettings(); break;
     case 'backupRestoreYes': backupRestore(id); break;
-    case 'backupDel': backupDelete(id); break;
+    case 'backupDelAsk': view.backupDelAsk=id; renderSettings(); break;
     case 'memberCreate': memberCreate(); break;
     case 'memberSave': memberSave(id); break;
     case 'memberDel': view.memberDelAsk=id; renderSettings(); break;
@@ -14609,7 +15099,7 @@ function onClick(e){
     case 'memberDelYes': memberDeleteExec(id); break;
     case 'memberReset': memberReset(id); break;
     case 'trashRestore': trashRestore(id); break;
-    case 'trashPurge': trashPurge(id); break;
+    case 'trashPurgeAsk': view.trashPurgeAsk=id; renderSettings(); break;
     case 'trashEmptyAsk': view.trashEmptyAsk=true; renderSettings(); break;
     case 'trashEmptyNo': view.trashEmptyAsk=false; renderSettings(); break;
     case 'trashEmptyYes': trashEmpty(); break;
@@ -14625,6 +15115,9 @@ function onInput(e){
   var t=e.target;
   if(!t)return;
   if(!canEdit()&&!roInputAllowed(t))return;
+  if(t.hasAttribute&&t.hasAttribute('data-set')){draftSetField(t);return;}
+  if(t.hasAttribute&&t.hasAttribute('data-ee')){draftEeField(t);return;}
+  if(t.hasAttribute&&t.hasAttribute('data-le')){draftLeField(t);return;}
   /* 시간 입력칸(근태 출근·퇴근, 직원 근무시간) — 숫자만 쳐도 자동으로 HH:MM 마스크 */
   if(t.hasAttribute&&t.hasAttribute('data-time')){
     t.value=timeTypingMask(t.value);
@@ -14635,8 +15128,7 @@ function onInput(e){
     else if(tfid==='nsEnd')view.form.newStaff.end=t.value;
     else if(tfa==='in'&&view.att&&view.att.draft)view.att.draft.in=t.value;
     else if(tfa==='out'&&view.att&&view.att.draft)view.att.draft.out=t.value;
-    else if(tfs==='start'){var tfs1=staffOf(t.getAttribute('data-id'));if(tfs1)tfs1.start=t.value;}
-    else if(tfs==='end'){var tfs2=staffOf(t.getAttribute('data-id'));if(tfs2)tfs2.end=t.value;}
+    else if(tfs==='start'||tfs==='end'){var tfe=view.edit;if(tfe&&tfe.kind==='staff'&&String(tfe.id)===String(t.getAttribute('data-id'))&&tfe.d)tfe.d[tfs]=t.value;}
     return;
   }
   if(t.hasAttribute&&t.hasAttribute('data-se')){
@@ -14808,6 +15300,7 @@ function onInput(e){
     t.value=psb?won(parseInt(psb,10)):'';
     return;
   }
+  if(id==='prDefVol'){procDraft().defVol=String(t.value==null?'':t.value);return;}
   if(id==='npCat'){view.form.newMat.cat=t.value;return;}
   if(id==='npBuy'){view.form.newMat.buy=t.value;updateNewMatPreview();return;}
   if(id==='npUnit'){view.form.newMat.unit=t.value;updateNewMatPreview();return;}
@@ -14959,16 +15452,18 @@ function onChange(e){
   if(id==='mvVendor'){updateMvRes();return;}
   if(!isAdmin()&&t.hasAttribute&&(t.hasAttribute('data-staff')||t.hasAttribute('data-ag')))return;
   if(!isAdmin()&&id&&SETTING_INPUT_IDS[id])return;
+  if(t.hasAttribute&&t.hasAttribute('data-set')){draftSetField(t);return;}
+  if(t.hasAttribute&&t.hasAttribute('data-ee')){draftEeField(t);return;}
+  if(t.hasAttribute&&t.hasAttribute('data-le')){draftLeField(t);return;}
   /* 시간 입력칸 — 포커스를 벗어나면 HH:MM 형식으로 확정 (9:5 → 09:05, 930 → 09:30, 9 → 09:00) */
   if(t.hasAttribute&&t.hasAttribute('data-time'))t.value=timeFinalize(t.value);
   if(t.hasAttribute&&t.hasAttribute('data-staff')){
-    var cs=staffOf(t.getAttribute('data-id'));
-    if(cs&&t.getAttribute('data-staff')==='annualExempt'){
-      cs.annualExempt=(String(t.value)==='1'||t.value===true);
-      save('staff');
-      render();
-      return;
+    var cse=view.edit,csid=String(t.getAttribute('data-id')||''),csf=t.getAttribute('data-staff');
+    if(cse&&cse.kind==='staff'&&String(cse.id)===csid&&cse.d){
+      if(csf==='annualExempt')cse.d.annualExempt=(String(t.value)==='1'||t.value===true);
+      else cse.d[csf]=String(t.value==null?'':t.value);
     }
+    return; /* 편집 초안만 바꾼다 — [완료] 눌러야 저장 */
   }
   if(id==='nsExempt'){view.form.newStaff.annualExempt=!!t.checked;return;}
   if(id==='npNoStock'){var __nm=view.form.newMat||(view.form.newMat=blankNewMat());__nm.noStock=!!t.checked;view.newMatErr='';render();return;}
@@ -15174,21 +15669,10 @@ function onChange(e){
   if(id==='lvDate'){view.form.leave.date=t.value;view.leaveNegAsk=null;view.leaveNegReason='';render();return;}
   if(id==='lvStaff'){view.form.leave.staffId=t.value;view.leaveNegAsk=null;view.leaveNegReason='';render();return;}
   if(id==='lvHours'){view.form.leave.hours=t.value;return;}
-  if(id==='stockToggle'){db.settings.autoStock=!!t.checked;save('settings');render();return;}
-  if(id==='setHospital'){db.settings.hospital=String(t.value||'').trim()||'우리 병원';save('settings');render();return;}
-  if(id==='setFee'){db.settings.cardFee=clamp(t.value,0,30);save('settings');render();return;}
-  if(id==='setFixed'){db.settings.fixedCost=digits(t.value);save('settings');render();return;}
-  if(id==='setOtUnit'){db.settings.otUnit=Number(t.value)||10;save('settings');render();return;}
-  if(id==='setOtMode'){db.settings.otMode=t.value==='휴가'?'휴가':'수당';save('settings');render();return;}
-  if(id==='setMealMode'){db.settings.mealMode=t.value;save('settings');render();return;}
-  if(id==='setMealRate'){db.settings.mealRate=digits(t.value);save('settings');render();return;}
-  if(id==='setCompMul'){db.settings.compLeaveMultiplier=Number(t.value)===1?1:1.5;save('settings');render();return;}
-  if(id==='setClinicCode'){portalCodeSave(t.value);renderSettings();render();return;}
   if(id==='vtxStock'){view.form.vtx.stock=!!t.checked;render();return;}
   if(id==='vtxPacks'){view.form.vtx.packs=t.value;updateVtxRes();return;}
   if(id==='vtxCost'){var dc=String(t.value||'').replace(/[^0-9]/g,'');view.form.vtx.cost=dc?parseInt(dc,10):0;t.value=dc?won(view.form.vtx.cost):'';updateVtxRes();return;}
   if(id==='vtxMaterial'){view.form.vtx.materialId=t.value;render();return;}
-  if(id==='hrMealRate'){db.settings.mealRate=digits(t.value);save('settings');render();return;}
   if(id==='secomFile'){if(t.files&&t.files[0])handleFile(t.files[0]);return;}
   if(id==='nsStart'){view.form.newStaff.start=t.value;return;}
   if(id==='nsEnd'){view.form.newStaff.end=t.value;return;}
@@ -15218,160 +15702,25 @@ function onChange(e){
   if(id==='nsComp'){view.form.newStaff.compBase=t.value;return;}
   if(id==='nsCarry'){view.form.newStaff.carryoverLeave=t.value;return;}
   if(t.hasAttribute&&t.hasAttribute('data-lotcost')){
-    setLotCost(t.getAttribute('data-lotcost'),t.value);
+    var le2=view.edit;
+    if(le2&&le2.kind==='lot'&&String(le2.id)===String(t.getAttribute('data-lotcost'))&&le2.d)le2.d.cost=String(t.value==null?'':t.value);
     return;
   }
   if(t.hasAttribute&&t.hasAttribute('data-mat')){
-    var m=itemOf(t.getAttribute('data-code'));
-    if(!m)return;
-    var f=t.getAttribute('data-mat');
-    if(f==='noStock'){
-      m.noStock=!!t.checked;
-      if(!m.noStock){try{syncStock(m.code);}catch(e){}}
-      save('materials');
-      render();
-      toast(m.name+(m.noStock?' 재고 관리 안 함 — 입고·매출 재고 차감을 건너뜁니다':' 재고 관리함 — 매출 시 재고를 차감합니다'),'ok');
-      return;
-    }
-    if(f==='noCost'){
-      m.noCost=!!t.checked;
-      save('materials');
-      render();
-      toast(m.name+(m.noCost?' 원가 관리 안 함 — 재료원가 0원으로 계산합니다':' 원가 관리함 — 매입가·로트 단가로 계산합니다'),'ok');
-      return;
-    }
-    if(f==='price'){
-      var npr=Math.max(0,digits(t.value));
-      if(npr<=0&&matHasStockUnits(m)){
-        view.costAsk={code:m.code};
-        render();
-        toast('재고가 있는 품목의 최근 매입가를 0원으로 저장하려면 확인이 필요합니다','warn');
-        return;
-      }
-      m.price=npr;
-      save('materials');
-      render();
-      toast(m.name+(m.noStock?(' 1회 원가 '+won(m.price)+'원'):(' 최근 매입가 '+won(m.price)+'원 · 새 입고 기본값에 반영')),'ok');
-      return;
-    }
-    if(f==='cap'){
-      if(threeTier(m)){
-        render();
-        toast('이 품목은 낱개수 × 개당 용량으로 포함 용량이 자동 계산됩니다','warn');
-        return;
-      }
-      var nc=Math.max(0.01,Number(t.value)||0.01);
-      if(m.cap>0&&Math.abs(nc-m.cap)>1e-9){
-        var k=nc/m.cap;
-        (db.lots||[]).forEach(function(l){
-          if(l.materialId!==m.code)return;
-          l.qtyUnits=round4((Number(l.qtyUnits)||0)*k);
-          l.remainingUnits=round4((Number(l.remainingUnits)||0)*k);
-          if(l.packCost>0)l.unitCost=round4(l.packCost/nc);
-        });
-        m.cap=nc;
-        syncStock(m.code);
-        saveMany(['lots','materials']);
-      }
-      render();
-      toast(m.name+' 포함 용량 '+num(m.cap,2)+' · 로트 단가 다시 계산','ok');
-      return;
-    }
-    if(f==='pieceUnit'){
-      m.pieceUnit=String(t.value||'').trim().slice(0,6);
-      save('materials');
-      render();
-      return;
-    }
-    if(f==='pieceCount'||f==='pieceSize'){
-      var pv=Math.max(0,round4(Number(t.value)||0));
-      if(f==='pieceCount')m.pieceCount=Math.max(0,Math.round(pv));
-      else m.pieceSize=pv;
-      var ps=packSizeOf(m,m.pieceCount,m.pieceSize);
-      if(ps>0){
-        if(Math.abs(ps-(Number(m.cap)||0))>1e-9)redefinePack(m,ps,true);
-        saveMany(['lots','materials']);
-        render();
-        toast(m.name+' 낱개 '+num(m.pieceCount,0)+' × '+num(m.pieceSize,2)+' = '+num(m.cap,2),'ok');
-        return;
-      }
-      save('materials');
-      render();
-      toast('낱개수와 개당 용량을 모두 입력하면 포함 용량이 자동 계산됩니다','warn');
-      return;
-    }
-    if(f==='stock'){
-      applyStock(m,Math.max(0,round4(Number(t.value)||0)),'wh');
-      saveMany(['lots','materials']);
-      render();
-      if(matCostMissing(m))toast(m.name+' 원가 미입력 — 재고 조정 로트가 0원 단가로 생성될 수 있습니다. 로트 단가를 입력해 주세요.','warn');
-      return;
-    }
-    if(f==='safe'){
-      m.safe=Math.max(0,Number(t.value)||0);
-      save('materials');
-      render();
-      return;
-    }
-    if(f==='vendorId'){
-      m.vendorId=String(t.value||'');
-      m.repName=String(m.repName||'');m.repPhone=String(m.repPhone||'');
-      save('materials');
-      render();
-      return;
-    }
-    if(f==='repName'){
-      m.repName=String(t.value||'').trim();
-      save('materials');
-      render();
-      return;
-    }
-    if(f==='repPhone'){
-      m.repPhone=String(t.value||'').trim();
-      save('materials');
-      render();
-      return;
-    }
-    return;
+    var edm=view.edit,mcode=String(t.getAttribute('data-code')||''),mf=t.getAttribute('data-mat');
+    if(!edm||edm.kind!=='mat'||String(edm.id)!==mcode||!edm.d)return;
+    if(mf==='noStock'||mf==='noCost')edm.d[mf]=!!t.checked;
+    else edm.d[mf]=String(t.value==null?'':t.value);
+    return; /* 편집 초안만 바꾼다 — [완료] 눌러야 저장 */
   }
   if(t.hasAttribute&&t.hasAttribute('data-ag')){
-    var ag=agencyOf(t.getAttribute('data-id'));
-    if(!ag)return;
-    var af=t.getAttribute('data-ag');
-    if(ag.id!=='AG0'){
-      if(af==='name')ag.name=String(t.value||'').trim()||ag.name;
-      else if(af==='rate')ag.rate=clamp(Number(t.value)||0,0,30);
-      save('agencies');
-    }
-    if(view.tab==='sales'||view.tab==='report')render();
-    return;
+    var agid=String(t.getAttribute('data-id')||''),agf=t.getAttribute('data-ag'),age=view.edit;
+    if(agid==='AG0')return;
+    if(!age||age.kind!=='ag'||String(age.id)!==agid||!age.d)return;
+    age.d[agf]=String(t.value==null?'':t.value);
+    return; /* 편집 초안만 바꾼다 — [완료] 눌러야 저장 */
   }
-  if(t.hasAttribute&&t.hasAttribute('data-proc')){
-    var p=procOf(t.getAttribute('data-code'));
-    if(!p)return;
-    var pf=t.getAttribute('data-proc');
-    if(pf==='price')p.price=Math.max(0,digits(t.value));
-    else if(pf==='qty'){p.qty=Math.max(0,Number(t.value)||0);if(Array.isArray(p.mats)&&p.mats.length)p.mats[0].qty=p.qty;}
-    else if(pf==='defVol')p.defVol=Math.max(0,Number(t.value)||0);
-    save('procedures');
-    render();
-    return;
-  }
-  if(t.hasAttribute&&t.hasAttribute('data-staff')){
-    var s=staffOf(t.getAttribute('data-id'));
-    if(!s)return;
-    var sf=t.getAttribute('data-staff');
-    if(sf==='name')s.name=String(t.value||'').trim()||s.name;
-    else if(sf==='role')s.role=String(t.value||'').trim();
-    else if(sf==='start')s.start=t.value||s.start;
-    else if(sf==='end')s.end=t.value||s.end;
-    else if(sf==='joinDate')s.joinDate=String(t.value||'').slice(0,10);
-    else if(sf==='compBase'){var cbv=Number(t.value)||0;s.compBase=cbv;s.initialCompHours=cbv;}
-    else if(sf==='carryoverLeave')s.carryoverLeave=Math.round((Number(t.value)||0)*10)/10;
-    save('staff');
-    render();
-    return;
-  }
+
 }
 function setPeriod(p){
   if(['day','week','month','custom'].indexOf(p)<0)return;
