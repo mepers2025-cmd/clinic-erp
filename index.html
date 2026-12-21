@@ -1010,6 +1010,24 @@ body.auth-locked .wrap,body.auth-locked .appbar,body.auth-locked .toast{display:
 body[data-role="viewer"] .admin-only,body[data-role="director"] .admin-only,body[data-role="staff"] .admin-only{display:none!important}
 body[data-role="viewer"] [data-act="del"],body[data-role="viewer"] [data-act="saleEdit"],body[data-role="viewer"] [data-act="wizOpen"],body[data-role="viewer"] [data-act="apprNew"],body[data-role="director"] [data-act="del"],body[data-role="director"] [data-act="saleEdit"],body[data-role="director"] [data-act="wizOpen"],body[data-role="director"] [data-act="apprNew"]{display:none!important}
 body[data-role="staff"] [data-act="del"],body[data-role="viewer"] [data-act="confirmLot"],body[data-role="director"] [data-act="confirmLot"],body[data-role="staff"] [data-act="confirmLot"],body[data-role="viewer"] [data-act="confirmAg"],body[data-role="director"] [data-act="confirmAg"],body[data-role="staff"] [data-act="confirmAg"]{display:none!important}
+/* ---------- 간호팀(nurse) · 데스크팀(desk) 현장 역할 ---------- */
+body[data-role="nurse"] .admin-only,body[data-role="desk"] .admin-only{display:none!important}
+body[data-role="nurse"] #bellBtn,body[data-role="desk"] #bellBtn{display:none!important}
+body[data-role="nurse"] [data-act="del"],body[data-role="nurse"] [data-act="saleEdit"],body[data-role="nurse"] [data-act="wizOpen"],body[data-role="nurse"] [data-act="apprNew"],body[data-role="desk"] [data-act="del"],body[data-role="desk"] [data-act="wizOpen"],body[data-role="desk"] [data-act="apprNew"],body[data-role="desk"] [data-act="confirmLot"]{display:none!important}
+.pending-card{border-color:rgba(13,148,136,.35);background:var(--teal-soft)}
+.pending-card .rec-s{font-size:12px;color:var(--ink);margin-top:4px}
+.pending-meta{font-size:10.5px;color:var(--sub);margin-top:4px}
+.nurse-line-cons{font-size:10.5px;color:var(--sub);margin-top:3px}
+.nsub{display:flex;gap:5px;flex-wrap:wrap;margin:8px 0 10px}
+.perm-grid{display:flex;flex-direction:column;gap:5px;margin-top:4px}
+.perm-item{display:flex;align-items:flex-start;gap:7px;font-size:11px;line-height:1.4;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--field);cursor:pointer}
+.perm-item input{width:15px;height:15px;min-width:15px;margin:1px 0 0;accent-color:var(--teal)}
+.perm-item span b{display:block;font-weight:700;color:var(--ink)}
+.perm-item span small{color:var(--sub);font-size:9.8px;line-height:1.35;display:block}
+.perm-badges{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
+.pw-badge{font-size:9.5px;font-weight:700;padding:2px 6px;border-radius:6px;background:var(--amber-soft);color:var(--amber);border:1px solid rgba(180,83,9,.25)}
+.pw-badge.done{background:var(--teal-soft);color:var(--teal-ink);border-color:rgba(13,148,136,.3)}
+
 
 /* ---------- Phase 2·3: 원가 경고 · 목록 도구 · 삭제 복구 · 위험 구역 · 모바일 ---------- */
 .kpi .k{white-space:normal;overflow:visible;text-overflow:clip;word-break:keep-all;line-height:1.3}
@@ -1104,6 +1122,17 @@ body[data-role="staff"] [data-act="del"],body[data-role="viewer"] [data-act="con
     <div class="auth-err" id="authSetErr" role="alert"></div>
     <p class="auth-note">저장하면 바로 새 비밀번호로 로그인됩니다.<br><button type="button" class="auth-link" id="authSetCancel">취소하고 로그인 화면으로</button></p>
   </form>
+  <form class="auth-card" id="pwChangeForm" autocomplete="off" hidden>
+    <h1>🔐 새 비밀번호 설정</h1>
+    <p class="sub" id="pwChangeWho">첫 로그인입니다. 보안을 위해 새 비밀번호로 변경해 주세요. (8자 이상)</p>
+    <label for="pwGateNew">새 비밀번호</label>
+    <input type="password" id="pwGateNew" autocomplete="new-password" required minlength="8" placeholder="새 비밀번호 (8자 이상)">
+    <label for="pwGateNew2">새 비밀번호 확인</label>
+    <input type="password" id="pwGateNew2" autocomplete="new-password" required minlength="8" placeholder="한 번 더 입력">
+    <button type="submit" id="pwGateSubmit">새 비밀번호로 변경하고 시작하기</button>
+    <div class="auth-err" id="pwGateErr" role="alert"></div>
+    <p class="auth-note">첫 로그인입니다. 보안을 위해 새 비밀번호로 변경해 주세요.<br>변경을 마쳐야 ERP 화면을 사용할 수 있습니다.<br><button type="button" class="auth-link" id="pwGateLogout">다른 계정으로 로그인 (로그아웃)</button></p>
+  </form>
 </div>
 <header class="appbar">
   <div class="bar-in">
@@ -1135,6 +1164,7 @@ body[data-role="staff"] [data-act="del"],body[data-role="viewer"] [data-act="con
     <button class="tab" type="button" role="tab" data-act="tab" data-tab="vendors" aria-selected="false"><span class="ico">🏦</span><span class="lbl"><span class="lf">거래처·대금</span><span class="ls">거래처</span></span></button>
     <button class="tab" type="button" role="tab" data-act="tab" data-tab="hr" aria-selected="false"><span class="ico">👥</span><span class="lbl"><span class="lf">근태·연차</span><span class="ls">근태</span></span></button>
     <button class="tab" type="button" role="tab" data-act="tab" data-tab="approvals" aria-selected="false"><span class="ico">📤</span><span class="lbl"><span class="lf">포털 요청·발행</span><span class="ls">포털</span></span></button>
+    <button class="tab" type="button" role="tab" data-act="tab" data-tab="nurse" aria-selected="false"><span class="ico">🏥</span><span class="lbl"><span class="lf">진료실·간호</span><span class="ls">진료실</span></span></button>
   </nav>
   <main id="view"></main>
   <footer class="foot"><p><span id="footNote">모든 수치는 예시입니다 · 입력한 자료는 이 기기 브라우저에만 저장됩니다</span><br>클리닉 ERP · 병원 경영 미니 ERP (라이트)</p></footer>
@@ -1158,12 +1188,13 @@ var K={
   approvals:'meppers_erp_approvals',
   trash:'meppers_erp_trash',
   stockMoves:'meppers_erp_stock_moves',
+  pendingSales:'meppers_erp_pending_sales',
   undo:'meppers_erp_undo',
   clinicCode:'meppers_erp_clinic_code',
   dataMode:'meppers_erp_data_mode',
   stateTs:'meppers_erp_state_ts', stateDirty:'meppers_erp_state_dirty', stateLocalTs:'meppers_erp_state_local_ts'
 };
-var KEYS=['sales','expenses','materials','procedures','settings','staff','attendance','leaves','lots','agencies','vendors','vendorTxns','reminders','approvals','trash','stockMoves'];
+var KEYS=['sales','expenses','materials','procedures','settings','staff','attendance','leaves','lots','agencies','vendors','vendorTxns','reminders','approvals','trash','stockMoves','pendingSales'];
 var CLEAR_KEYS=['sales','expenses','materials','lots','procedures','vendors','vendorTxns','staff','attendance','leaves','approvals','stockMoves'];
 var CATS=['소모품','식대·복리후생','비품·수선','마케팅·광고','외주·용역','기타'];
 var PAYS=['카드','현금','계좌이체'];
@@ -1750,9 +1781,11 @@ function matRep(m){
 /* =========================================================================
    3. 저장소
    ========================================================================= */
-var db={sales:[],expenses:[],materials:[],procedures:[],settings:clone(DEFAULT_SETTINGS),staff:[],attendance:[],leaves:[],lots:[],agencies:[],vendors:[],vendorTxns:[],reminders:[],approvals:[],trash:[],stockMoves:[]};
+var db={sales:[],expenses:[],materials:[],procedures:[],settings:clone(DEFAULT_SETTINGS),staff:[],attendance:[],leaves:[],lots:[],agencies:[],vendors:[],vendorTxns:[],reminders:[],approvals:[],trash:[],stockMoves:[],pendingSales:[]};
 var view={
   tab:'sales',period:'day',cart:[],openLots:{},
+  nurse:{sub:'chart',name:'',chart:'',memo:'',procQ:'',cart:[],extras:[],extraCode:'',extraUnits:'',stockQ:'',stockF:'all',matMore:false,procListQ:''},
+  confirmPendingId:'',pconfirm:null,pcancelAsk:'',mNew:null,mPwReset:null,
   salesMode:'single',daily:null,bulk:null,saleEdit:null,
   chipQ:'',stockView:'mats',matQ:'',matSel:{},matAsk:false,procQ2:'',procSel:{},procAsk:false,
   newMatOpen:false,newMatErr:'',newProcOpen:false,newProcErr:'',newProcEditCode:'',buyOpen:false,dangerOpen:false,leaveNegAsk:null,leaveNegReason:'',costAsk:null,
@@ -1931,6 +1964,7 @@ function fresh(k){
   if(k==='approvals')return seedApprovals();
   if(k==='trash')return [];
   if(k==='stockMoves')return [];
+  if(k==='pendingSales')return [];
   return null;
 }
 function normalize(k,v){
@@ -1974,6 +2008,13 @@ function normalize(k,v){
           else delete a.commissionRate;
         });
       }
+      /* 데스크팀 수정 이력 — modifiedBy/modifiedAt/editHistory 보존 */
+      if(x.modifiedBy!=null&&String(x.modifiedBy).trim())x.modifiedBy=String(x.modifiedBy).slice(0,40);else delete x.modifiedBy;
+      if(x.modifiedByEmail!=null&&String(x.modifiedByEmail).trim())x.modifiedByEmail=String(x.modifiedByEmail).slice(0,80);else delete x.modifiedByEmail;
+      if(x.modifiedAt)x.modifiedAt=String(x.modifiedAt);else delete x.modifiedAt;
+      if(Array.isArray(x.editHistory)){x.editHistory=x.editHistory.filter(function(h){return h&&h.at;}).slice(-30);if(!x.editHistory.length)delete x.editHistory;}
+      else delete x.editHistory;
+      if(x.pendingId)x.pendingId=String(x.pendingId);else delete x.pendingId;
       return x;
     });
   }
@@ -2214,6 +2255,24 @@ function normalize(k,v){
       return o;
     }).slice(-2000);
   }
+  if(k==='pendingSales'){
+    return (Array.isArray(v)?v:[]).filter(function(x){return x&&x.id&&x.date&&Array.isArray(x.lines);}).map(function(x){
+      var o={id:String(x.id),ts:Number(x.ts)||0,date:String(x.date||'').slice(0,10),name:String(x.name||''),chart:String(x.chart||''),
+        memo:String(x.memo||'').slice(0,200),lines:[],lotConsumptions:[],stockDeducted:!!x.stockDeducted,
+        cost:Math.max(0,Math.round(Number(x.cost)||0)),createdBy:String(x.createdBy||''),createdByEmail:String(x.createdByEmail||''),
+        createdByName:String(x.createdByName||''),createdTs:Number(x.createdTs)||0};
+      o.lines=(x.lines||[]).filter(function(l){return l&&(l.code||l.matCode||l.name);}).map(function(l){
+        return {code:String(l.code||''),name:String(l.name||''),qty:roundQty(Number(l.qty)||1),vol:roundQty(Number(l.vol)||0),
+          baseAmt:Math.max(0,Math.round(Number(l.baseAmt!=null?l.baseAmt:l.amt)||0)),amt:Math.max(0,Math.round(Number(l.amt!=null?l.amt:l.baseAmt)||0)),
+          cost:Math.max(0,Math.round(Number(l.cost)||0)),matCode:String(l.matCode||''),useUnits:roundQty(Number(l.useUnits)||0)};
+      });
+      o.lotConsumptions=(Array.isArray(x.lotConsumptions)?x.lotConsumptions:[]).filter(function(c){return c&&c.lotId;}).map(function(c){
+        var lc={lotId:String(c.lotId),materialId:String(c.materialId||''),units:roundQty(Number(c.units)||0),unitCost:round4(Number(c.unitCost)||0),loc:(c.loc==='wh'?'wh':'nurse')};
+        if(c.noCost)lc.noCost=true;return lc;
+      });
+      return o;
+    }).slice(-500);
+  }
   if(k==='trash')return v.filter(function(x){return x&&x.tid&&x.kind&&x.data;}).slice(0,500);
   return v;
 }
@@ -2256,6 +2315,7 @@ function dataModeSet(v){try{localStorage.setItem(K.dataMode,String(v||''));}catc
 function dataModeGet(){try{return String(localStorage.getItem(K.dataMode)||'');}catch(e){return '';}}
 function save(k){
   if(!canEdit())return;   /* 권한 없는 역할은 저장 금지 — 서버 RLS 와 이중 방어 */
+  if(!roleCanSave(k))return;   /* 간호팀·데스크팀은 허용된 장부 키만 저장 */
   try{localStorage.setItem(K[k],JSON.stringify(db[k]));}
   catch(e){toast('이 브라우저에 저장하지 못했습니다','warn');}
   try{auditTrack(k);}catch(e){}
@@ -3530,17 +3590,21 @@ function hrSummary(base){
    5. 공통 렌더
    ========================================================================= */
 function render(){
-  if(view.tab==='report')chartCache=bucketData(view.period);
+  var __allow=roleTabs();
+  if(__allow.length&&__allow.indexOf(view.tab)<0)view.tab=__allow[0];
+  if(view.tab==='report'&&__allow.indexOf('report')>=0)chartCache=bucketData(view.period);
   var el=document.getElementById('view');
   if(!el)return;
   var html='';
-  if(view.tab==='sales')html=paneSales();
+  if(!__allow.length)html='<section class="pane"><div class="card"><div class="empty"><b>부여된 권한이 없습니다</b><span>관리자에게 이 계정의 권한(메뉴 접근)을 요청해 주세요.</span></div></div></section>';
+  else if(view.tab==='sales')html=paneSales();
   else if(view.tab==='expenses')html=paneExpenses();
   else if(view.tab==='report')html=paneReport();
   else if(view.tab==='stock')html=paneStock();
   else if(view.tab==='vendors')html=paneVendors();
   else if(view.tab==='hr')html=paneHr();
-  else html=paneApprovals();
+  else if(view.tab==='approvals')html=paneApprovals();
+  else html=paneNurse();
   el.innerHTML=html;
   renderNav();
   renderBell();
@@ -3553,14 +3617,19 @@ function render(){
 }
 function renderNav(){
   var tabs=document.querySelectorAll('.tab');
+  var __allow=roleTabs();
   for(var i=0;i<tabs.length;i++){
-    tabs[i].setAttribute('aria-selected',tabs[i].getAttribute('data-tab')===view.tab?'true':'false');
+    var tb=tabs[i].getAttribute('data-tab');
+    var on=__allow.indexOf(tb)>=0;
+    if(tabs[i].style)tabs[i].style.display=on?'':'none';
+    tabs[i].setAttribute('aria-selected',tb===view.tab?'true':'false');
   }
   var btn=document.getElementById('settingsBtn');
   if(btn)btn.setAttribute('aria-expanded',view.settingsOpen?'true':'false');
 }
 /* ---------- 우측 상단 알림 센터 ---------- */
 function renderBell(){
+  if(isNurse()||isDesk()){var p0=document.getElementById('bellPanel');if(p0){p0.hidden=true;p0.innerHTML='';}return;}
   var n=bellCounts(),total=n.low+n.soon+(n.endSoon||0);
   var badge=document.getElementById('bellN'),btn=document.getElementById('bellBtn');
   if(badge){badge.textContent=total>99?'99+':String(total);badge.hidden=total<=0;}
@@ -3764,16 +3833,51 @@ function secCountText(c){
   if(!c)return '';
   return '매출 '+(c.sales||0)+' · 지출 '+(c.expenses||0)+' · 품목 '+(c.materials||0)+' · 거래처 '+(c.vendors||0)+' · 직원 '+(c.staff||0);
 }
+function permBadgesHTML(pm){
+  var on=[];
+  PERM_DEFS.forEach(function(x){if(pm&&pm[x[0]])on.push(x[1]);});
+  if(!on.length)return '<div class="perm-badges"><span class="badge">권한 없음</span></div>';
+  return '<div class="perm-badges">'+on.map(function(l){return '<span class="badge'+(l==='단가·원가 열람'?' amber':' ok')+'">'+esc(l)+'</span>';}).join('')+'</div>';
+}
 function memberRowHTML(m){
-  var opt=[['admin','관리자'],['director','원장'],['staff','입력 담당'],['viewer','조회 전용']].map(function(r){return '<option value="'+r[0]+'"'+(m.role===r[0]?' selected':'')+'>'+r[1]+'</option>';}).join('');
   var self=(myUid()&&m.user_id===myUid());
-  var dis=self?' disabled':'';
-  return '<div class="sec-row" data-uid="'+esc(m.user_id)+'"><span class="grow"><b>'+esc(m.email)+'</b> <small>'+esc(m.display_name||'')+(self?' · 나':'')+(m.active?'':' · 비활성')+'</small></span>'
-   +'<select data-mrole="'+esc(m.user_id)+'"'+dis+' style="padding:4px 5px;border:1px solid var(--line);border-radius:6px;background:var(--field);color:var(--ink);font-size:11px">'+opt+'</select>'
-   +'<label style="font-size:10.5px;display:flex;align-items:center;gap:3px"><input type="checkbox" data-mactive="'+esc(m.user_id)+'"'+(m.active?' checked':'')+dis+'>활성</label>'
-   +'<button class="mini" type="button" data-act="memberSave" data-id="'+esc(m.user_id)+'">저장</button>'
+  var ed=editIs('member',m.user_id)&&!self;
+  var pm=normPerms(m.role==='admin'?allPerms():(m.perms&&Object.keys(m.perms).length?m.perms:(PERM_PRESETS[m.role]||PERM_PRESETS.staff)));
+  if(ed){
+    var d=view.edit.d||{};
+    if(!d.perms)d.perms=normPerms(null);
+    var roleOpt=[['admin','관리자'],['director','원장'],['staff','입력 담당 · 사용자 지정'],['viewer','조회 전용'],['nurse','간호팀'],['desk','데스크팀']].map(function(r){return '<option value="'+r[0]+'"'+(d.role===r[0]?' selected':'')+'>'+r[1]+'</option>';}).join('');
+    var presetsE=[['nurse','간호팀'],['desk','데스크팀'],['staff','입력 담당'],['custom','사용자 지정'],['viewer','조회 전용'],['director','원장']].map(function(p){
+      return '<button class="mini" type="button" data-act="memberPresetEdit" data-v="'+p[0]+'" data-id="'+esc(m.user_id)+'">'+p[1]+'</button>';
+    }).join(' ');
+    var pboxes=PERM_DEFS.map(function(x){
+      return '<label class="perm-item"><input type="checkbox" data-meditperm="'+x[0]+'"'+(d.perms[x[0]]?' checked':'')+'><span><b>'+esc(x[1])+'</b><small>'+esc(x[2])+'</small></span></label>';
+    }).join('');
+    return '<div class="sec-row" style="flex-direction:column;align-items:stretch;gap:6px" data-uid="'+esc(m.user_id)+'">'
+     +'<div><b>'+esc(m.email)+'</b> <small>'+esc(m.display_name||'')+' · 수정 중</small></div>'
+     +'<div class="grid2"><label class="fld"><span>역할</span><select data-medit="role" data-id="'+esc(m.user_id)+'">'+roleOpt+'</select></label>'
+     +'<div class="fld"><span>계정 상태</span><label style="font-size:11px;display:flex;align-items:center;gap:5px;padding-top:7px"><input type="checkbox" data-medit="active" data-id="'+esc(m.user_id)+'"'+(d.active?' checked':'')+'> 활성 (로그인 허용)</label></div></div>'
+     +'<div class="fld"><span>역할 프리셋 (권한 기본값 자동 채움)</span><div class="vchips" style="margin-top:3px">'+presetsE+'</div></div>'
+     +'<div class="fld"><span>세부 권한</span><div class="perm-grid">'+pboxes+'</div></div>'
+     +editBar('memberEditDone',' data-id="'+esc(m.user_id)+'"','바꾼 뒤 [완료]를 눌러야 저장됩니다')
+     +'</div>';
+  }
+  var pwBadge=m.must_change_pw?'<span class="pw-badge">초기 비번 변경 대기</span>':'<span class="pw-badge done">변경 완료</span>';
+  var reset=view.mPwReset&&view.mPwReset.uid===m.user_id;
+  return '<div class="sec-row" style="flex-wrap:wrap;align-items:flex-start" data-uid="'+esc(m.user_id)+'">'
+   +'<span class="grow"><b>'+esc(m.email)+'</b> <small>'+esc(m.display_name||'')+(self?' · 나':'')+(m.active?'':' · 비활성')+' · '+esc(ROLE_LABEL[m.role]||m.role)+'</small> '+pwBadge
+   +permBadgesHTML(pm)+'</span>'
+   +(self?'':'<button class="mini" type="button" data-act="memberEdit" data-id="'+esc(m.user_id)+'">✏️ 수정</button>')
+   +(self?'':'<button class="mini" type="button" data-act="memberPwResetAsk" data-id="'+esc(m.user_id)+'">PW 초기화</button>')
    +(self?'':'<button class="mini" type="button" data-act="memberReset" data-id="'+esc(m.user_id)+'">재설정 메일</button><button class="mini danger" type="button" data-act="memberDel" data-id="'+esc(m.user_id)+'">제거</button>')
+   +(self?'':'<span style="display:flex;gap:4px;flex-wrap:wrap">')
    +(view.memberDelAsk===m.user_id?'<span>정말 제거? <button class="mini danger" type="button" data-act="memberDelYes" data-id="'+esc(m.user_id)+'">제거</button><button class="mini" type="button" data-act="memberDelNo">취소</button></span>':'')
+   +(self?'':'</span>')
+   +(reset?('<div class="ask" style="width:100%;flex-direction:column;align-items:stretch;gap:6px"><span><b>'+esc(m.email)+'</b> 비밀번호를 초기화할까요? 새 임시 비밀번호로 재설정되고, 이 직원은 다음 로그인 때 새 비밀번호로 변경해야 합니다.</span>'
+     +'<div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center"><input type="text" id="mResetPw" value="'+esc((view.mPwReset&&view.mPwReset.pw)||'')+'" placeholder="새 임시 비밀번호 (8자 이상)" autocomplete="off" style="flex:1;min-width:150px;padding:7px 8px;border:1px solid var(--line);border-radius:8px;background:var(--field);color:var(--ink)">'
+     +'<button class="mini" type="button" data-act="memberPwResetGen" data-id="'+esc(m.user_id)+'">🎲 자동 생성</button>'
+     +'<button class="mini danger" type="button" data-act="memberPwResetYes" data-id="'+esc(m.user_id)+'">초기화 실행</button>'
+     +'<button class="mini" type="button" data-act="memberPwResetNo">취소</button></div></div>'):'')
    +'</div>';
 }
 function backupRowHTML(b){
@@ -3834,11 +3938,25 @@ function securitySettingsHTML(){
     h+='<div class="sec-row"><input type="password" id="pwNew" placeholder="새 비밀번호 (8자 이상)" autocomplete="new-password" style="flex:1;min-width:120px;padding:7px 8px;border:1px solid var(--line);border-radius:8px;background:var(--field);color:var(--ink)"><input type="password" id="pwNew2" placeholder="한 번 더" autocomplete="new-password" style="flex:1;min-width:100px;padding:7px 8px;border:1px solid var(--line);border-radius:8px;background:var(--field);color:var(--ink)"><button class="mini plus" type="button" data-act="pwSave">변경 저장</button><button class="mini" type="button" data-act="pwCancel">취소</button></div>';
   }
   h+='</div>';
-  h+='<div class="sec-box"><h4>👥 계정·권한 관리 <span class="sec-tag">관리자 전용</span></h4><p class="note" style="margin:0 0 6px">공개 회원가입은 꺼져 있습니다. 관리자가 초대·생성한 계정만 소속(clinic_id)과 역할에 따라 접근할 수 있습니다. (관리자 · 원장 · 입력 담당 · 조회 전용)</p>';
+  var mf=mNewState();
+  var mPresets=[['nurse','간호팀'],['desk','데스크팀'],['staff','입력 담당'],['viewer','조회 전용'],['director','원장'],['custom','사용자 지정'],['admin','관리자(전체)']];
+  var mPbtns=mPresets.map(function(p){return '<button class="mini'+(mf.preset===p[0]?' plus':'')+'" type="button" data-act="mPreset" data-v="'+p[0]+'" aria-pressed="'+(mf.preset===p[0]?'true':'false')+'">'+p[1]+'</button>';}).join(' ');
+  var mRoleLbl=mf.role==='staff'&&mf.preset==='custom'?'사용자 지정 (입력 담당 계정)':(ROLE_LABEL[mf.role]||mf.role);
+  var mPermBoxes=PERM_DEFS.map(function(x){
+    var on=(mf.role==='admin')||!!mf.perms[x[0]];
+    return '<label class="perm-item"><input type="checkbox" data-mnewperm="'+x[0]+'"'+(on?' checked':'')+((mf.role==='admin')?' disabled':'')+'><span><b>'+esc(x[1])+'</b><small>'+esc(x[2])+'</small></span></label>';
+  }).join('');
+  h+='<div class="sec-box"><h4>👥 계정·권한 관리 <span class="sec-tag">최고관리자 전용</span></h4><p class="note" style="margin:0 0 6px">전체 계정의 로그인 ID·권한·비밀번호 변경 상태를 볼 수 있고, 계정을 새로 만들거나 권한·비밀번호를 바꿀 수 있습니다. 이 화면은 최고관리자에게만 보입니다.</p>';
   h+='<div class="sec-list" id="secMemberList">'+(SEC.members?SEC.members.map(memberRowHTML).join(''):'<div class="sec-row"><small>불러오는 중…</small></div>')+'</div>';
-  h+='<div class="sec-row" style="flex-wrap:wrap"><input type="email" id="mEmail" placeholder="이메일" style="flex:1;min-width:140px;padding:7px 8px;border:1px solid var(--line);border-radius:8px;background:var(--field);color:var(--ink)"><input type="text" id="mName" placeholder="이름" maxlength="20" style="width:90px;padding:7px 8px;border:1px solid var(--line);border-radius:8px;background:var(--field);color:var(--ink)"><select id="mRole" style="padding:7px 6px;border:1px solid var(--line);border-radius:8px;background:var(--field);color:var(--ink)"><option value="staff">입력 담당</option><option value="director">원장</option><option value="viewer">조회 전용</option><option value="admin">관리자</option></select><select id="mMode" style="padding:7px 6px;border:1px solid var(--line);border-radius:8px;background:var(--field);color:var(--ink)"><option value="invite">초대 메일</option><option value="password">임시 비밀번호</option></select><input type="password" id="mPw" placeholder="임시 비밀번호(8자+)" autocomplete="new-password" style="width:130px;padding:7px 8px;border:1px solid var(--line);border-radius:8px;background:var(--field);color:var(--ink)"></div>';
-  h+='<div class="sec-row"><button class="mini plus" type="button" data-act="memberCreate">＋ 계정 추가</button><small id="secMemberMsg">'+esc(SEC.msg||'')+'</small></div>';
-  h+='</div>';
+  h+='<div class="sec-box" style="margin-top:8px"><h4>＋ 새 계정 만들기 <span class="sec-tag">ID · 초기 PW · 권한 선택</span></h4>'
+   +'<div class="grid2"><label class="fld"><span>로그인 ID (이메일)</span><input type="email" id="mEmail" data-mnew="email" value="'+esc(mf.email)+'" placeholder="예: nurse@clinic.com" autocomplete="off"></label>'
+   +'<label class="fld"><span>표시 이름</span><input type="text" id="mName" data-mnew="name" maxlength="20" value="'+esc(mf.name)+'" placeholder="예: 간호팀 김지영"></label>'
+   +'<label class="fld"><span>초기 비밀번호 (8자 이상)</span><input type="text" id="mPw" data-mnew="pw" value="'+esc(mf.pw)+'" placeholder="직접 입력 또는 🎲 자동 생성" autocomplete="off"></label>'
+   +'<div class="fld"><span>초기 비밀번호 도구</span><button class="mini" type="button" data-act="mPwGen">🎲 자동 생성</button></div>'
+   +'<label class="fld span2"><span>계정 방식</span><select id="mMode" data-mnew="mode"><option value="password"'+(mf.mode==='password'?' selected':'')+'>임시 비밀번호로 바로 로그인 (첫 로그인 때 비밀번호 변경 강제)</option><option value="invite"'+(mf.mode==='invite'?' selected':'')+'>초대 메일 발송</option></select></label></div>'
+   +'<div class="fld span2"><span>역할 프리셋</span><div class="vchips" style="margin-top:4px">'+mPbtns+'</div><p class="note" style="margin:4px 0 0">선택한 프리셋: <b>'+esc(mRoleLbl)+'</b> · 프리셋을 고르면 아래 권한 기본값이 자동으로 맞춰지고, 원하는 항목만 체크/해제할 수 있습니다. (설정·계정 관리·백업은 최고관리자 역할 전용입니다)</p></div>'
+   +'<div class="fld span2"><span>세부 권한 (이 계정에 허용할 기능)</span><div class="perm-grid">'+mPermBoxes+'</div></div>'
+   +'<div class="sec-row"><button class="mini plus" type="button" data-act="memberCreate">＋ 계정 만들기</button><small id="secMemberMsg">'+esc(SEC.msg||'')+'</small></div></div>';
   h+='<div class="sec-box"><h4>💾 백업·복원 <span class="sec-tag">관리자 전용</span></h4><p class="note" style="margin:0 0 6px">매일 첫 접속 시 자동 백업(최근 30일 보관) · 파괴적 작업 직전 자동 백업 · 아래에서 시점 복원이 가능합니다.</p>';
   h+='<button class="mini plus" type="button" data-act="backupNow">💾 지금 백업</button>';
   h+='<div class="sec-list" id="secBackupList" style="margin-top:6px">'+(SEC.backups?SEC.backups.map(backupRowHTML).join(''):'<div class="sec-row"><small>불러오는 중…</small></div>')+'</div>';
@@ -3855,7 +3973,7 @@ function secLoad(force){
   if(SEC.loading&&!force)return;
   SEC.loading=true;
   var c=encodeURIComponent(portalCode());
-  sbRest('GET','clinic_members?clinic_id=eq.'+c+'&select=user_id,clinic_id,role,display_name,email,active,created_at&order=created_at.asc').then(function(rows){SEC.members=rows||[];cloudRenderSettings();})['catch'](function(){if(!SEC.members)SEC.members=[];});
+  sbRest('GET','clinic_members?clinic_id=eq.'+c+'&select=user_id,clinic_id,role,display_name,email,active,created_at,perms,must_change_pw&order=created_at.asc').then(function(rows){SEC.members=rows||[];cloudRenderSettings();})['catch'](function(){if(!SEC.members)SEC.members=[];});
   sbRest('GET','erp_backups?clinic_id=eq.'+c+'&select=id,kind,label,counts,created_at,created_by_email&order=created_at.desc&limit=40').then(function(rows){SEC.backups=rows||[];cloudRenderSettings();})['catch'](function(){if(!SEC.backups)SEC.backups=[];});
   sbRest('GET','audit_logs?clinic_id=eq.'+c+'&select=id,actor_email,actor_role,action,entity,entity_id,summary,created_at&order=created_at.desc&limit=100').then(function(rows){SEC.audit=rows||[];cloudRenderSettings();})['catch'](function(){if(!SEC.audit)SEC.audit=[];});
   SEC.loading=false;
@@ -3915,23 +4033,40 @@ function secCall(payload){
 }
 function memberCreate(){
   if(!isAdmin())return;
-  var em=document.getElementById('mEmail'),nm=document.getElementById('mName'),rl=document.getElementById('mRole'),md=document.getElementById('mMode'),pw=document.getElementById('mPw');
-  var email=String((em&&em.value)||'').trim().toLowerCase();
-  if(!email){SEC.msg='이메일을 입력해 주세요.';renderSettings();return;}
-  var payload={action:'create',email:email,display_name:String((nm&&nm.value)||'').trim(),role:String((rl&&rl.value)||'staff'),mode:String((md&&md.value)||'invite')};
-  if(payload.mode==='password')payload.password=String((pw&&pw.value)||'');
+  var mf=mNewState();
+  var email=String(mf.email||'').trim().toLowerCase();
+  if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)){SEC.msg='로그인 ID(이메일)를 올바르게 입력해 주세요.';renderSettings();return;}
+  var mode=mf.mode==='invite'?'invite':'password';
+  var pw=String(mf.pw||'');
+  if(mode==='password'&&pw.length<8){SEC.msg='초기 비밀번호는 8자 이상이어야 합니다.';renderSettings();return;}
+  var role=mf.role||'staff';
+  var perms=(role==='admin')?allPerms():normPerms(mf.perms);
+  var payload={action:'create',email:email,display_name:String(mf.name||'').trim(),role:role,mode:mode,perms:perms};
+  if(mode==='password')payload.password=pw;
   SEC.msg='처리 중…';renderSettings();
   secCall(payload).then(function(r){
-    SEC.msg=(r.invited?'초대 메일을 보냈습니다: ':'계정을 추가했습니다: ')+email;
-    secLoad(true);renderSettings();
+    SEC.msg=(r.invited?'초대 메일을 보냈습니다: ':'계정을 만들었습니다: ')+email+(mode==='password'?' · 첫 로그인 때 비밀번호를 바꿔야 합니다':'');
+    view.mNew=null;view.edit=null;secLoad(true);renderSettings();
   })['catch'](function(e){SEC.msg='실패: '+String((e&&e.message)||e);renderSettings();});
 }
-function memberSave(uid){
+function memberEditSave(uid){
   if(!isAdmin())return;
-  var sel=document.querySelector('[data-mrole="'+uid+'"]'),act=document.querySelector('[data-mactive="'+uid+'"]');
-  if(!sel)return;
-  secCall({action:'update',user_id:uid,role:sel.value,active:!!(act&&act.checked)}).then(function(){
-    SEC.msg='변경을 저장했습니다.';secLoad(true);renderSettings();
+  if(!view.edit||view.edit.kind!=='member'||String(view.edit.id)!==String(uid))return;
+  var d=view.edit.d||{};
+  var perms=(d.role==='admin')?allPerms():normPerms(d.perms);
+  secCall({action:'update',user_id:uid,role:d.role||'staff',active:!!d.active,perms:perms}).then(function(){
+    SEC.msg='계정 권한을 저장했습니다.';view.edit=null;secLoad(true);renderSettings();
+  })['catch'](function(e){SEC.msg='실패: '+String((e&&e.message)||e);renderSettings();});
+}
+function memberPwResetExec(uid){
+  if(!isAdmin())return;
+  var r=view.mPwReset;
+  if(!r||r.uid!==uid)return;
+  var pw=String(r.pw||'');
+  if(pw.length<8){r.msg='새 임시 비밀번호는 8자 이상이어야 합니다.';renderSettings();return;}
+  view.mPwReset=null;
+  secCall({action:'reset_password',user_id:uid,password:pw}).then(function(){
+    SEC.msg='비밀번호를 초기화했습니다 · 다음 로그인 때 새 비밀번호로 변경해야 합니다.';secLoad(true);renderSettings();
   })['catch'](function(e){SEC.msg='실패: '+String((e&&e.message)||e);renderSettings();});
 }
 function memberDeleteExec(uid){
@@ -4168,7 +4303,7 @@ function cardVisit(f){
    +'<label class="fld"><span>환자명</span><input type="text" id="saleName" maxlength="20" value="'+esc(f.name)+'" placeholder="예: 김서연"></label>'
    +'<label class="fld"><span>차트번호</span><input type="text" id="saleChart" maxlength="16" list="chartList" value="'+esc(f.chart)+'" placeholder="2026-0412"><datalist id="chartList">'+charts+'</datalist></label>'
    +'<div class="fld span2"><span>방문경로</span><div class="rowline"><select id="saleAgency" aria-label="방문경로">'+agOpts+'</select>'
-   +'<button class="mini" type="button" data-act="openAgencies">관리</button></div></div>'
+   +(isDesk()?'':'<button class="mini" type="button" data-act="openAgencies">관리</button>')+'</div></div>'
    +'<div class="fld span2"><span id="saleCommLbl">커미션율 (%)'+(fov?' · 기본값과 다름':'')+'</span>'
    +'<div class="commr"><input type="number" id="saleCommRate" min="0" max="30" step="0.5" inputmode="decimal" value="'+esc(frate)+'" class="'+(fov?'ov':'')+'" aria-label="커미션율 (%)"><b class="pct">%</b>'
    +'<button class="mini" type="button" data-act="saleCommReset">기본값 '+esc(num(agDef,1))+'%</button></div>'
@@ -4307,12 +4442,12 @@ function receiptInner(){
    +'<div class="rc-row big"><span>총 수납액</span><span class="rcamt"><input type="text" inputmode="numeric" id="saleTotal" class="num" value="'+won(t.amt)+'" aria-label="총 수납액(원)"><b>원</b></span></div>'
    +'<div class="tswitch" id="tswitch" role="group" aria-label="총 수납액 입력 방식">'+tswitchHTML(t)+'</div>'
    +'<div class="tnote" id="tnote">'+tnoteHTML(t)+'</div>'
-   +'<div class="rc-row"><span>재료원가 <em>FIFO</em></span><span class="num" id="rcCost">'+won(t.cost)+'</span></div>'
+   +(canViewCost()?('<div class="rc-row"><span>재료원가 <em>FIFO</em></span><span class="num" id="rcCost">'+won(t.cost)+'</span></div>'
    +'<div class="rc-row"><span>카드수수료'+(f.pay==='카드'?' <em>'+pct(db.settings.cardFee)+'%</em>':'')+'</span><span class="num" id="rcFee">'+won(t.fee)+'</span></div>'
    +'<div class="rc-row"><span id="rcCommLbl">에이전시 커미션'+commLabelHTML(t)+'</span><span class="num" id="rcComm">'+won(t.comm)+'</span></div>'
    +'<div class="rc-row"><span>예상 마진</span><span><b class="num" id="rcMargin">'+won(t.margin)+'</b> <em class="num" id="rcRate">'+(t.amt>0?('('+pct(100*t.margin/t.amt)+'%)'):'')+'</em></span></div>'
-   +autoStockHTML()
-   +'<button class="btn-primary" type="button" data-act="saveSale"'+(view.cart.length?'':' disabled')+'>매출 저장</button>'
+   +autoStockHTML()):'')
+   +'<button class="btn-primary" type="button" data-act="saveSale"'+(view.cart.length?'':' disabled')+'>'+(isDesk()?'매출 확정':'매출 저장')+'</button>'
    +'<p class="err" id="saleErr"></p>';
   return html;
 }
@@ -4401,6 +4536,10 @@ function saleFSum(list){
   return out;
 }
 function saleHistSumHTML(sum){
+  if(!canViewCost())return '<div class="vkpis" style="grid-template-columns:repeat(2,minmax(0,1fr));margin-top:10px;margin-bottom:0">'
+   +'<div class="vkpi"><span>건수</span><b>'+num(sum.cnt,0)+'</b><small>필터된 매출</small></div>'
+   +'<div class="vkpi"><span>매출합계</span><b>'+won(sum.total)+'</b><small>원</small></div>'
+   +'</div>';
   return '<div class="vkpis" style="grid-template-columns:repeat(2,minmax(0,1fr));margin-top:10px;margin-bottom:0">'
    +'<div class="vkpi"><span>건수</span><b>'+num(sum.cnt,0)+'</b><small>필터된 매출</small></div>'
    +'<div class="vkpi"><span>매출합계</span><b>'+won(sum.total)+'</b><small>원</small></div>'
@@ -5872,9 +6011,9 @@ function saleRow(s){
    +'<div class="rec-m"><div class="rec-n">'+(isDaily?'⚡ ':'')+(isDaily?esc(s.name||'일일 합계 마감'):patNameHTML(s.name,s.id))+' <span class="chart num">'+esc(s.chart||'')+'</span></div>'
    +'<div class="rec-s">'+esc(names||'-')+'</div>'
    +'<div class="rec-t">'+badges+agBadges+'<span class="num">'+won(s.total)+'</span>'
-   +(comm>0?'<span class="com">−'+won(comm)+'</span>':'')+'</div></div>'
-   +'<div class="rec-act"><button class="mini" type="button" data-act="saleEdit" data-id="'+esc(s.id)+'" aria-expanded="'+(editing?'true':'false')+'">✏️ 수정</button>'
-   +'<button class="x" type="button" data-act="del" data-kind="sale" data-id="'+esc(s.id)+'" aria-label="매출 삭제">✕</button></div>'
+   +(comm>0&&canViewCost()?'<span class="com">−'+won(comm)+'</span>':'')+(s.modifiedAt?'<span class="badge edited" title="마지막 수정">✏️ '+esc(s.modifiedBy||'수정')+' · '+esc(fmtTS(s.modifiedAt))+'</span>':'')+'</div></div>'
+   +'<div class="rec-act">'+(saleEditAllowed(s)?'<button class="mini" type="button" data-act="saleEdit" data-id="'+esc(s.id)+'" aria-expanded="'+(editing?'true':'false')+'">✏️ 수정</button>':'<span class="badge" title="데스크팀은 최근 3일 매출만 수정할 수 있습니다">🔒 3일 경과</span>')
+   +(canDelete()?'<button class="x" type="button" data-act="del" data-kind="sale" data-id="'+esc(s.id)+'" aria-label="매출 삭제">✕</button>':'')+'</div>'
    +askHTML('sale',s.id,'이 매출을 삭제할까요?')
    +(editing?saleEditHTML(s):'')+'</div>';
 }
@@ -5884,6 +6023,7 @@ function saleEditOpen(id){
   var s=null;
   db.sales.forEach(function(x){if(x.id===id)s=x;});
   if(!s)return;
+  if(isDesk()&&!saleEditAllowed(s)){toast('데스크팀은 최근 3일(오늘 포함 D-2까지) 매출만 수정할 수 있습니다','warn');return;}
   if(!view.saleHistMore){
     var fl=saleFiltered();
     for(var fi=HIST_LIMIT;fi<fl.length;fi++){if(fl[fi].id===id){view.saleHistMore=true;break;}}
@@ -6049,7 +6189,7 @@ function saleEditHTML(s){
   }
   h+='<label class="fld span2" style="margin-top:8px"><span>비고 / 메모</span><input type="text" id="saleEMemo" data-se="memo" maxlength="200" value="'+esc(d.memo||'')+'" placeholder="메모 (선택)"></label>';
   h+='</div>';
-  h+='<p class="sale-enote">저장하면 카드수수료('+pct(db.settings.cardFee)+'%)와 에이전시 커미션이 다시 계산되고, 재고는 기존 차감분을 복원한 뒤 새 시술·수량으로 FIFO 재차감되어 재료원가·순이익이 다시 계산됩니다.</p>';
+  h+=(!canViewCost()?'<p class="sale-enote">저장하면 수정한 내용이 바로 반영되고, 수정한 사람·시각과 변경 이력이 함께 기록됩니다.</p>':'<p class="sale-enote">저장하면 카드수수료('+pct(db.settings.cardFee)+'%)와 에이전시 커미션이 다시 계산되고, 재고는 기존 차감분을 복원한 뒤 새 시술·수량으로 FIFO 재차감되어 재료원가·순이익이 다시 계산됩니다.</p>');
   h+='<div class="sale-eact"><button class="btn-teal" type="button" data-act="saleEditSave" data-id="'+esc(s.id)+'">수정 저장</button>'
    +'<button class="btn-line" type="button" data-act="saleEditCancel">취소</button></div>'
    +'<p class="err" id="saleEditErr"></p></div>';
@@ -6058,9 +6198,11 @@ function saleEditHTML(s){
 function saleEditSave(){
   var d=view.saleEdit;
   if(!d)return;
+  if(!isAdmin()&&!perm('sales_edit3')){toast('이 계정에는 매출 수정 권한이 없습니다','warn');return;}
   var s=null;
   db.sales.forEach(function(x){if(x.id===d.id)s=x;});
   if(!s){view.saleEdit=null;render();return;}
+  var __prevTotal=Number(s.total)||0,__prevPay=s.pay||'',__prevDate=s.date||'',__prevAg=s.agencyName||'';
   function fail(msg,id,doToast){
     var e=document.getElementById('saleEditErr');
     if(e)e.textContent=msg;
@@ -6070,6 +6212,10 @@ function saleEditSave(){
   if(!d.date){fail('날짜를 선택해 주세요.','saleEDate');return;}
   if(!validISODate(String(d.date))){fail('날짜를 확인해 주세요.','saleEDate');return;}
   if(d.date>todayStr()){fail('오늘 이후(미래) 날짜로는 수정할 수 없습니다.','saleEDate',true);return;}
+  if(isDesk()){
+    var __dlim=iso(shift(today(),-DESK_EDIT_DAYS));
+    if(!saleEditAllowed(s)||d.date<__dlim){fail('데스크팀은 최근 3일(오늘 포함 D-2까지) 매출만 수정할 수 있습니다.','saleEDate',true);return;}
+  }
   var name=String(d.name==null?'':d.name).trim();
   var chart=String(d.chart==null?'':d.chart).trim();
   if(!name&&!chart){fail('환자명 또는 차트번호를 입력해 주세요.','saleEName');return;}
@@ -6245,16 +6391,674 @@ function saleEditSave(){
   else{delete s.agencyList;s.agencyId=agId;s.agencyName=agName;s.agencyRate=agRate;
     if(commRateOut!=null)s.commissionRate=commRateOut;else delete s.commissionRate;}
   s.commission=comm;
+  if(isDesk()){
+    var __eh=(Array.isArray(s.editHistory)?s.editHistory.slice(-29):[]);
+    __eh.push({at:new Date().toISOString(),by:myName()||myEmail(),byEmail:myEmail(),role:myRole(),
+      before:{date:__prevDate,pay:__prevPay,total:__prevTotal,agencyName:__prevAg},
+      after:{date:d.date,pay:pay,total:total,agencyName:agName}});
+    s.editHistory=__eh;
+    s.modifiedBy=myName()||myEmail();s.modifiedByEmail=myEmail();s.modifiedAt=new Date().toISOString();
+  }
   s.lotConsumptions=newLots;
   s.stockDone=trackStock;
   if(trackStock)saveMany(['lots','materials']);
   save('sales');
   view.saleEdit=null;
   render();
-  var msg='매출을 수정했습니다 · '+won(total)+'원 · 재료원가 '+won(cost)+'원'+(fee?' · 카드수수료 '+won(fee):'')+(comm?' · 커미션 '+won(comm):'')+' · 순이익 '+won(total-cost-fee-comm)+'원';
+  var msg=!canViewCost()?('매출을 수정했습니다 · '+won(total)+'원 · '+pay+' · 수정 이력 기록'):('매출을 수정했습니다 · '+won(total)+'원 · 재료원가 '+won(cost)+'원'+(fee?' · 카드수수료 '+won(fee):'')+(comm?' · 커미션 '+won(comm):'')+' · 순이익 '+won(total-cost-fee-comm)+'원');
   if(shortMats.length)msg+=' · 재고부족 '+shortMats.slice(0,2).join(', ');
   if(low.length)msg+=' · 발주필요 '+low.slice(0,2).join(', ');
   toast(msg,(shortMats.length||low.length)?'warn':'ok');
+}
+
+/* =========================================================================
+   6c. 간호팀(nurse) · 데스크팀(desk) 현장 역할 — 수납 대기 · 재고 · 시술
+   · 간호팀: 차트 입력 → [수납 대기 올리기](재고 즉시 차감) · 재고 관리 · 시술·수가(금액 숨김)
+   · 데스크팀: 수납 대기 → 방문경로·결제금액 입력 → 매출 확정(재고 이중 차감 없음) · 최근 3일 수정
+   ========================================================================= */
+var DESK_EDIT_DAYS=2;
+function waitingPending(){
+  return (db.pendingSales||[]).slice().sort(function(a,b){return (Number(b.ts)||0)-(Number(a.ts)||0);});
+}
+function pendingOf(id){
+  var out=null;(db.pendingSales||[]).forEach(function(x){if(x&&x.id===id)out=x;});
+  return out;
+}
+function saleEditAllowed(s){
+  if(isAdmin())return true;
+  if(!perm('sales_edit3'))return false;
+  if(!isDesk())return true;
+  var dt=String(s&&s.date||'').slice(0,10),t=todayStr(),lim=iso(shift(today(),-DESK_EDIT_DAYS));
+  return dt<=t&&dt>=lim;
+}
+function pendingLineNames(p){
+  var out=[];
+  (p.lines||[]).forEach(function(l){
+    var q=Number(l.qty)||1;
+    var m=l.matCode?itemOf(l.matCode):null;
+    var txt=esc(l.name||'')+(Math.abs(q-1)>1e-6&&!l.matCode?' ×'+esc(qtyText(q)):'');
+    if(l.matCode&&m)txt+=' '+esc(qtyVolShort(m,Number(l.useUnits)||0));
+    else if(Number(l.vol)>0){
+      var pp=l.code?procOf(l.code):null,mm=pp?procItem(pp):null;
+      if(mm&&isVolUnit(mm.unit))txt+=' · '+esc(qtyVolOf(mm,Number(l.vol)||0));
+    }
+    out.push(txt);
+  });
+  return out.join(' + ')||'-';
+}
+function pendingTimeText(ts){
+  try{var d=new Date(Number(ts)||0);if(isNaN(d.getTime())||!(Number(ts)>0))return '';function z(n){return (n<10?'0':'')+n;}return z(d.getHours())+':'+z(d.getMinutes());}catch(e){return '';}
+}
+function pendingCancel(id){
+  var p=pendingOf(id);
+  if(!p){toast('수납 대기 건을 찾을 수 없습니다','warn');render();return false;}
+  if(p.stockDeducted&&Array.isArray(p.lotConsumptions)&&p.lotConsumptions.length){
+    var codes=restoreFIFO(p.lotConsumptions);
+    codes.forEach(function(c){var m=itemOf(c);if(m)syncStock(c);});
+    saveMany(['lots','materials']);
+  }
+  db.pendingSales=(db.pendingSales||[]).filter(function(x){return x.id!==id;});
+  if(view.confirmPendingId===id){view.confirmPendingId='';view.pconfirm=null;}
+  save('pendingSales');
+  render();
+  toast('수납 대기를 취소했습니다 · 차감된 재고를 복원했습니다','ok');
+  return true;
+}
+
+/* ---------- 데스크·관리자: 상단 수납 대기 목록 ---------- */
+function pendingQueueCard(){
+  var list=waitingPending(),admin=isAdmin();
+  var h='<div class="card pending-queue" id="pendingQueue"><div class="card-h"><b>🧾 수납 대기 ('+list.length+'건)</b><span class="cnt">간호팀이 올린 건 · [수납하기]를 누르면 매출 확정 폼이 열립니다</span></div>';
+  if(!list.length){
+    h+='<p class="note" style="margin-bottom:0">수납 대기 중인 건이 없습니다. 간호팀이 진료실에서 [수납 대기 올리기]를 누르면 여기에 바로 표시됩니다.</p>';
+  }else{
+    h+=list.map(function(p){return pendingCardHTML(p,admin);}).join('');
+  }
+  return h+'</div>';
+}
+function pendingCardHTML(p,admin){
+  var ask=view.pcancelAsk===p.id;
+  return '<div class="rec pending-card" id="ps-'+esc(p.id)+'">'
+   +'<div class="rec-m"><div class="rec-n">'+patNameHTML(p.name,p.id)+' <span class="chart num">'+esc(p.chart||'')+'</span></div>'
+   +'<div class="rec-s">'+pendingLineNames(p)+'</div>'
+   +(p.memo?'<div class="pending-meta">메모: '+esc(p.memo)+'</div>':'')
+   +'<div class="pending-meta">'+esc(p.date)+' '+esc(pendingTimeText(p.createdTs||p.ts))+(p.createdByName?' · '+esc(p.createdByName):'')+' · 재고 차감 완료</div>'
+   +'</div>'
+   +'<div class="rec-act">'
+   +'<button class="mini plus" type="button" data-act="pConfirmOpen" data-id="'+esc(p.id)+'">수납하기</button>'
+   +(admin?(ask
+      ?'<span class="ask-inline"><span>이 수납 대기를 취소할까요? 차감된 재고가 복원됩니다.</span><button class="mini danger" type="button" data-act="pcancelYes" data-id="'+esc(p.id)+'">취소 확정</button><button class="mini" type="button" data-act="pcancelNo">닫기</button></span>'
+      :'<button class="mini danger" type="button" data-act="pcancelAsk" data-id="'+esc(p.id)+'">대기 취소</button>')
+   :'')
+   +'</div></div>';
+}
+
+/* ---------- 데스크·관리자: 수납 대기 → 매출 확정 폼 ---------- */
+function pConfirmOpen(id){
+  var p=pendingOf(id);
+  if(!p){toast('수납 대기 건을 찾을 수 없습니다','warn');render();return;}
+  if(!(isDesk()||isAdmin()))return;
+  if(!perm('sales_input')){toast('이 계정에는 매출 입력·수납 확정 권한이 없습니다','warn');return;}
+  view.confirmPendingId=id;view.pcancelAsk='';view.saleEdit=null;
+  var base=0;(p.lines||[]).forEach(function(l){base+=Number(l.baseAmt!=null?l.baseAmt:l.amt)||0;});
+  view.pconfirm={id:id,date:p.date,agencyId:defaultAgencyId(),commRate:'',pay:'카드',total:String(Math.max(0,Math.round(base)))};
+  render();
+  try{window.scrollTo(0,0);}catch(e){}
+}
+function pConfirmCancel(){view.confirmPendingId='';view.pconfirm=null;render();}
+function panePendingConfirm(){
+  var p=pendingOf(view.confirmPendingId);
+  if(!p){view.confirmPendingId='';view.pconfirm=null;return paneSales();}
+  var f=view.pconfirm;
+  if(!f||f.id!==p.id){
+    var b0=0;(p.lines||[]).forEach(function(l){b0+=Number(l.baseAmt!=null?l.baseAmt:l.amt)||0;});
+    f=view.pconfirm={id:p.id,date:p.date,agencyId:defaultAgencyId(),commRate:'',pay:'카드',total:String(Math.max(0,Math.round(b0)))};
+  }
+  var ag=agencyOf(f.agencyId)||agencyOf(defaultAgencyId())||{id:'',name:'직접 내원 / 일반',rate:0};
+  var defRate=clamp(Number(ag.rate)||0,0,30);
+  var rraw=(f.commRate==null||f.commRate==='')?defRate:Number(f.commRate);
+  var rate=isFinite(rraw)?clamp(rraw,0,30):defRate;
+  var fov=Math.abs(rate-defRate)>1e-9;
+  var base=0;(p.lines||[]).forEach(function(l){base+=Number(l.baseAmt!=null?l.baseAmt:l.amt)||0;});
+  var agOpts=db.agencies.map(function(a){return '<option value="'+esc(a.id)+'"'+(a.id===f.agencyId?' selected':'')+'>'+esc(agencyLabel(a))+'</option>';}).join('');
+  return '<section class="pane">'
+   +'<div class="pane-head"><div><h2>🧾 수납 대기 → 매출 확정</h2><p class="hint">간호팀이 시술과 재고 차감을 끝낸 건입니다. 방문경로·커미션율과 최종 결제금액만 확인해 [매출 확정]을 눌러 주세요. 재고는 다시 차감되지 않습니다.</p></div></div>'
+   +'<div class="card pending-card"><div class="card-h"><b>'+patNameHTML(p.name,p.id)+' <span class="chart num">'+esc(p.chart||'')+'</span></b><span class="cnt">'+esc(p.date)+' '+esc(pendingTimeText(p.createdTs||p.ts))+'</span></div>'
+   +'<div class="rec-s">'+pendingLineNames(p)+'</div>'
+   +(p.memo?'<p class="note" style="margin:5px 0 0">메모: '+esc(p.memo)+'</p>':'')
+   +'<p class="note" style="margin:5px 0 0">시술 단가 합계 <b>'+won(base)+'</b>원 · 수납 대기 올린 사람 '+(p.createdByName?esc(p.createdByName):'간호팀')+'</p></div>'
+   +'<div class="cols"><div class="col"><div class="card"><div class="card-h"><b>방문경로 · 결제</b><span class="cnt">데스크 확인</span></div>'
+   +'<div class="grid2">'
+   +'<label class="fld span2"><span>방문경로 (에이전시)</span><select id="pAgency" data-pf="agency">'+agOpts+'</select></label>'
+   +'<div class="fld span2"><span id="pRateLbl">커미션율 (%)'+(fov?' · 기본값과 다름':'')+'</span><div class="commr"><input type="number" id="pRate" data-pf="rate" min="0" max="30" step="0.5" inputmode="decimal" value="'+esc(rate)+'" class="'+(fov?'ov':'')+'" aria-label="커미션율 (%)"><b class="pct">%</b>'
+   +'<button class="mini" type="button" data-act="pConfirmRateReset">기본값 '+esc(num(defRate,1))+'%</button></div></div>'
+   +'<div class="fld span2"><span>결제수단</span><div class="seg wide" role="group" aria-label="결제수단">'
+   +PAYS.map(function(pp){return '<button type="button" data-act="pConfirmPay" data-v="'+pp+'" aria-pressed="'+(f.pay===pp?'true':'false')+'">'+pp+'</button>';}).join('')
+   +'</div></div>'
+   +'</div></div></div>'
+   +'<div class="col col-side"><div class="card receipt"><div class="rc-top"><span>CHECKOUT · '+esc(labelMD(parseISO(p.date||todayStr())))+'</span><b>수납 대기</b></div>'
+   +'<div class="rc-row big"><span>최종 결제금액</span><span class="rcamt"><input type="text" inputmode="numeric" id="pTotal" data-pf="total" class="num" value="'+won(digits(f.total))+'" aria-label="최종 결제금액(원)"><b>원</b></span></div>'
+   +'<p class="note">위 칸의 금액을 최종 결제금액으로 확인·수정하세요. [매출 확정]을 누르면 매출 내역과 리포트에 반영됩니다.</p>'
+   +'<button class="btn-primary" type="button" data-act="pConfirmSave">매출 확정</button>'
+   +'<button class="btn-line" type="button" data-act="pConfirmCancel" style="margin-top:6px">← 수납 대기로 돌아가기</button>'
+   +'<p class="err" id="pConfirmErr"></p></div></div></div>'
+   +'</section>';
+}
+function pConfirmSave(){
+  var p=pendingOf(view.confirmPendingId);
+  var f=view.pconfirm,err=document.getElementById('pConfirmErr');
+  function fail(msg){if(err)err.textContent=msg;toast(msg,'warn');}
+  if(!isAdmin()&&!perm('sales_input')){fail('매출 입력·수납 확정 권한이 없습니다.');return false;}
+  if(!p){fail('수납 대기 건을 찾을 수 없습니다.');return false;}
+  if(!f)f=view.pconfirm={id:p.id,agencyId:defaultAgencyId(),commRate:'',pay:'카드',total:''};
+  var total=Math.max(0,Math.round(Number(digits(f.total))||0));
+  if(total<=0){fail('최종 결제금액을 확인해 주세요.');return false;}
+  var pay=PAYS.indexOf(f.pay)>=0?f.pay:'카드';
+  var ag=agencyOf(f.agencyId)||agencyOf(defaultAgencyId())||{id:'',name:'직접 내원 / 일반',rate:0};
+  var defRate=clamp(Number(ag.rate)||0,0,30);
+  var er=(f.commRate==null||f.commRate==='')?defRate:Number(f.commRate);
+  var rate=isFinite(er)?clamp(er,0,30):defRate;
+  var lines=(p.lines||[]).map(function(l){
+    return {code:l.code||'',name:l.name||'',qty:Number(l.qty)||1,vol:Number(l.vol)||0,
+      baseAmt:Number(l.baseAmt!=null?l.baseAmt:l.amt)||0,amt:Number(l.amt!=null?l.amt:l.baseAmt)||0,
+      cost:Number(l.cost)||0,matCode:l.matCode||'',useUnits:Number(l.useUnits)||0};
+  });
+  if(!lines.length){fail('시술 항목이 없습니다.');return false;}
+  var baseTotal=0,cost=0;
+  lines.forEach(function(l){baseTotal+=Number(l.baseAmt)||0;cost+=Number(l.cost)||0;l.amt=l.baseAmt;});
+  baseTotal=Math.round(baseTotal);cost=Math.round(cost);
+  if(total!==baseTotal)allocSaleTotal(lines,total,baseTotal);
+  var fee=pay==='카드'?Math.round(total*(Number(db.settings.cardFee)||0)/100):0;
+  var cf=commSaveFields(null,ag,rate);
+  var comm=Math.round(total*rate/100);
+  var nrec={id:uid(),ts:Date.now(),date:p.date,name:p.name||'(이름 없음)',chart:String(p.chart||''),memo:String(p.memo||''),
+    pay:pay,lines:lines,total:total,baseTotal:baseTotal,totalMode:(total!==baseTotal?'manual':'auto'),cost:cost,fee:fee,
+    agencyId:ag.id||'',agencyName:ag.name||'직접 내원 / 일반',agencyRate:cf.agencyRate,commission:comm,
+    lotConsumptions:clone(p.lotConsumptions||[]),stockDone:true,stockDeducted:true,pendingId:p.id,
+    createdBy:String(p.createdBy||''),createdByName:String(p.createdByName||''),
+    confirmedBy:myName()||myEmail(),confirmedByEmail:myEmail(),confirmedAt:new Date().toISOString()};
+  if(cf.commissionRate!=null)nrec.commissionRate=cf.commissionRate;
+  db.sales.push(nrec);
+  db.pendingSales=(db.pendingSales||[]).filter(function(x){return x.id!==p.id;});
+  view.confirmPendingId='';view.pconfirm=null;
+  saveMany(['sales','pendingSales']);
+  render();
+  toast('매출 확정 · '+won(total)+'원 · '+pay+' · '+nrec.agencyName,'ok');
+  return true;
+}
+
+/* ---------- 간호팀 화면 ---------- */
+function nurseSubAllowed(sub){
+  if(isAdmin())return true;
+  if(sub==='stock')return perm('stock_mgr');
+  if(sub==='procs')return perm('proc_edit');
+  if(sub==='chart'||sub==='queue')return perm('pending_input');
+  return false;
+}
+function nurseState(){
+  if(!view.nurse)view.nurse={sub:'chart',name:'',chart:'',memo:'',procQ:'',cart:[],extras:[],extraCode:'',extraUnits:'',stockQ:'',stockF:'all',matMore:false,procListQ:''};
+  var n=view.nurse;
+  if(!Array.isArray(n.cart))n.cart=[];
+  if(!Array.isArray(n.extras))n.extras=[];
+  if(['chart','queue','stock','procs'].indexOf(n.sub)<0||!nurseSubAllowed(n.sub)){
+    var pick='';
+    ['chart','queue','stock','procs'].forEach(function(x){if(!pick&&nurseSubAllowed(x))pick=x;});
+    n.sub=pick;
+  }
+  return n;
+}
+function paneNurse(){
+  var n=nurseState();
+  var allItems=[['chart','📋 차트 입력'],['queue','🧾 수납 대기 ('+waitingPending().length+'건)'],['stock','📦 재고 관리'],['procs','💉 시술·수가']];
+  var items=allItems.filter(function(x){return nurseSubAllowed(x[0]);});
+  if(!n.sub)return '<section class="pane"><div class="pane-head"><div><h2>🏥 간호팀 · 진료실</h2></div></div><div class="card"><div class="empty"><b>부여된 간호팀 권한이 없습니다</b><span>관리자에게 재고 관리 · 시술·재료 · 수납 대기 입력 권한을 요청해 주세요.</span></div></div></section>';
+  var h='<section class="pane">'
+   +'<div class="pane-head"><div><h2>🏥 간호팀 · 진료실</h2><p class="hint">진료 후 [수납 대기 올리기]를 누르면 시술·소모품 재고가 바로 차감되고 데스크팀 화면에 대기 건으로 뜹니다. 재고는 창고·간호팀으로 나눠 수령·반납·수동 출고·실사를 기록합니다.</p></div></div>'
+   +'<div class="vchips nsub" role="group" aria-label="간호팀 화면 전환">'+items.map(function(x){
+      return '<button class="vchip" type="button" data-act="nurseSub" data-v="'+x[0]+'" aria-pressed="'+(n.sub===x[0]?'true':'false')+'">'+x[1]+'</button>';
+    }).join('')+'</div>';
+  if(n.sub==='queue')h+=nurseQueueHTML();
+  else if(n.sub==='stock')h+=nurseStockHTML();
+  else if(n.sub==='procs')h+=nurseProcsHTML();
+  else h+=nurseChartHTML();
+  return h+'</section>';
+}
+function nurseQueueHTML(){
+  var list=waitingPending();
+  var h='<div class="sec-h"><b>🧾 수납 대기</b><span class="cnt">대기 '+list.length+'건 · 데스크팀이 수납하면 매출로 확정됩니다</span></div>';
+  if(!list.length)return h+'<div class="card"><p class="note" style="margin:0">수납 대기 중인 건이 없습니다. [📋 차트 입력]에서 시술을 담아 [수납 대기 올리기]를 눌러 주세요.</p></div>';
+  return h+list.map(function(p){
+    var ask=view.pcancelAsk===p.id;
+    return '<div class="card pending-card" id="nps-'+esc(p.id)+'">'
+     +'<div class="card-h"><b>'+patNameHTML(p.name,p.id)+' <span class="chart num">'+esc(p.chart||'')+'</span></b><span class="cnt">'+esc(p.date)+' '+esc(pendingTimeText(p.createdTs||p.ts))+'</span></div>'
+     +'<div class="rec-s">'+pendingLineNames(p)+'</div>'
+     +(p.memo?'<p class="note" style="margin:5px 0 0">메모: '+esc(p.memo)+'</p>':'')
+     +'<div class="rec-act">'
+     +'<span class="badge ok">수납 대기</span>'
+     +(ask
+        ?'<span class="ask-inline"><span>이 수납 대기를 취소할까요? 차감된 재고가 원래대로 돌아옵니다.</span><button class="mini danger" type="button" data-act="pcancelYes" data-id="'+esc(p.id)+'">취소 확정</button><button class="mini" type="button" data-act="pcancelNo">닫기</button></span>'
+        :'<button class="mini danger" type="button" data-act="pcancelAsk" data-id="'+esc(p.id)+'">취소</button>')
+     +'</div></div>';
+  }).join('');
+}
+function nurseProcMatches(){
+  var n=nurseState(),q=String(n.procQ||'').trim();
+  return (db.procedures||[]).filter(function(p){return listQMatch(p.name+' '+p.code,q);});
+}
+function nurseProcChipsHTML(){
+  var list=nurseProcMatches();
+  if(!(db.procedures||[]).length)return '<div class="empty"><b>등록된 시술이 없습니다.</b><span>[💉 시술·수가]에서 먼저 시술을 등록해 주세요.</span></div>';
+  if(!list.length)return '<div class="chipnone"><b>찾은 시술이 없습니다</b><br>다른 이름으로 찾아보세요.</div>';
+  var show=list.slice(0,60);
+  return '<div class="chips">'+show.map(function(p){
+    return '<button class="chip" type="button" data-act="nAddProc" data-code="'+esc(p.code)+'"><span class="n">'+esc(p.name)+'</span></button>';
+  }).join('')+'</div>'+((list.length>show.length)?'<div class="chipmore">검색어를 좁혀 주세요 · '+list.length+'종 중 '+show.length+'종 표시</div>':'');
+}
+function nurseCartLineHTML(l,i){
+  var p=l.code?procOf(l.code):null;
+  var qty=Number(l.qty)||1;
+  var ms=p?procMats(p):[];
+  var cons=[];
+  if(p&&ms.length){
+    var units0=procLineMatUnits(p,qty,procHasVol(p)?lineVolOf(l,p):0,false);
+    ms.forEach(function(r){
+      var m=itemOf(r.item);if(!m)return;
+      var u=null;units0.forEach(function(x){if(x.item===m.code)u=x;});
+      cons.push(esc(m.name)+(u?' '+esc(useVol(m,u.units)):''));
+    });
+  }
+  var h='<div class="line">'
+   +'<div class="line-h"><span class="ln">'+esc(l.name)+'</span><button class="x" type="button" data-act="nLineDel" data-i="'+i+'" aria-label="줄 삭제">✕</button></div>'
+   +'<div class="line-b"><div class="qty"><button type="button" data-act="nQtyDec" data-i="'+i+'" aria-label="수량 줄이기">−</button><span class="num">'+esc(qtyText(qty))+'</span><button type="button" data-act="nQtyInc" data-i="'+i+'" aria-label="수량 늘리기">+</button></div>'
+   +'<span class="badge">재고 차감</span></div>';
+  if(p&&procHasVol(p)){
+    var mm=procItem(p);
+    var vu=lineVolOf(l,p);
+    h+='<div class="lvol"><span>실제</span><input type="number" step="any" min="0" inputmode="decimal" data-nvol="'+i+'" value="'+esc(qtyText(vu))+'" aria-label="실제 시술량"><b id="lcVol'+i+'">'+(mm?esc(useVol(mm,vu)):'')+'</b></div>';
+  }
+  h+='<div class="nurse-line-cons">'+(cons.length?('소모: '+cons.join(' · ')):'소모 품목 없음')+'</div></div>';
+  return h;
+}
+function nurseChartHTML(){
+  var n=nurseState();
+  var sel=n.extraCode?itemOf(n.extraCode):null;
+  var matOpts='<option value="">— 품목 선택 —</option>'+(db.materials||[]).filter(function(m){return !matNoStock(m);}).map(function(m){
+    return '<option value="'+esc(m.code)+'"'+(n.extraCode===m.code?' selected':'')+'>'+esc(m.name)+' ('+esc(m.code)+')</option>';
+  }).join('');
+  var extras=(n.extras||[]).map(function(x,i){
+    var m=itemOf(x.matCode);
+    return '<div class="brow"><div class="l"><b>'+esc(x.name||(m?m.name:''))+' '+esc(m?qtyVolShort(m,Number(x.units)||0):num(x.units))+'</b></div>'
+     +'<div class="r"><button class="x" type="button" data-act="nExtraDel" data-i="'+i+'" aria-label="추가 품목 삭제">✕</button></div></div>';
+  }).join('');
+  return '<div class="cols"><div class="col">'
+   +'<div class="card"><div class="card-h"><b>환자 정보</b><span class="cnt">오늘 '+esc(labelMD(today()))+'</span></div><div class="grid2">'
+   +'<label class="fld"><span>환자명</span><input type="text" id="nName" data-nf="name" maxlength="20" value="'+esc(n.name)+'" placeholder="예: 김서연"></label>'
+   +'<label class="fld"><span>차트번호</span><input type="text" id="nChart" data-nf="chart" maxlength="16" value="'+esc(n.chart)+'" placeholder="2026-0412"></label>'
+   +'</div></div>'
+   +'<div class="card"><div class="card-h"><b>오늘 시행한 시술</b><span class="cnt">'+(n.cart.length?('담김 '+n.cart.length+'종'):'눌러서 담기')+'</span></div>'
+   +'<div class="psearch"><input type="text" id="nProcQ" data-nf="procQ" value="'+esc(n.procQ||'')+'" placeholder="시술명 검색 (예: 울쎄라, 리쥬란, 보톡스...)" autocomplete="off" aria-label="시술명 검색"><button class="x" type="button" id="nProcQClear" data-act="nProcQClear" aria-label="검색어 지우기"'+(n.procQ?'':' hidden')+'>✕</button></div>'
+   +'<div class="chipwrap" id="nProcChips">'+nurseProcChipsHTML()+'</div>'
+   +'<p class="note">같은 시술을 다시 누르면 수량이 올라갑니다. 샷·용량 시술은 [실제] 칸에 시행한 용량을 적으면 재고가 비례 차감됩니다.</p></div>'
+   +'<div class="card"><div class="card-h"><b>추가 소모 품목 (선택)</b><span class="cnt">시술에 연결되지 않은 약품·소모품</span></div>'
+   +'<div class="grid2"><label class="fld span2"><span>품목</span><select id="nExtraCode" data-nf="extraCode">'+matOpts+'</select></label>'
+   +'<label class="fld"><span>사용량 (재고 숫자)</span><input type="number" step="any" min="0" inputmode="decimal" id="nExtraUnits" data-nf="extraUnits" value="'+esc(n.extraUnits)+'" placeholder="예: 1"></label>'
+   +'<div class="fld" style="display:flex;align-items:flex-end"><button class="mini plus" type="button" data-act="nExtraAdd">＋ 추가</button></div></div>'
+   +(sel?'<p class="note" style="margin-top:4px">'+esc(sel.name)+' · 1 = '+esc(useVol(sel,Number(sel.cap)||0))+' 차감 (간호팀 재고 우선)</p>':'')
+   +'<div class="buylist" style="margin-top:6px">'+(extras||'<p class="note" style="margin:0">추가 소모 품목 없음</p>')+'</div></div>'
+   +'</div><div class="col col-side">'
+   +'<div class="card receipt" id="nurseReceipt"><div class="rc-top"><span>WARD · '+esc(labelMD(today()))+'</span><b>'+(n.cart.length?'수납 대기 전':'준비 중')+'</b></div>'
+   +(n.cart.length?n.cart.map(nurseCartLineHTML).join(''):'<div class="empty" style="margin-top:9px"><b>담긴 시술이 없습니다</b><span>왼쪽에서 시술을 눌러 담아 주세요.</span></div>')
+   +(n.extras.length?'<div class="rc-sep"></div>'+n.extras.map(function(x){var m=itemOf(x.matCode);return '<div class="rc-row"><span>+ '+esc(x.name||'')+'</span><span class="num">'+esc(m?qtyVolShort(m,Number(x.units)||0):num(x.units))+'</span></div>';}).join(''):'')
+   +'<div class="rc-sep"></div>'
+   +'<label class="fld span2"><span>메모 (선택)</span><input type="text" id="nMemo" data-nf="memo" maxlength="60" value="'+esc(n.memo)+'" placeholder="예: 리도(+), 듀오덤(+)"></label>'
+   +'<button class="btn-primary" type="button" data-act="nPushPending"'+(n.cart.length?'':' disabled')+'>수납 대기 올리기</button>'
+   +'<p class="err" id="nPushErr"></p>'
+   +'<p class="note">올리는 순간 시술에 연결된 재료와 추가 소모 품목이 간호팀 재고에서 바로 차감됩니다(부족분은 창고에서 대체 차감). 데스크팀이 방문경로·최종 결제금액을 입력해 매출을 확정합니다.</p>'
+   +'</div></div></div>';
+}
+function nurseFieldSet(f,v){
+  var n=nurseState();
+  if(f==='name')n.name=String(v==null?'':v);
+  else if(f==='chart')n.chart=String(v==null?'':v);
+  else if(f==='memo')n.memo=String(v==null?'':v);
+  else if(f==='procQ'){
+    n.procQ=String(v==null?'':v);
+    var el=document.getElementById('nProcChips');if(el)el.innerHTML=nurseProcChipsHTML();
+    var c=document.getElementById('nProcQClear');if(c)c.hidden=!n.procQ;
+  }
+  else if(f==='extraCode'){n.extraCode=String(v==null?'':v);render();}
+  else if(f==='extraUnits')n.extraUnits=String(v==null?'':v);
+  else if(f==='stockQ'){
+    n.stockQ=String(v==null?'':v);
+    var sl=document.getElementById('nStockList');if(sl)sl.innerHTML=nurseStockCardsHTML();
+  }
+  else if(f==='procListQ'){
+    n.procListQ=String(v==null?'':v);
+    var pl=document.getElementById('nProcList');if(pl)pl.innerHTML=nurseProcCardsHTML();
+  }
+}
+function nurseAddProc(code){
+  var n=nurseState(),p=procOf(code);
+  if(!p)return;
+  var step=procStep(p),ex=null;
+  n.cart.forEach(function(l){if(l.code===code)ex=l;});
+  if(ex){ex.qty=roundQty((Number(ex.qty)||0)+step,6);if(procHasVol(p))ex.vol=volForQty(p,ex.qty);}
+  else n.cart.push({code:code,name:p.name,qty:step,vol:procHasVol(p)?procDefVol(p):0});
+  render();
+}
+function nurseQty(i,dir){
+  var n=nurseState(),l=n.cart[i];
+  if(!l)return;
+  var p=procOf(l.code),step=p?procStep(p):1;
+  var q=roundQty((Number(l.qty)||0)+dir*step,6);
+  if(q<=0.0000005)n.cart.splice(i,1);
+  else{l.qty=q;if(p&&procHasVol(p))l.vol=roundQty(volForQty(p,q));}
+  render();
+}
+function nurseVolume(i,raw){
+  var n=nurseState(),l=n.cart[i];
+  if(!l)return;
+  var p=procOf(l.code);
+  var v=Math.max(0,Number(raw)||0);
+  l.vol=v;
+  if(p&&procHasVol(p))l.qty=qtyForVol(p,v);
+  var b=document.getElementById('lcVol'+i);
+  if(b){var m=p?procItem(p):null;b.textContent=m?useVol(m,v):'';}
+}
+function nurseExtraAdd(){
+  var n=nurseState(),err=document.getElementById('nPushErr');
+  var m=itemOf(n.extraCode);
+  var packs=Number(n.extraUnits);
+  if(!m){if(err)err.textContent='추가할 품목을 선택해 주세요.';return;}
+  if(!(packs>0)){if(err)err.textContent='사용량을 0보다 크게 입력해 주세요.';return;}
+  var cap=Number(m.cap)>0?Number(m.cap):1;
+  n.extras.push({matCode:m.code,name:m.name,packs:roundQty(packs),units:round4(packs*cap)});
+  n.extraCode='';n.extraUnits='';
+  render();
+}
+function nursePushPending(){
+  if(!isAdmin()&&!perm('pending_input')){toast('수납 대기(차트) 입력 권한이 없습니다','warn');return false;}
+  var n=nurseState(),err=document.getElementById('nPushErr');
+  function fail(msg){if(err)err.textContent=msg;toast(msg,'warn');}
+  if(!String(n.name||'').trim()&&!String(n.chart||'').trim()){fail('환자명 또는 차트번호를 입력해 주세요.');return false;}
+  if(!n.cart.length){fail('오늘 시행한 시술을 한 개 이상 담아 주세요.');return false;}
+  var touched={},cons=[],shortMats=[],lines=[],totalCost=0;
+  n.cart.forEach(function(l){
+    var p=procOf(l.code);if(!p)return;
+    var qty=Number(l.qty)||1,uvol=procHasVol(p)?lineVolOf(l,p):0,vol=procHasVol(p)?roundQty(uvol):0;
+    var usage=procLineMatUnits(p,qty,uvol,false),subPer=Number(p.sub)||0,matCost=0;
+    usage.forEach(function(ux){
+      if(!(ux.units>0))return;
+      var m=itemOf(ux.item);if(!m)return;
+      if(m.noStock){matCost+=fifoCostOf(ux.item,ux.units);}
+      else{
+        ensureLots(m);
+        var res=consumeFIFO(ux.item,ux.units);
+        matCost+=res.cost;
+        res.lines.forEach(function(c){cons.push(c);});
+        if(res.short>0)shortMats.push(m.name);
+        touched[ux.item]=1;
+      }
+    });
+    var lineCost=Math.round(matCost+subPer*qty);
+    var baseAmt=Math.round((Number(p.price)||0)*qty);
+    lines.push({code:p.code,name:p.name,qty:qty,vol:vol,baseAmt:baseAmt,amt:baseAmt,cost:lineCost,matCode:'',useUnits:0});
+    totalCost+=lineCost;
+  });
+  n.extras.forEach(function(x){
+    var m=itemOf(x.matCode);if(!m)return;
+    var units=round4(Number(x.units)||0);if(!(units>0))return;
+    var matCost=0;
+    if(m.noStock){matCost+=fifoCostOf(m.code,units);}
+    else{
+      ensureLots(m);
+      var res2=consumeFIFO(m.code,units);
+      matCost+=res2.cost;
+      res2.lines.forEach(function(c){cons.push(c);});
+      if(res2.short>0)shortMats.push(m.name);
+      touched[m.code]=1;
+    }
+    var cap=Number(m.cap)>0?Number(m.cap):1;
+    var baseAmt=Math.round((Number(m.price)||0)/cap*units);
+    var lc=Math.round(matCost);
+    lines.push({code:'',name:m.name,qty:1,vol:0,baseAmt:baseAmt,amt:baseAmt,cost:lc,matCode:m.code,useUnits:units});
+    totalCost+=lc;
+  });
+  if(!lines.length){fail('재고에 반영할 시술·품목이 없습니다.');return false;}
+  if(!Array.isArray(db.pendingSales))db.pendingSales=[];
+  var rec={id:'PS'+uid(),ts:Date.now(),createdTs:Date.now(),date:todayStr(),
+    name:String(n.name||'').trim()||'(이름 없음)',chart:String(n.chart||'').trim(),memo:String(n.memo||'').trim(),
+    lines:lines,lotConsumptions:cons,stockDeducted:true,cost:totalCost,
+    createdBy:myUid(),createdByEmail:myEmail(),createdByName:myName()};
+  db.pendingSales.push(rec);
+  Object.keys(touched).forEach(function(code){var m=itemOf(code);if(m)syncStock(code);});
+  saveMany(['lots','materials','pendingSales']);
+  n.name='';n.chart='';n.memo='';n.cart=[];n.extras=[];n.procQ='';
+  n.sub='queue';
+  render();
+  var msg='수납 대기를 올렸습니다 · 재고 차감 완료';
+  if(shortMats.length)msg+=' · 재고부족 '+shortMats.slice(0,2).join(', ');
+  toast(msg,shortMats.length?'warn':'ok');
+  return true;
+}
+
+/* ---------- 간호팀: 재고 관리 (금액 숨김) ---------- */
+function nurseMatFiltered(){
+  var n=nurseState(),q=String(n.stockQ||'').trim(),f=n.stockF||'all';
+  return (db.materials||[]).filter(function(m){
+    if(!listQMatch(m.name+' '+m.code+' '+(m.cat||''),q))return false;
+    if(f==='low'&&(matNoStock(m)||!(Number(m.stock)<Number(m.safe))))return false;
+    return true;
+  });
+}
+function nurseStockCardsHTML(){
+  var n=nurseState();
+  var list=nurseMatFiltered(),more=!!n.matMore,show=more?list:list.slice(0,MAT_LIMIT);
+  if(!show.length)return '<div class="empty"><b>조건에 맞는 품목이 없습니다</b><span>검색어나 필터를 바꿔 보세요.</span></div>';
+  return show.map(nurseMatCard).join('');
+}
+function nurseMovePanelHTML(m){
+  var mv=view.move;
+  if(!mv||mv.code!==m.code)return '';
+  var kind=mv.kind||'transfer';
+  var cap=Number(m.cap)>0?Number(m.cap):1;
+  var wU=whUnits(m.code),nU=nurseUnits(m.code);
+  var d=iso(today());
+  var h='<div class="po mvc" id="mvPanel"><div class="po-h"><b>🔄 '+esc(m.name)+' 재고 처리</b><span class="badge">🏬 '+esc(qtyVolShort(m,wU))+' · 🏥 '+esc(qtyVolShort(m,nU))+'</span></div>'
+   +'<div class="seg wide mvseg" role="group" aria-label="재고 처리 종류">'
+   +'<button type="button" data-act="mvKind" data-v="transfer" aria-pressed="'+(kind==='transfer'?'true':'false')+'">📦→🏥<br>전달</button>'
+   +'<button type="button" data-act="mvKind" data-v="return" aria-pressed="'+(kind==='return'?'true':'false')+'">🏥→📦<br>반납</button>'
+   +'<button type="button" data-act="mvKind" data-v="use" aria-pressed="'+(kind==='use'?'true':'false')+'">−<br>수동 사용</button>'
+   +'<button type="button" data-act="mvKind" data-v="count" aria-pressed="'+(kind==='count'?'true':'false')+'">🧮<br>실사</button>'
+   +'</div>';
+  if(kind==='transfer'||kind==='return'){
+    var isT=kind==='transfer';
+    h+='<div class="grid2">'
+     +'<label class="fld"><span>'+(isT?'창고→간호팀 전달 수량':'간호팀→창고 반납 수량')+'</span><input type="number" id="mvQty" step="any" min="0.001" inputmode="decimal" placeholder="예: 1" autocomplete="off"></label>'
+     +'<label class="fld"><span>'+(isT?'전달일':'반납일')+'</span><input type="date" id="mvDate" value="'+esc(mv.date||d)+'"></label>'
+     +'<label class="fld span2"><span>메모 (선택)</span><input type="text" id="mvNote" maxlength="40" value="" placeholder="'+(isT?'예: 오전 진료용':'예: 미사용 반납')+'"></label>'
+     +'</div><p class="mv-note">'+(isT?'창고 재고에서 꺼내 간호팀 재고로 옮깁니다(🏬 −N → 🏥 +N).':'간호팀 재고에서 꺼내 창고 재고로 되돌립니다(🏥 −N → 🏬 +N).')+'</p>';
+  }else if(kind==='use'){
+    var usrc=mv.src==='wh'?'wh':'nurse';
+    h+='<div class="grid2"><div class="fld span2"><span>출고 위치</span><div class="seg wide" style="grid-template-columns:1fr 1fr">'
+     +'<button type="button" data-act="mvSrc" data-v="nurse" aria-pressed="'+(usrc==='nurse'?'true':'false')+'">🏥 간호팀 재고에서</button>'
+     +'<button type="button" data-act="mvSrc" data-v="wh" aria-pressed="'+(usrc==='wh'?'true':'false')+'">🏬 창고 재고에서</button></div></div>'
+     +'<label class="fld"><span>사용 수량 (재고 숫자)</span><input type="number" id="mvQty" step="any" min="0.001" inputmode="decimal" placeholder="예: 1" autocomplete="off"></label>'
+     +'<label class="fld"><span>사용일</span><input type="date" id="mvDate" value="'+esc(mv.date||d)+'"></label>'
+     +'<label class="fld span2"><span>사유·메모 (선택)</span><input type="text" id="mvNote" maxlength="40" value="" placeholder="예: 소모품 사용 · 환자명"></label>'
+     +'</div><p class="mv-note">매출에 잡히지 않은 수동 출고입니다. 선택한 위치의 재고에서 차감하고 이력에 남깁니다.</p>';
+  }else{
+    var q0=mv.qty0!=null?String(mv.qty0):String(roundQty(nU/cap));
+    h+='<div class="grid2">'
+     +'<label class="fld"><span>간호팀 실사 수량 (재고 숫자)</span><input type="number" id="mvQty" step="any" min="0" inputmode="decimal" value="'+esc(q0)+'" autocomplete="off"></label>'
+     +'<label class="fld"><span>실사일</span><input type="date" id="mvDate" value="'+esc(mv.date||d)+'"></label>'
+     +'<label class="fld span2"><span>메모 (선택)</span><input type="text" id="mvNote" maxlength="40" value="" placeholder="예: 주말 재고 실사"></label>'
+     +'</div><p class="mv-note">매출 기준 이론 재고와 실제 실사 수량을 비교해 차이를 기록합니다. 저장만으로 재고가 바뀌지 않고, 기록 아래 [실사에 맞춰 보정]으로 반영합니다.</p>';
+  }
+  h+='<div class="po-a"><button class="mini plus" type="button" data-act="mvSave">'+(kind==='transfer'?'📦→🏥 전달 저장':(kind==='return'?'🏥→📦 반납 저장':(kind==='use'?'수동 출고 저장':'실사 기록 저장')))+'</button>'
+   +'<button class="mini" type="button" data-act="mvClose">닫기</button></div></div>';
+  return h;
+}
+function nurseLotsHTML(m){
+  var ls=lotsFor(m.code);
+  if(!ls.length)return '<p class="note" style="margin:2px 0">이 품목의 로트가 없습니다.</p>';
+  return '<div class="lots">'+ls.map(function(l){
+    var q=Number(l.qtyUnits)||0,rem=Number(l.remainingUnits)||0;
+    return '<div class="lot'+(rem<=0?' used':'')+'"><div class="lot-l"><div class="lot-d"><span>'+esc(l.date)+'</span><span>·</span><span>'+esc(lotLoc(l)==='nurse'?'🏥 간호팀':'🏬 창고')+'</span>'+(l.note?'<em>'+esc(l.note)+'</em>':'')+'</div>'
+     +'<div class="lot-n num">'+esc(qtyVolShort(m,rem))+'<small> / '+esc(qtyVolShort(m,q))+'</small></div></div></div>';
+  }).join('')+'</div>';
+}
+function nurseMatCard(m){
+  var ns=matNoStock(m);
+  var low=!ns&&Number(m.stock)<Number(m.safe);
+  var wU=whUnits(m.code),nU=nurseUnits(m.code),left=stockUnits(m.code);
+  var lastCnt=latestCount(m.code);
+  var open=!!view.openLots[m.code];
+  var mvHere=view.move&&view.move.code===m.code;
+  var h='<div class="mat'+(low?' low':'')+' '+(ns?'flag':'')+'" id="mat-'+esc(m.code)+'">'
+   +'<div class="mat-h"><div class="mat-n">'+esc(m.name)+'<span class="tag">'+esc(m.cat)+'</span></div>'
+   +(ns?'<span class="badge">재고 미관리</span>':(low?'<span class="badge warn">발주 필요</span>':'<span class="badge ok">정상</span>'))
+   +'</div>';
+  if(ns)return h+'<div class="warn-note" role="note"><b>재고 미관리</b> — 입고·재고 차감을 하지 않는 품목입니다.</div></div>';
+  h+='<div class="loc2">'
+   +'<div class="lwh"><span>🏬 창고 재고</span><b class="num">'+esc(qtyVolShort(m,wU))+'</b></div>'
+   +'<div class="lnur'+(nU>0.0001?'':' zero')+'"><span>🏥 간호팀 재고</span><b class="num">'+esc(qtyVolShort(m,nU))+'</b></div>'
+   +'<div class="ltot"><span>총합 (창고+간호팀)</span><b class="num">'+esc(qtyVolShort(m,left))+'</b></div>'
+   +'</div>'+matDbCheckHTML(m,lastCnt)
+   +'<div class="mat-f"><span class="left">잔여 <b class="num">'+esc(qtyVol(m,left))+'</b> <span style="opacity:.7">· 로트 '+lotsFor(m.code).length+'</span></span><span class="acts">'
+   +'<button class="mini" type="button" data-act="mvOpen" data-kind="transfer" data-code="'+esc(m.code)+'">📦→🏥 전달</button>'
+   +'<button class="mini" type="button" data-act="mvOpen" data-kind="return" data-code="'+esc(m.code)+'">🏥→📦 반납</button>'
+   +'<button class="mini" type="button" data-act="mvOpen" data-kind="use" data-code="'+esc(m.code)+'">− 수동 사용</button>'
+   +'<button class="mini" type="button" data-act="mvOpen" data-kind="count" data-code="'+esc(m.code)+'">🧮 실사</button>'
+   +'</span></div>'
+   +(mvHere?nurseMovePanelHTML(m):'')
+   +'<button class="lotbtn" type="button" data-act="lotToggle" data-code="'+esc(m.code)+'" aria-expanded="'+(open?'true':'false')+'">'+(open?'▾':'▸')+' 잔여 로트 '+lotsFor(m.code).length+'건</button>'
+   +(open?nurseLotsHTML(m):'')
+   +'</div>';
+  return h;
+}
+function nurseHistRowHTML(x){
+  var m=x.m;
+  if(x.kind==='in'){
+    var l=x.lot;
+    return '<div class="brow"><div class="l"><b><span class="badge ok">입고</span> <span class="badge">'+(lotLoc(l)==='nurse'?'🏥 간호팀':'🏬 창고')+'</span> '+esc(m?m.name:l.materialId)+(l.note?' <em>'+esc(l.note)+'</em>':'')+'</b>'
+     +'<span>'+esc(l.date)+' · '+esc(packVol(m,l.packCount))+'</span></div></div>';
+  }
+  if(x.kind==='move'){
+    var xm=x.mv,t=xm.type;
+    var desc='';
+    if(t==='transfer')desc='🏬 창고 → 🏥 간호팀 · '+esc(useQtyShort(m,xm.units));
+    else if(t==='return')desc='🏥 간호팀 → 🏬 창고 · '+esc(useQtyShort(m,xm.units));
+    else if(t==='use')desc=locName(xm.from)+'에서 수동 출고 · '+esc(useQtyShort(m,xm.units));
+    else if(t==='count')desc='이론(매출반영) '+esc(qtyVolShort(m,xm.theoUnits))+' vs 실사 '+esc(qtyVolShort(m,xm.units))+' · 차이 '+esc(signedUnitsText(m,xm.diffUnits))+(xm.applied?' · 보정 완료':'');
+    else if(t==='adjust')desc=locName(xm.from)+' 실사 차이 보정 · '+esc(signedUnitsText(m,xm.units));
+    else desc=esc(useQtyShort(m,xm.units));
+    return '<div class="brow"><div class="l"><b><span class="badge">'+stockMoveLabel(t)+'</span> '+esc(m?m.name:xm.materialId)+(xm.note?' <em>'+esc(xm.note)+'</em>':'')+'</b><span>'+esc(xm.date)+' · '+desc+'</span></div></div>';
+  }
+  var s=x.sale;
+  return '<div class="brow"><div class="l"><b><span class="badge">사용</span> '+esc(m?m.name:x.materialId)+' <em>'+(s.kind==='daily'||!s.id?esc(maskName(s.name||'')):esc(maskName(s.name||'')))+'</em></b>'
+   +'<span>'+esc(x.date)+' · '+esc(useQtyShort(m,x.units))+(x.loc==='wh'?' · ⚠️ 창고 대체 차감':'')+(s.chart?' · '+esc(s.chart):'')+'</span></div></div>';
+}
+function nurseHistCard(){
+  var st=view.stockF||(view.stockF={mode:'today',start:'',end:'',code:''});
+  var all=stockHistAll(),r=stockRange(),d=drInputDates(r,drEarliest(all)||todayStr());
+  var list=stockHistFiltered().filter(function(x){return x.kind!=='move'||(x.mv&&x.mv.type!=='refund');});
+  var show=list.slice(0,120);
+  var body=show.map(nurseHistRowHTML).join('');
+  if(!body)body='<div class="empty"><b>조건에 맞는 입출고·사용 이력이 없습니다</b><span>기간을 바꿔 보세요.</span></div>';
+  return '<div class="card" style="margin-top:10px" id="stockHistCard"><div class="card-h"><b>재고 입출고·이동·실사 이력</b><span class="cnt">'+esc(drLabel(st,r))+' · '+list.length+'건</span></div>'
+   +'<div class="vchips">'
+   +'<button class="vchip" type="button" data-act="stockPeriod" data-v="today" aria-pressed="'+(st.mode==='today'?'true':'false')+'">오늘</button>'
+   +'<button class="vchip" type="button" data-act="stockPeriod" data-v="week" aria-pressed="'+(st.mode==='week'?'true':'false')+'">이번 주</button>'
+   +'<button class="vchip" type="button" data-act="stockPeriod" data-v="month" aria-pressed="'+(st.mode==='month'?'true':'false')+'">이번 달</button>'
+   +'<button class="vchip" type="button" data-act="stockPeriod" data-v="all" aria-pressed="'+(st.mode==='all'?'true':'false')+'">전체</button>'
+   +'</div>'
+   +'<div class="vdate"><label class="fld"><span>시작일</span><input type="date" id="stockFStart" value="'+esc(d.from)+'"></label><div class="tilde">~</div>'
+   +'<label class="fld"><span>종료일</span><input type="date" id="stockFEnd" value="'+esc(d.to)+'"></label></div>'
+   +'<div class="buylist" style="margin-top:6px">'+body+'</div>'
+   +(list.length>show.length?'<p class="note">최근 '+show.length+'건만 표시합니다 (전체 '+num(list.length,0)+'건)</p>':'')
+   +'<p class="note">사용 이력은 수납 대기·매출 저장 시 선입선출로 차감된 로트 기록에서, 전달·반납·수동 사용·실사는 이동 기록에서 가져옵니다.</p></div>';
+}
+function nurseStockHTML(){
+  var n=nurseState();
+  var list=nurseMatFiltered(),more=!!n.matMore;
+  var low=lowMaterials().length;
+  var h='<div class="sec-h"><b>📦 재고 관리</b><span class="cnt">품목 '+db.materials.length+'개 · 발주 필요 '+low+'개</span></div>'
+   +'<div class="ltools"><div class="psearch"><input type="text" id="nStockQ" data-nf="stockQ" value="'+esc(n.stockQ||'')+'" placeholder="품목명 검색" autocomplete="off" aria-label="품목명 검색"></div>'
+   +'<div class="lfilter" role="group" aria-label="품목 상태 필터"><button class="vchip" type="button" data-act="nStockFilter" data-v="all" aria-pressed="'+((n.stockF||'all')==='all'?'true':'false')+'">전체</button>'
+   +'<button class="vchip" type="button" data-act="nStockFilter" data-v="low" aria-pressed="'+(n.stockF==='low'?'true':'false')+'">발주 필요</button></div></div>'
+   +'<div class="mats" id="nStockList">'+nurseStockCardsHTML()+'</div>';
+  if(list.length>MAT_LIMIT){
+    h+='<div class="lmore"><button class="mini'+(more?'':' plus')+'" type="button" data-act="'+(more?'nMatLess':'nMatMore')+'">'+(more?'▴ 접기':'▾ 더보기 · '+(list.length-MAT_LIMIT)+'개 남음 (전체 '+list.length+'개)')+'</button></div>';
+  }
+  h+=stockCheckCard();
+  h+=nurseHistCard();
+  return h;
+}
+
+/* ---------- 간호팀: 시술·수가 (금액 숨김 · 재료 연결) ---------- */
+function nurseProcCardsHTML(){
+  var n=nurseState();
+  var q=String(n.procListQ||'').trim();
+  var list=(db.procedures||[]).filter(function(p){return listQMatch(p.name+' '+p.code,q);});
+  if(!list.length)return '<div class="empty"><b>찾은 시술이 없습니다</b><span>다른 이름으로 찾아보세요.</span></div>';
+  return list.map(procCardNurse).join('');
+}
+function procCardNurse(p){
+  var ms=procMats(p);
+  var priceRow=canViewCost()?('<div class="proc-f ro">'+roFld('수가 (원)','<span class="num">'+won(p.price)+'</span>원')+'</div>'):'';
+  var conv='';
+  if(ms.length){
+    conv='<div class="prm-rows">'+ms.map(function(r,i){
+      var mi=itemOf(r.item);if(!mi)return '';
+      var q=(i===0)?procDefVol(p):(Number(r.qty)||0);
+      return '<div class="conv"><span><b>'+esc(mi.name)+'</b></span><span>· 1회 <b>'+esc(useVol(mi,q))+'</b></span>'+((i===0&&procHasVol(p))?'<span>· 재고 <b>'+esc(qtyVolShort(mi,q))+'</b> 차감</span>':'')+'</div>';
+    }).join('')+'</div>';
+  }
+  var fflags=ms.length?'':'<span class="badge">재고 미관리</span>';
+  var catTag=p.cat?'<span class="badge cat">'+esc(p.cat)+'</span>':'';
+  return '<div class="proc"><div class="proc-h"><b>'+esc(p.name)+'</b>'+catTag+fflags+'<span class="mat-acts"><button class="mini" type="button" data-act="procEdit" data-code="'+esc(p.code)+'" aria-label="'+esc(p.name)+' 수정">✏️ 수정</button></span></div>'
+   +(conv||'<div class="prm-none">연결된 재료가 없습니다. [✏️ 수정]에서 재료를 연결해 주세요.</div>')
+   +priceRow
+   +'<div class="proc-c">1회 기준용량 <b class="num">'+esc(qtyText(p.qty))+'</b>'+(procHasVol(p)?' <span>·</span> 기본 <b class="num">'+esc(qtyText(procDefVol(p)))+'</b>':'')+'</div>'
+   +'</div>';
+}
+function nurseProcsHTML(){
+  var n=nurseState();
+  var bar='<div class="proc-addbar"><button class="mini plus" type="button" id="procNewBtn" data-act="procNewToggle" aria-expanded="'+(view.newProcOpen?'true':'false')+'">'+(view.newProcOpen?'✕ 새 시술 등록 닫기':'＋ 새 시술 추가')+'</button>'
+   +'<span class="cnt">시술명·분류·재료만 입력해 등록 · 수가는 관리자가 설정합니다</span></div>';
+  var form=view.newProcOpen?procNewCard():'';
+  var h='<div class="sec-h"><b>💉 시술·수가</b><span class="cnt">'+db.procedures.length+'종 · 재료 연결·1회 소모량 수정</span></div>'
+   +'<div class="ltools"><div class="psearch"><input type="text" id="nProcListQ" data-nf="procListQ" value="'+esc(n.procListQ||'')+'" placeholder="시술명 검색" autocomplete="off" aria-label="시술명 검색"></div></div>'
+   +'<div class="procs" id="nProcList">'+nurseProcCardsHTML()+'</div>';
+  return bar+form+h;
+}
+
+/* ---------- 데스크팀: 매출 화면 (금액·원가·마진 숨김) ---------- */
+function paneSalesDesk(){
+  var f=view.form.sale;
+  var head='<div class="pane-head"><div><h2>🧾 수납·매출</h2><p class="hint">간호팀이 올린 수납 대기 건을 눌러 방문경로와 최종 결제금액을 확인한 뒤 매출을 확정합니다. 직접 결제한 환자는 아래에서 바로 등록할 수 있습니다.</p></div></div>';
+  return '<section class="pane">'+head+pendingQueueCard()
+   +'<div class="cols">'
+   +'<div class="col">'+cardVisit(f)+cardChips()+'</div>'
+   +'<div class="col col-side">'+cardReceipt()+cardRecent()+'</div>'
+   +'</div></section>';
+}
+function paneSales(){
+  if(view.confirmPendingId)return panePendingConfirm();
+  if(isDesk())return paneSalesDesk();
+  var f=view.form.sale;
+  var mode=view.salesMode||'single';
+  var hint=mode==='daily'?'오늘 시술한 건수만 입력하고 결제 수단별 총 수납액으로 하루를 한 번에 마감합니다.':(mode==='bulk'?'병원 EMR·CRM에서 내려받은 일일 수납·시술 내역을 .xlsx · .csv · 표 붙여넣기로 한 번에 등록합니다.':'환자 한 명의 시술을 여러 개 담아 한 번에 저장합니다. 재료원가는 품목 단가에서 자동 계산되고, 저장 시 재고가 차감됩니다.');
+  var head='<div class="pane-head"><div><h2>📝 매출입력</h2><p class="hint">'+hint+'</p></div></div>';
+  if(mode==='daily')return '<section class="pane">'+head+pendingQueueCard()+salesModeBarHTML()+dailyModeHTML()+'</section>';
+  if(mode==='bulk')return '<section class="pane">'+head+pendingQueueCard()+salesModeBarHTML()+bulkModeHTML()+'</section>';
+  return '<section class="pane">'+head+pendingQueueCard()+salesModeBarHTML()
+   +(db.sales.length?'':emptyGuideHTML(''))
+   +'<div class="cols">'
+   +'<div class="col">'+cardVisit(f)+cardChips()+crmCard()+'</div>'
+   +'<div class="col col-side">'+cardReceipt()+cardRecent()+'</div>'
+   +'</div></section>';
 }
 
 /* =========================================================================
@@ -7573,10 +8377,19 @@ function drawChart(){
 /* =========================================================================
    9. 원가·재고
    ========================================================================= */
-function stockViewMode(){return view.stockView==='procs'?'procs':'mats';}
+function stockViewMode(){
+  var v=view.stockView==='procs'?'procs':'mats';
+  if(!isAdmin()){
+    if(v==='procs'&&!perm('proc_edit'))v='mats';
+    if(v==='mats'&&!perm('stock_mgr')&&perm('proc_edit'))v='procs';
+  }
+  return v;
+}
 function stockTabsHTML(){
   var v=stockViewMode();
   var items=[['mats','📦 품목·재고 ('+db.materials.length+')'],['procs','💉 시술·수가 ('+db.procedures.length+')']];
+  if(!isAdmin())items=items.filter(function(x){return x[0]==='mats'?perm('stock_mgr'):perm('proc_edit');});
+  if(!items.length)return '';
   return '<div class="modeseg two" role="group" aria-label="원가·재고 목록 전환">'+items.map(function(x){
     return '<button type="button" data-act="stockView" data-v="'+x[0]+'" aria-pressed="'+(v===x[0]?'true':'false')+'">'+x[1]+'</button>';
   }).join('')+'</div>';
@@ -7907,6 +8720,7 @@ function procEditDraft(p){
 }
 function procNewOpen(code){
   view.stockView='procs';
+  if(isNurse())nurseState().sub='procs';
   var p=code?procOf(code):null;
   view.newProcOpen=true;view.newProcErr='';view.newProcEditCode=p?p.code:'';
   view.form.newProc=p?procEditDraft(p):blankNewProc();
@@ -7990,22 +8804,22 @@ function procNewCard(){
   var pieceIt=(!nm&&(f.mats||[]).length===1&&f.mats[0].item)?itemOf(f.mats[0].item):null;
   var pieceVol=(pieceIt&&hasPieceDef(pieceIt))?pieceSizeOf(pieceIt):0;
   return '<div class="card proc-new mat-new" id="procNewCard">'
-   +'<div class="card-h"><b>'+(edit?'✎ 시술 수정 · '+esc(f.name):'＋ 새 시술 등록')+'</b><span class="cnt">'+(edit?('코드 '+esc(f.code)+' · 분류·수가·재료 수정'):'시술 코드는 자동 생성 · 매출 입력에 바로 표시')+'</span>'
+   +'<div class="card-h"><b>'+(edit?'✎ 시술 수정 · '+esc(f.name):'＋ 새 시술 등록')+'</b><span class="cnt">'+(edit?('코드 '+esc(f.code)+' · 분류·'+(isNurse()?'재료':'수가·재료')+' 수정'):(isNurse()?'시술 코드는 자동 생성 · 시술 목록에 바로 표시':'시술 코드는 자동 생성 · 매출 입력에 바로 표시'))+'</span>'
    +'<button class="np-close" type="button" data-act="procNewCancel" aria-label="새 시술 등록 닫기">✕ 닫기</button></div>'
    +'<div class="grid2">'
    +'<label class="fld"><span>시술명 *</span><input type="text" id="prName" maxlength="40" value="'+esc(f.name)+'" placeholder="예: 울쎄라 600샷" autocomplete="off"></label>'
    +'<label class="fld"><span>분류 (선택 · 직접 입력 가능)</span><input type="text" id="prCat" list="prCatList" maxlength="20" value="'+esc(f.cat)+'" placeholder="예: 스킨부스터"></label>'
-   +'<label class="fld"><span>수가 (원) *</span><input type="text" inputmode="numeric" id="prPrice" value="'+priceVal+'" placeholder="0"></label>'
-   +'<label class="fld"><span>1회 기타 원가 (재료 외 · 선택)</span><input type="text" inputmode="numeric" id="prSub" value="'+subVal+'" placeholder="0"></label>'
+   +(isNurse()?'':('<label class="fld"><span>수가 (원) *</span><input type="text" inputmode="numeric" id="prPrice" value="'+priceVal+'" placeholder="0"></label>'
+   +'<label class="fld"><span>1회 기타 원가 (재료 외 · 선택)</span><input type="text" inputmode="numeric" id="prSub" value="'+subVal+'" placeholder="0"></label>'))
    +(edit?'<label class="fld span2"><span>1회 기본 용량 (선택 · 비우면 기준용량 전체)</span><input type="number" step="any" min="0" id="prDefVol" value="'+esc(f.defVol||'')+'" placeholder="예: 600"></label>':'')
    +'</div>'
-   +'<div class="npchk one"><label class="'+(nm?'on':'')+'"><input type="checkbox" id="prNoMat"'+(nm?' checked':'')+'><span>재고·원가 미관리 (재료 없이 등록)</span></label></div>'
+   +'<div class="npchk one"><label class="'+(nm?'on':'')+'"><input type="checkbox" id="prNoMat"'+(nm?' checked':'')+'><span>'+(isNurse()?'재료 없이 등록 (재고 미관리)':'재고·원가 미관리 (재료 없이 등록)')+'</span></label></div>'
    +(!nm?('<div class="prm-rows">'+(matRows||'')+'</div>'
      +'<div class="prm-add" style="display:flex;gap:6px;flex-wrap:wrap"><button class="mini plus" type="button" data-act="procMatAdd">＋ 재료 추가</button>'
      +(edit&&pieceVol>0?'<button class="mini" type="button" data-act="procDraftPiece" data-i="0" data-add="'+pieceVol+'">＋ 낱개 1 ('+num(pieceVol,2)+' 늘리기)</button>':'')
      +'</div>'
-     +'<p class="prm-meta">품목을 하나도 고르지 않아도 시술명·수가만으로 등록됩니다(재료 없는 시술로 저장). 재료를 연결하면 매출 저장 시 품목별 1회 소모량만큼 FIFO 차감되고 재료원가·손익에 반영됩니다.</p>')
-   :('<p class="prm-none">재료를 연결하지 않고 등록합니다 — 매출 시 재고 차감·재료원가 없음(1회 기타 원가만 있다면 위에 입력).</p>'))
+     +'<p class="prm-meta">'+(isNurse()?'품목을 하나도 고르지 않아도 시술명만으로 등록됩니다(재료 없는 시술로 저장). 재료를 연결하면 수납 대기·매출 저장 시 품목별 1회 소모량만큼 재고가 차감됩니다.':'품목을 하나도 고르지 않아도 시술명·수가만으로 등록됩니다(재료 없는 시술로 저장). 재료를 연결하면 매출 저장 시 품목별 1회 소모량만큼 FIFO 차감되고 재료원가·손익에 반영됩니다.')+'</p>')
+   :('<p class="prm-none">'+(isNurse()?'재료를 연결하지 않고 등록합니다 — 재고 차감 없음.':'재료를 연결하지 않고 등록합니다 — 매출 시 재고 차감·재료원가 없음(1회 기타 원가만 있다면 위에 입력).')+'</p>'))
    +'<div class="sale-eact" style="margin-top:8px"><button class="btn-teal" type="button" data-act="procNewSave">'+(edit?'완료 (수정 저장)':'시술 등록')+'</button>'
    +'<button class="btn-line" type="button" data-act="procNewCancel">취소</button></div>'
    +'<p class="err" id="prErr">'+esc(view.newProcErr||'')+'</p>'
@@ -8028,11 +8842,14 @@ function saveNewProc(){
     var pp=db.procedures[i];
     if(pp&&pp.code!==editCode&&String(pp.name||'').trim().toLowerCase()===lname){fail('이미 등록된 시술명입니다. 다른 이름으로 등록해 주세요.','prName');return false;}
   }
-  var praw=String(f.price==null?'':f.price).replace(/[^0-9]/g,'');
-  if(praw===''){fail('수가를 입력해 주세요. (0원 이상)','prPrice');return false;}
-  var price=Math.max(0,Math.round(Number(praw)||0));
-  var subraw=String(f.sub==null?'':f.sub).replace(/[^0-9]/g,'');
-  var sub=subraw===''?0:Math.max(0,Math.round(Number(subraw)||0));
+  var price=0,sub=0;
+  if(!isNurse()){
+    var praw=String(f.price==null?'':f.price).replace(/[^0-9]/g,'');
+    if(praw===''){fail('수가를 입력해 주세요. (0원 이상)','prPrice');return false;}
+    price=Math.max(0,Math.round(Number(praw)||0));
+    var subraw=String(f.sub==null?'':f.sub).replace(/[^0-9]/g,'');
+    sub=subraw===''?0:Math.max(0,Math.round(Number(subraw)||0));
+  }
   var cat=String(f.cat||'').trim().slice(0,20);
   var noMat=!!f.noMat;
   var mats=[];
@@ -8054,7 +8871,7 @@ function saveNewProc(){
   if(editCode){
     var p=procOf(editCode);
     if(!p){view.newProcEditCode='';fail('수정할 시술을 찾을 수 없습니다. 다시 골라 주세요.','prName');return false;}
-    p.name=name;p.price=price;p.sub=sub;
+    p.name=name;if(!isNurse()){p.price=price;p.sub=sub;}
     if(cat)p.cat=cat;else delete p.cat;
     p.item=mats.length?mats[0].item:'';
     p.qty=mats.length?mats[0].qty:0;
@@ -8723,7 +9540,7 @@ function mvSave(){
     stockMovePush({type:'use',materialId:m.code,from:uloc,to:'patient',units:ru.units,packs:roundQty(qty),date:date,note:note,amount:ru.cost});
     saveMany(['lots','materials','stockMoves']);
     view.move=null;render();
-    toast('수동 출고 · '+m.name+' '+qtyVolShort(m,ru.units)+' ('+locName(uloc)+' 차감'+(ru.cost?' · 원가 '+won(ru.cost)+'원':'')+')','ok');
+    toast('수동 출고 · '+m.name+' '+qtyVolShort(m,ru.units)+' ('+locName(uloc)+' 차감'+(ru.cost&&!isNurse()?' · 원가 '+won(ru.cost)+'원':'')+')','ok');
     return true;
   }
   if(kind==='count'){
@@ -11194,7 +12011,7 @@ var AUTH_STORE='meppers_erp_auth_session';
 var AUTH_FAILS='meppers_erp_login_fails';
 var AUTH_LAST_EMAIL='meppers_erp_last_email';
 var AUTH_QUEUE='meppers_erp_audit_queue';
-var ROLE_LABEL={admin:'관리자',director:'원장',staff:'입력 담당',viewer:'조회 전용'};
+var ROLE_LABEL={admin:'관리자',director:'원장',staff:'입력 담당',viewer:'조회 전용',nurse:'간호팀',desk:'데스크팀'};
 var REVEAL={patient:{},acct:{}};
 var AUDIT_READY=false;
 var SAVE_SNAP={};
@@ -11221,7 +12038,84 @@ function myEmail(){return (AUTH.member&&AUTH.member.email)||(AUTH.session&&AUTH.
 function myName(){return (AUTH.member&&(AUTH.member.display_name||AUTH.member.email))||'';}
 function myUid(){return (AUTH.session&&AUTH.session.user&&AUTH.session.user.id)||'';}
 function isAdmin(){return myRole()==='admin';}
-function canEdit(){return myRole()==='admin'||myRole()==='staff';}
+function isNurse(){return myRole()==='nurse';}
+function isDesk(){return myRole()==='desk';}
+function canEdit(){return myRole()==='admin'||myRole()==='staff'||myRole()==='nurse'||myRole()==='desk';}
+function roleCanSave(k){
+  if(isNurse())return ['materials','lots','procedures','stockMoves','pendingSales'].indexOf(k)>=0;
+  if(isDesk())return ['sales','pendingSales','lots','materials'].indexOf(k)>=0;
+  if(myRole()==='staff'){
+    if(['expenses','staff','attendance','leaves','reminders','mealLedger'].indexOf(k)>=0&&!perm('hr_expense'))return false;
+    if(k==='sales'&&!(perm('sales_input')||perm('sales_edit3')))return false;
+    if(['vendors','vendorTxns'].indexOf(k)>=0&&!perm('vendors'))return false;
+    if(k==='approvals'&&!perm('portal'))return false;
+    if(['materials','lots','procedures','stockMoves'].indexOf(k)>=0&&!(perm('stock_mgr')||perm('proc_edit')))return false;
+    if(k==='settings'||k==='trash'||k==='agencies')return false;
+  }
+  return true;
+}
+var PERM_DEFS=[
+  ['stock_mgr','재고 관리','창고↔간호팀 수령·반납 · 수동 출고 · 실사 더블체크 · 재고 이력'],
+  ['proc_edit','시술·재료 추가/수정','시술 목록 · 새 시술 추가 · 재료 연결·1회 소모량 수정'],
+  ['pending_input','수납 대기(차트) 입력','진료실 차트 입력 → 수납 대기 올리기 (재고 즉시 차감)'],
+  ['sales_input','매출 입력·수납 확정','수납 대기 매출 확정 · 직접 매출 입력'],
+  ['sales_edit3','최근 3일 매출 수정','오늘 포함 D-2 매출 ✏️ 수정→완료 (수정 이력 기록)'],
+  ['cost_view','단가·원가 열람','매출 화면의 재료원가·마진·커미션 금액 표시'],
+  ['report_view','손익·리포트 열람','손익리포트 탭 보기'],
+  ['hr_expense','근태·연차·급여·지출','지출입력 · 근태·연차·급여 탭'],
+  ['vendors','거래처·대금','거래처·대금 탭'],
+  ['portal','포털 요청·발행','포털 요청·발행 탭']
+];
+var PERM_KEYS=PERM_DEFS.map(function(x){return x[0];});
+var PERM_PRESETS={
+  nurse:{stock_mgr:true,proc_edit:true,pending_input:true,sales_input:false,sales_edit3:false,cost_view:false,report_view:false,hr_expense:false,vendors:false,portal:false},
+  desk:{stock_mgr:false,proc_edit:false,pending_input:false,sales_input:true,sales_edit3:true,cost_view:false,report_view:false,hr_expense:false,vendors:false,portal:false},
+  custom:{stock_mgr:false,proc_edit:false,pending_input:false,sales_input:false,sales_edit3:false,cost_view:false,report_view:false,hr_expense:false,vendors:false,portal:false},
+  staff:{stock_mgr:true,proc_edit:true,pending_input:false,sales_input:true,sales_edit3:true,cost_view:true,report_view:true,hr_expense:true,vendors:true,portal:true},
+  director:{stock_mgr:true,proc_edit:true,pending_input:false,sales_input:true,sales_edit3:true,cost_view:true,report_view:true,hr_expense:true,vendors:true,portal:true},
+  viewer:{stock_mgr:true,proc_edit:true,pending_input:false,sales_input:true,sales_edit3:false,cost_view:true,report_view:true,hr_expense:true,vendors:true,portal:true}
+};
+function normPerms(p){
+  var out={};
+  PERM_KEYS.forEach(function(k){out[k]=!!(p&&Object.prototype.hasOwnProperty.call(p,k)&&p[k]);});
+  return out;
+}
+function allPerms(){var o={};PERM_KEYS.forEach(function(k){o[k]=true;});return o;}
+function myPerms(){
+  if(isAdmin())return allPerms();
+  var r=myRole();
+  var base=PERM_PRESETS[r]||PERM_PRESETS.staff;
+  var p=(AUTH.member&&AUTH.member.perms&&typeof AUTH.member.perms==='object'&&!Array.isArray(AUTH.member.perms))?AUTH.member.perms:null;
+  if(!p||!Object.keys(p).length)return normPerms(base);
+  return normPerms(p);
+}
+function perm(k){return !!myPerms()[k];}
+function canViewCost(){return isAdmin()||perm('cost_view');}
+function permAllowAct(act){
+  if(isAdmin())return true;
+  var P=myPerms();
+  if(act==='saveSale'||act==='pConfirmOpen'||act==='pConfirmCancel'||act==='pConfirmPay'||act==='pConfirmRateReset'||act==='pConfirmSave'||act==='pay'||act==='addProc'||act==='qtyInc'||act==='qtyDec'||act==='lineDel'||act==='saleTotalMode'||act==='saleCommReset'||act==='procQClear'||act==='salePeriod'||act==='salePrevDay'||act==='saleHistMore'||act==='saleHistLess')return P.sales_input||P.sales_edit3||P.cost_view;
+  if(act==='saleEdit'||act==='saleEditCancel'||act==='saleEditSave'||act==='saleEditPay'||act==='saleEditAddAg'||act==='saleEditDelAg'||act==='saleEditCommReset'||act==='saleEditAddLine'||act==='saleEditDelLine')return P.sales_edit3;
+  if(act==='saveExp'||act==='expEdit'||act==='expEditPay'||act==='expEditDone'||act==='expPeriod'||act==='expPrevDay'||act==='expHistMore'||act==='expHistLess'||act==='expbAnalyze'||act==='expbClear'||act==='expbApply'||act==='expbSample')return P.hr_expense;
+  if(act==='saveBuy'||act==='matNewSave'||act==='matNewToggle'||act==='matNewCancel'||act==='matEdit'||act==='matEditDone'||act==='mvOpen'||act==='mvSave'||act==='mvClose'||act==='mvKind'||act==='mvSrc'||act==='cntApply'||act==='matPieceYes'||act==='matPiece'||act==='matPieceNo'||act==='poToggle'||act==='poIn'||act==='poOpen'||act==='buyQuickOpen'||act==='buyQuickClose'||act==='lotEdit'||act==='lotEditDone'||act==='costFixOpen'||act==='costAskYes'||act==='nStockFilter'||act==='nMatMore'||act==='nMatLess'||act==='stockPeriod')return P.stock_mgr;
+  if(act==='lotToggle'||act==='stockView')return P.stock_mgr||P.proc_edit;
+  if(act==='procNewToggle'||act==='procNewCancel'||act==='procNewSave'||act==='procEdit'||act==='procMatAdd'||act==='procMatDel'||act==='procDraftPiece')return P.proc_edit;
+  if(act==='nPushPending'||act==='nAddProc'||act==='nQtyInc'||act==='nQtyDec'||act==='nLineDel'||act==='nExtraAdd'||act==='nExtraDel'||act==='nCartClear'||act==='nProcQClear')return P.pending_input;
+  return true;
+}
+function mNewState(){
+  if(!view.mNew)view.mNew={email:'',name:'',role:'nurse',mode:'password',pw:'',preset:'nurse',perms:normPerms(PERM_PRESETS.nurse)};
+  if(!view.mNew.perms)view.mNew.perms=normPerms(PERM_PRESETS[view.mNew.preset]||PERM_PRESETS.custom);
+  return view.mNew;
+}
+function genTempPw(){
+  var cs='ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789!@#$%';
+  var n=12,out='',i;
+  try{ if(typeof crypto!=='undefined'&&crypto&&crypto.getRandomValues){var a=new Uint8Array(n);crypto.getRandomValues(a);for(i=0;i<n;i++)out+=cs.charAt(a[i]%cs.length);return out;} }catch(e){}
+  for(i=0;i<n;i++)out+=cs.charAt(Math.floor(Math.random()*cs.length));
+  return out;
+}
+
 function canDelete(){return myRole()==='admin';}
 function canReveal(){return myRole()==='admin'||myRole()==='staff';}
 function hrFull(){return myRole()==='admin'||myRole()==='director'||myRole()==='staff';}
@@ -11283,6 +12177,7 @@ function authGateShow(msg){
   var g=document.getElementById('authGate');if(g)g.hidden=false;
   var lf=document.getElementById('authForm');if(lf)lf.hidden=false;
   var sf=document.getElementById('authSetForm');if(sf)sf.hidden=true;
+  var pf0=document.getElementById('pwChangeForm');if(pf0)pf0.hidden=true;
   var err=document.getElementById('authErr');if(err)err.textContent=msg||'';
   var chip=document.getElementById('authChip');if(chip)chip.hidden=true;
   var pw=document.getElementById('authPassword');if(pw)pw.value='';
@@ -11297,9 +12192,10 @@ function authLoadMember(){
   if(!AUTH.session)return Promise.resolve(false);
   var uid=myUid();
   if(!uid)return Promise.resolve(false);
-  return sbRest('GET','clinic_members?user_id=eq.'+encodeURIComponent(uid)+'&select=user_id,clinic_id,role,display_name,email,active&limit=1').then(function(rows){
+  return sbRest('GET','clinic_members?user_id=eq.'+encodeURIComponent(uid)+'&select=user_id,clinic_id,role,display_name,email,active,perms,must_change_pw&limit=1').then(function(rows){
     var m=(rows&&rows[0])||null;
-    if(!m||!m.active||['admin','director','staff','viewer'].indexOf(m.role)<0){AUTH.member=null;return false;}
+    if(!m||!m.active||['admin','director','staff','viewer','nurse','desk'].indexOf(m.role)<0){AUTH.member=null;return false;}
+    m.must_change_pw=!!m.must_change_pw;
     AUTH.member=m;
     try{localStorage.setItem(K.clinicCode,String(m.clinic_id||''));}catch(e){}
     return true;
@@ -11528,12 +12424,57 @@ function authOnAuthenticated(){
   AUTH.ready=true;
   document.body.setAttribute('data-role',myRole());
   renderAuthChip();
+  if(AUTH.member&&AUTH.member.must_change_pw){pwGateShow();return;}
+  authAfterGate();
+}
+function authAfterGate(){
   bootApp();
   AUDIT_READY=true;
   auditResetSnap();
   auditFlush();
   startAuthWatch();
   ensureDailyBackup();
+}
+/* ---------- 첫 로그인 비밀번호 변경 강제 ---------- */
+function pwGateErrShow(msg){var e=document.getElementById('pwGateErr');if(e)e.textContent=msg||'';}
+function pwGateShow(){
+  document.body.classList.add('auth-locked');
+  var g=document.getElementById('authGate');if(g)g.hidden=false;
+  var f=document.getElementById('authForm');if(f)f.hidden=true;
+  var sf=document.getElementById('authSetForm');if(sf)sf.hidden=true;
+  var pf=document.getElementById('pwChangeForm');if(pf)pf.hidden=false;
+  var chip=document.getElementById('authChip');if(chip)chip.hidden=true;
+  var a=document.getElementById('pwGateNew');if(a)a.value='';
+  var b=document.getElementById('pwGateNew2');if(b)b.value='';
+  var w=document.getElementById('pwChangeWho');if(w)w.textContent='첫 로그인입니다. 보안을 위해 새 비밀번호로 변경해 주세요. — '+myName()+' ('+myEmail()+') · 8자 이상';
+  pwGateErrShow('');
+  var btn=document.getElementById('pwGateSubmit');if(btn){btn.disabled=false;btn.textContent='새 비밀번호로 변경하고 시작하기';}
+}
+function pwGateSubmit(e){
+  if(e&&e.preventDefault)e.preventDefault();
+  var a=document.getElementById('pwGateNew'),b=document.getElementById('pwGateNew2'),btn=document.getElementById('pwGateSubmit');
+  var p1=String((a&&a.value)||''),p2=String((b&&b.value)||'');
+  function fail(m){pwGateErrShow(m);if(btn){btn.disabled=false;btn.textContent='새 비밀번호로 변경하고 시작하기';}}
+  if(p1.length<8){fail('새 비밀번호는 8자 이상이어야 합니다.');return;}
+  if(p1!==p2){fail('새 비밀번호가 서로 다릅니다.');return;}
+  if(!AUTH.session||!AUTH.session.access_token){fail('로그인 세션이 없습니다. 다시 로그인해 주세요.');return;}
+  if(btn){btn.disabled=true;btn.textContent='변경 중…';}
+  pwGateErrShow('');
+  authEnsureToken().then(function(token){
+    return fetch(authBase()+'/user',{method:'PUT',headers:{'apikey':SB_KEY,'Authorization':'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({password:p1})});
+  }).then(function(res){
+    if(!res.ok)return res.text().then(function(t){var j=null;try{j=JSON.parse(t);}catch(e){}var m=(j&&(j.msg||j.message||j.error_description||j.error))||'';throw new Error(m||('HTTP '+res.status));});
+    return secCall({action:'complete_pw_change'});
+  }).then(function(){
+    AUTH.member.must_change_pw=false;
+    var pf=document.getElementById('pwChangeForm');if(pf)pf.hidden=true;
+    try{localStorage.setItem(K.clinicCode,String(AUTH.member.clinic_id||''));}catch(e){}
+    auditLog('password_change','user',myUid(),'첫 로그인 비밀번호 변경 완료 · '+myEmail(),{});
+    authOnAuthenticated();
+    toast('새 비밀번호로 변경했습니다. 이제 ERP를 사용할 수 있습니다.','ok');
+  })['catch'](function(err){
+    fail('비밀번호 변경 실패: '+String((err&&err.message)||err||''));
+  });
 }
 function authStart(){
   document.body.classList.add('auth-locked');
@@ -11542,6 +12483,8 @@ function authStart(){
   var form=document.getElementById('authForm');if(form&&form.addEventListener)form.addEventListener('submit',authSignInSubmit);
   var rst=document.getElementById('authReset');if(rst&&rst.addEventListener)rst.addEventListener('click',authResetMail);
   var sform=document.getElementById('authSetForm');if(sform&&sform.addEventListener)sform.addEventListener('submit',authSetSubmit);
+  var pform=document.getElementById('pwChangeForm');if(pform&&pform.addEventListener)pform.addEventListener('submit',pwGateSubmit);
+  var plog=document.getElementById('pwGateLogout');if(plog&&plog.addEventListener)plog.addEventListener('click',function(){authSignOut(true);});
   var scant=document.getElementById('authSetCancel');if(scant&&scant.addEventListener)scant.addEventListener('click',authSetCancel);
   var hp=authHashParams();
   if(hp.error||hp.error_description){
@@ -11709,8 +12652,31 @@ var ADMIN_ACTS={settings:1,resetAsk:1,resetYes:1,resetYes2:1,clearAllAsk:1,clear
   setEdit:1,setEditDone:1,hrMealEdit:1,hrMealDone:1,hrMealPick:1,hrCompEdit:1,hrCompDone:1,hrCompPick:1,autoStockEdit:1,autoStockDone:1,agEdit:1,agEditDone:1,staffEdit:1,staffEditDone:1,addAgency:1,openAgencies:1,wizOpen:1,wizApply:1,wizUndo:1,
   apprDone:1,apprUndo:1,dangerToggle:1,undoDelete:1,undoOpenTrash:1,
   backupNow:1,backupRestore:1,backupDel:1,memberCreate:1,memberSave:1,memberDel:1,memberDelYes:1,memberReset:1,
-  trashRestore:1,trashPurge:1,trashEmptyAsk:1,trashEmptyYes:1,trashEmptyNo:1};
+  trashRestore:1,trashPurge:1,trashEmptyAsk:1,trashEmptyYes:1,trashEmptyNo:1,
+  mPreset:1,mPwGen:1,memberEdit:1,memberEditDone:1,memberPresetEdit:1,memberPwResetAsk:1,memberPwResetGen:1,memberPwResetYes:1,memberPwResetNo:1};
 var DELETE_ACTS={del:1,delYes:1,confirmLot:1,confirmAg:1,confirmRem:1,matBulkAsk:1,matBulkYes:1,procBulkAsk:1,procBulkYes:1};
+var NURSE_ACTS={tab:1,nurseSub:1,authLogout:1,nProcQClear:1,nAddProc:1,nQtyInc:1,nQtyDec:1,nLineDel:1,nExtraAdd:1,nExtraDel:1,nPushPending:1,nCartClear:1,
+  nMatMore:1,nMatLess:1,nStockFilter:1,
+  mvOpen:1,mvClose:1,mvKind:1,mvSrc:1,mvSave:1,cntApply:1,stockPeriod:1,lotToggle:1,
+  procNewToggle:1,procNewCancel:1,procNewSave:1,procEdit:1,procMatAdd:1,procMatDel:1,procDraftPiece:1,
+  pcancelAsk:1,pcancelYes:1,pcancelNo:1,editCancel:1,undoDismiss:1};
+var DESK_ACTS={tab:1,authLogout:1,pay:1,addProc:1,qtyInc:1,qtyDec:1,lineDel:1,saveSale:1,saleTotalMode:1,saleCommReset:1,procQClear:1,
+  salePeriod:1,salePrevDay:1,saleHistMore:1,saleHistLess:1,saleEdit:1,saleEditCancel:1,saleEditSave:1,saleEditPay:1,saleEditAddAg:1,saleEditDelAg:1,saleEditCommReset:1,saleEditAddLine:1,saleEditDelLine:1,
+  pConfirmOpen:1,pConfirmCancel:1,pConfirmPay:1,pConfirmRateReset:1,pConfirmSave:1,
+  editCancel:1,undoDismiss:1};
+function roleInputAllowed(t){
+  if(!t)return true;
+  var id=t.id||'';
+  if(isNurse()){
+    if(t.hasAttribute&&(t.hasAttribute('data-nf')||t.hasAttribute('data-nvol')||t.hasAttribute('data-prmatqty')||t.hasAttribute('data-prmat')))return true;
+    return id==='prName'||id==='prCat'||id==='prNoMat'||id==='prDefVol'||id==='stockFStart'||id==='stockFEnd';
+  }
+  if(isDesk()){
+    if(t.hasAttribute&&(t.hasAttribute('data-se')||t.hasAttribute('data-amt')||t.hasAttribute('data-vol')||t.hasAttribute('data-pf')))return true;
+    return id==='saleName'||id==='saleChart'||id==='saleCommRate'||id==='saleTotal'||id==='procQ'||id==='saleFQ'||id==='saleFStart'||id==='saleFEnd';
+  }
+  return true;
+}
 var RO_INPUT_IDS={saleFQ:1,procQ:1,matQ:1,matCatF:1,matSort:1,vendQ:1,vendSort:1,procStockQ:1,saleFStart:1,saleFEnd:1,expFStart:1,expFEnd:1,expFCat:1,attFStart:1,attFEnd:1,attFStaff:1,stockFStart:1,stockFEnd:1,stockFItem:1,repFStart:1,repFEnd:1,repDayPick:1,vStart:1,vEnd:1,commMonth:1,mealMon:1};
 function roInputAllowed(t){return !!(t&&t.id&&RO_INPUT_IDS[t.id]);}
 var SETTING_INPUT_IDS={stockToggle:1,setHospital:1,setFee:1,setFixed:1,setOtUnit:1,setOtMode:1,setMealMode:1,setMealRate:1,setCompMul:1,setClinicCode:1,hrMealRate:1};
@@ -12341,8 +13307,34 @@ function askHTML(kind,id,label){
   if(!isPending(kind,id))return '';
   return '<div class="ask"><span>'+esc(label)+'</span><button class="mini danger" type="button" data-act="delYes" data-kind="'+kind+'" data-id="'+esc(id)+'">삭제</button><button class="mini" type="button" data-act="delNo">취소</button></div>';
 }
+function roleTabs(){
+  var r=myRole();
+  if(r==='admin')return TABS;
+  if(r==='nurse'){var n=['nurse'];if(perm('report_view'))n.push('report');return n;}
+  if(r==='desk'){var d=['sales'];if(perm('report_view'))d.push('report');return d;}
+  var out=[];
+  if(r==='director'||r==='viewer'){
+    TABS.forEach(function(t){
+      if(t==='sales'){if(perm('sales_input')||perm('sales_edit3')||perm('cost_view'))out.push(t);}
+      else if(t==='expenses'||t==='hr'){if(perm('hr_expense'))out.push(t);}
+      else if(t==='report'){if(perm('report_view'))out.push(t);}
+      else if(t==='stock'){if(perm('stock_mgr')||perm('proc_edit'))out.push(t);}
+      else if(t==='vendors'){if(perm('vendors'))out.push(t);}
+      else if(t==='approvals'){if(perm('portal'))out.push(t);}
+    });
+    return out;
+  }
+  if(perm('sales_input')||perm('sales_edit3'))out.push('sales');
+  if(perm('hr_expense'))out.push('expenses');
+  if(perm('report_view'))out.push('report');
+  if(perm('stock_mgr')||perm('proc_edit'))out.push('stock');
+  if(perm('vendors'))out.push('vendors');
+  if(perm('hr_expense'))out.push('hr');
+  if(perm('portal'))out.push('approvals');
+  return out;
+}
 function setTab(t){
-  if(TABS.indexOf(t)<0)return;
+  if(roleTabs().indexOf(t)<0)return;
   view.tab=t;view.pending=null;view.edit=null;
   try{sessionStorage.setItem('meppers_erp_tab',t);}catch(e){}
   render();
@@ -12506,6 +13498,7 @@ function removeLine(i){
   renderReceipt();
 }
 function saveSale(){
+  if(!isAdmin()&&!perm('sales_input')){toast('이 계정에는 매출 입력 권한이 없습니다','warn');return;}
   var f=view.form.sale;
   var errEl=document.getElementById('saleErr');
   function fail(msg,id){
@@ -12564,7 +13557,7 @@ function saveSale(){
   var nrec={id:uid(),ts:Date.now(),date:f.date,name:String(f.name||'').trim()||'(이름 없음)',chart:String(f.chart||'').trim(),
     pay:f.pay,lines:lines,total:total,baseTotal:baseTotal,totalMode:(f.totalMode==='manual'?'manual':'auto'),cost:cost,fee:fee,
     agencyId:ag.id||'',agencyName:ag.name||'직접 내원 / 일반',agencyRate:cf.agencyRate,commission:comm,
-    lotConsumptions:lotConsumptions,stockDone:auto};
+    lotConsumptions:lotConsumptions,stockDone:auto,createdBy:myUid(),createdByName:myName(),createdByEmail:myEmail()};
   if(cf.commissionRate!=null)nrec.commissionRate=cf.commissionRate;
   db.sales.push(nrec);
   var low=[];
@@ -12581,12 +13574,13 @@ function saveSale(){
   view.cart=[];
   f.name='';f.chart='';f.agencyId=defaultAgencyId();f.commRate='';f.totalMode='manual';f.total=0;f.totalEdited=false;
   render();
-  var msg='매출 저장 '+won(total)+'원 · 재료원가 '+won(cost)+'원'+(fee?' · 카드수수료 '+won(fee):'')+(comm?' · 커미션 '+won(comm):'');
+  var msg=!canViewCost()?('매출 저장 '+won(total)+'원 · '+f.pay):('매출 저장 '+won(total)+'원 · 재료원가 '+won(cost)+'원'+(fee?' · 카드수수료 '+won(fee):'')+(comm?' · 커미션 '+won(comm):''));
   if(shortMats.length)msg+=' · 재고부족 '+shortMats.slice(0,2).join(', ');
   if(low.length)msg+=' · 발주필요 '+low.slice(0,2).join(', ');
   toast(msg,(low.length||shortMats.length)?'warn':'ok');
 }
 function saveExp(){
+  if(!isAdmin()&&!perm('hr_expense')){toast('이 계정에는 지출·근태 권한이 없습니다','warn');return;}
   var f=view.form.exp,errEl=document.getElementById('expErr');
   function fail(msg,id){
     if(errEl)errEl.textContent=msg;
@@ -14811,6 +15805,9 @@ function onClick(e){
   if(!READ_ACTS[act]&&!canEdit()){toast('권한이 없습니다 · 조회 전용 계정은 데이터를 변경할 수 없습니다','warn');return;}
   if(ADMIN_ACTS[act]&&!isAdmin()){toast('관리자만 사용할 수 있습니다','warn');return;}
   if(DELETE_ACTS[act]&&!canDelete()){toast('삭제는 관리자만 할 수 있습니다','warn');return;}
+  if(isNurse()&&!NURSE_ACTS[act]){toast('간호팀 계정에서는 사용할 수 없는 기능입니다','warn');return;}
+  if(isDesk()&&!DESK_ACTS[act]){toast('데스크팀 계정에서는 사용할 수 없는 기능입니다','warn');return;}
+  if(!permAllowAct(act)){toast('이 계정에 허용되지 않은 기능입니다 (관리자에게 권한 요청)','warn');return;}
   switch(act){
     case 'tab': setTab(el.getAttribute('data-tab')); break;
     case 'settings': toggleSettings(); break;
@@ -15108,6 +16105,41 @@ function onClick(e){
     case 'undoDelete': undoDelete(); break;
     case 'undoOpenTrash': undoOpenTrash(); break;
     case 'undoDismiss': undoHide(); break;
+    /* ---- 간호팀 · 데스크팀 현장 역할 ---- */
+    case 'nurseSub': if(view.nurse){
+        var nsv=el.getAttribute('data-v')||'chart';
+        if(!nurseSubAllowed(nsv)){toast('이 계정에는 허용되지 않은 화면입니다','warn');break;}
+        view.nurse.sub=nsv;view.newProcOpen=false;view.pcancelAsk='';render();
+      } break;
+    case 'mPreset': {var mpv=el.getAttribute('data-v')||'nurse';var mfP=mNewState();mfP.preset=mpv;mfP.role=(mpv==='custom')?'staff':mpv;mfP.perms=clone(normPerms(mpv==='admin'?allPerms():(PERM_PRESETS[mpv]||PERM_PRESETS.custom)));renderSettings();break;}
+    case 'mPwGen': {var mfG=mNewState();mfG.pw=genTempPw();renderSettings();break;}
+    case 'memberEdit': {var mmE=null;(SEC.members||[]).forEach(function(x){if(x.user_id===id)mmE=x;});if(!mmE||String(mmE.user_id)===String(myUid()))break;editSet('member',id,{role:mmE.role,active:!!mmE.active,perms:normPerms(mmE.role==='admin'?allPerms():(mmE.perms&&Object.keys(mmE.perms).length?mmE.perms:(PERM_PRESETS[mmE.role]||PERM_PRESETS.staff)))});renderSettings();break;}
+    case 'memberEditDone': memberEditSave(id); break;
+    case 'memberPresetEdit': {if(view.edit&&view.edit.kind==='member'){var mpE=el.getAttribute('data-v')||'custom';view.edit.d.role=(mpE==='custom')?'staff':mpE;view.edit.d.perms=clone(normPerms(mpE==='admin'?allPerms():(PERM_PRESETS[mpE]||PERM_PRESETS.custom)));renderSettings();}break;}
+    case 'memberPwResetAsk': {view.mPwReset={uid:id,pw:'',msg:''};renderSettings();break;}
+    case 'memberPwResetGen': if(view.mPwReset){view.mPwReset.pw=genTempPw();renderSettings();} break;
+    case 'memberPwResetNo': view.mPwReset=null; renderSettings(); break;
+    case 'memberPwResetYes': memberPwResetExec(id); break;
+    case 'nProcQClear': if(view.nurse){view.nurse.procQ='';render();} break;
+    case 'nAddProc': nurseAddProc(code); break;
+    case 'nQtyInc': nurseQty(Number(el.getAttribute('data-i')),1); break;
+    case 'nQtyDec': nurseQty(Number(el.getAttribute('data-i')),-1); break;
+    case 'nLineDel': if(view.nurse&&view.nurse.cart){view.nurse.cart.splice(Number(el.getAttribute('data-i')),1);render();} break;
+    case 'nExtraAdd': nurseExtraAdd(); break;
+    case 'nExtraDel': if(view.nurse&&view.nurse.extras){view.nurse.extras.splice(Number(el.getAttribute('data-i')),1);render();} break;
+    case 'nCartClear': if(view.nurse){view.nurse.cart=[];view.nurse.extras=[];render();} break;
+    case 'nPushPending': nursePushPending(); break;
+    case 'pcancelAsk': view.pcancelAsk=id||''; render(); break;
+    case 'pcancelNo': view.pcancelAsk=''; render(); break;
+    case 'pcancelYes': view.pcancelAsk=''; pendingCancel(id); break;
+    case 'nMatMore': if(view.nurse){view.nurse.matMore=true;render();} break;
+    case 'nMatLess': if(view.nurse){view.nurse.matMore=false;render();} break;
+    case 'nStockFilter': if(view.nurse){view.nurse.stockF=el.getAttribute('data-v')==='low'?'low':'all';render();} break;
+    case 'pConfirmOpen': pConfirmOpen(id); break;
+    case 'pConfirmCancel': pConfirmCancel(); break;
+    case 'pConfirmPay': if(view.pconfirm){var pcpay=el.getAttribute('data-v');if(PAYS.indexOf(pcpay)>=0){view.pconfirm.pay=pcpay;render();}} break;
+    case 'pConfirmRateReset': if(view.pconfirm){var pcag=agencyOf(view.pconfirm.agencyId);view.pconfirm.commRate=String(clamp(Number(pcag&&pcag.rate)||0,0,30));render();} break;
+    case 'pConfirmSave': pConfirmSave(); break;
     default: break;
   }
 }
@@ -15115,6 +16147,18 @@ function onInput(e){
   var t=e.target;
   if(!t)return;
   if(!canEdit()&&!roInputAllowed(t))return;
+  if(!roleInputAllowed(t))return;
+  if(t.hasAttribute&&t.hasAttribute('data-nf')){nurseFieldSet(t.getAttribute('data-nf'),t.value);return;}
+  if(t.hasAttribute&&t.hasAttribute('data-mnew')){var mnk=t.getAttribute('data-mnew'),mfI=mNewState();if(mnk==='email')mfI.email=String(t.value||'').trim();else if(mnk==='name')mfI.name=String(t.value||'');else if(mnk==='pw')mfI.pw=String(t.value||'');return;}
+  if(t.hasAttribute&&t.hasAttribute('data-nvol')){nurseVolume(Number(t.getAttribute('data-nvol')),t.value);return;}
+  if(t.hasAttribute&&t.hasAttribute('data-pf')){
+    var pff=t.getAttribute('data-pf'),pfc=view.pconfirm;
+    if(pfc){
+      if(pff==='total'){var pfd=String(t.value||'').replace(/[^0-9]/g,'');pfc.total=pfd?String(parseInt(pfd,10)):'';t.value=pfd?won(parseInt(pfd,10)):'';}
+      else if(pff==='rate'){pfc.commRate=String(t.value==null?'':t.value);}
+    }
+    return;
+  }
   if(t.hasAttribute&&t.hasAttribute('data-set')){draftSetField(t);return;}
   if(t.hasAttribute&&t.hasAttribute('data-ee')){draftEeField(t);return;}
   if(t.hasAttribute&&t.hasAttribute('data-le')){draftLeField(t);return;}
@@ -15448,6 +16492,29 @@ function onChange(e){
   var t=e.target;
   if(!t)return;
   if(!canEdit()&&!roInputAllowed(t))return;
+  if(!roleInputAllowed(t))return;
+  if(t.hasAttribute&&t.hasAttribute('data-pf')){
+    var cpf=t.getAttribute('data-pf'),cpd=view.pconfirm;
+    if(cpd&&cpf==='agency'){cpd.agencyId=String(t.value||'');var cpa=agencyOf(cpd.agencyId);cpd.commRate=String(clamp(Number(cpa&&cpa.rate)||0,0,30));render();}
+    return;
+  }
+  if(t.hasAttribute&&t.hasAttribute('data-nf')){nurseFieldSet(t.getAttribute('data-nf'),t.value);return;}
+  if(t.hasAttribute&&t.hasAttribute('data-mnew')){var mnc=t.getAttribute('data-mnew');if(mnc==='mode'){mNewState().mode=String(t.value||'password');}return;}
+  if(t.hasAttribute&&t.hasAttribute('data-mnewperm')){var mpk=t.getAttribute('data-mnewperm');mNewState().perms[mpk]=!!t.checked;return;}
+  if(t.hasAttribute&&t.hasAttribute('data-medit')){
+    var mde=t.getAttribute('data-medit');if(view.edit&&view.edit.kind==='member'&&view.edit.d){
+      if(mde==='role'){view.edit.d.role=String(t.value||'staff');}
+      else if(mde==='active'){view.edit.d.active=!!t.checked;}
+    }
+    return;
+  }
+  if(t.hasAttribute&&t.hasAttribute('data-meditperm')){
+    if(view.edit&&view.edit.kind==='member'&&view.edit.d){
+      if(!view.edit.d.perms)view.edit.d.perms=normPerms(null);
+      view.edit.d.perms[t.getAttribute('data-meditperm')]=!!t.checked;
+    }
+    return;
+  }
   var id=t.id;
   if(id==='mvVendor'){updateMvRes();return;}
   if(!isAdmin()&&t.hasAttribute&&(t.hasAttribute('data-staff')||t.hasAttribute('data-ag')))return;
@@ -15761,8 +16828,10 @@ function bootApp(){
   if(db.staff.length)view.form.leave.staffId=db.staff[0].id;
   try{
     var tab=sessionStorage.getItem('meppers_erp_tab');
-    if(tab&&TABS.indexOf(tab)>=0)view.tab=tab;
+    if(tab&&roleTabs().indexOf(tab)>=0)view.tab=tab;
   }catch(e){}
+  var __bt=roleTabs();
+  if(__bt.length&&__bt.indexOf(view.tab)<0)view.tab=__bt[0];
   renderSettings();
   render();
   document.addEventListener('click',onClick);
