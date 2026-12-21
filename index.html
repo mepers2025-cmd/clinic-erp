@@ -117,7 +117,7 @@ main{min-width:0}
 .dfree:last-child{border-bottom:0}
 .dfree input{width:100%;min-width:0;padding:8px 7px;border:1px solid var(--line);border-radius:9px;background:var(--field);color:var(--ink);font-size:14px;font-family:inherit}
 .dfree input.num{font-family:'JetBrains Mono',ui-monospace,monospace;text-align:right;font-size:13px}
-.dag{display:grid;grid-template-columns:minmax(0,1.25fr) 50px minmax(0,1fr) auto;gap:5px;align-items:center;padding:6px 0;border-bottom:1px dashed var(--line)}
+.dag{display:grid;grid-template-columns:minmax(0,1.15fr) 44px minmax(0,1fr) 46px auto;gap:5px;align-items:center;padding:6px 0;border-bottom:1px dashed var(--line)}
 .dag:last-child{border-bottom:0}
 .dag select,.dag input{width:100%;min-width:0;padding:8px 6px;border:1px solid var(--line);border-radius:9px;background:var(--field);color:var(--ink);font-size:13px;font-family:inherit}
 .dag input.num{font-family:'JetBrains Mono',ui-monospace,monospace;text-align:right}
@@ -434,6 +434,15 @@ main{min-width:0}
 .com{font-size:9.8px;color:var(--amber);font-family:'JetBrains Mono',ui-monospace,monospace}
 .rowline{display:flex;gap:6px;align-items:stretch;min-width:0}
 .rowline select{flex:1 1 auto;min-width:0}
+.commr{display:flex;align-items:center;gap:6px;min-width:0}
+.commr input{width:104px;flex:0 0 auto;text-align:right}
+.commr .pct{font-size:11px;color:var(--sub);font-weight:700;flex:0 0 auto}
+.commr .mini{flex:0 0 auto}
+.commr input.ov,.dag input.ov,.sale-agrow input.ov{border-color:var(--amber);background:var(--amber-soft);color:var(--amber);font-weight:700}
+.cnote{margin:0;font-size:9.8px;color:var(--sub);line-height:1.45;word-break:keep-all}
+.cnote b{color:var(--ink);font-weight:700}
+.cnote em{font-style:normal;color:var(--amber);font-weight:700}
+.rc-row em.rc-ov{color:var(--amber);font-weight:700}
 .ags{display:grid;gap:0}
 .ag{display:grid;grid-template-columns:minmax(0,1fr) 78px auto;gap:6px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}
 .ag:last-child{border-bottom:0}
@@ -628,7 +637,10 @@ main{min-width:0}
 .sale-eq input{width:86px;min-width:0;padding:6px 7px;font-size:13px;text-align:right;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);font-family:'JetBrains Mono',ui-monospace,monospace}
 .sale-eq em{font-style:normal;font-size:10.5px;color:var(--sub)}
 .sale-aglist{margin-top:4px}
-.sale-agrow{display:grid;grid-template-columns:minmax(0,1fr) 96px auto;gap:5px;align-items:center;margin-bottom:5px}
+.sale-agrow{display:grid;grid-template-columns:minmax(0,1fr) 54px 88px auto;gap:5px;align-items:center;margin-bottom:5px}
+.sale-agrow .agrr{display:flex;align-items:center;gap:2px;min-width:0}
+.sale-agrow .agrr input{text-align:right;padding:6px 4px}
+.sale-agrow .agrr em{font-style:normal;font-size:9px;color:var(--sub);flex:0 0 auto}
 .sale-agrow select,.sale-agrow input{min-width:0;width:100%;padding:6px 7px;font-size:12.5px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink)}
 .sale-none{margin:0;font-size:10.5px;color:var(--sub)}
 .sale-etot{grid-column:1/-1;display:flex;align-items:baseline;gap:5px;background:var(--card);border:1px solid var(--line);border-radius:9px;padding:7px 9px}
@@ -1736,7 +1748,7 @@ var view={
   diarAsk:false,
   expBulk:null,
   form:{
-    sale:{date:'',name:'',chart:'',pay:'카드',agencyId:'',totalMode:'manual',total:0,totalEdited:false},
+    sale:{date:'',name:'',chart:'',pay:'카드',agencyId:'',commRate:'',totalMode:'manual',total:0,totalEdited:false},
     exp:{date:'',cat:'소모품',memo:'',amount:0,pay:'카드'},
     leave:{staffId:'',date:'',type:'연차',half:'오후',hours:'4',bonus:'',memo:''},
     newStaff:{name:'',role:'',start:'09:30',end:'18:30',joinDate:'',compBase:'0',carryoverLeave:'0',annualExempt:false},
@@ -1917,6 +1929,16 @@ function normalize(k,v){
   if(k==='sales'){
     return v.filter(function(x){return x&&x.id&&x.date;}).map(function(x){
       if(!Array.isArray(x.lines))x.lines=[];
+      /* 건별 커미션율 수정값(commissionRate) — 일일 합계 agencyList 항목별 수정값도 보존 */
+      if(x.commissionRate!=null&&x.commissionRate!==''&&isFinite(Number(x.commissionRate)))x.commissionRate=clamp(Number(x.commissionRate),0,30);
+      else delete x.commissionRate;
+      if(Array.isArray(x.agencyList)){
+        x.agencyList.forEach(function(a){
+          if(!a)return;
+          if(a.commissionRate!=null&&a.commissionRate!==''&&isFinite(Number(a.commissionRate)))a.commissionRate=clamp(Number(a.commissionRate),0,30);
+          else delete a.commissionRate;
+        });
+      }
       return x;
     });
   }
@@ -2735,8 +2757,10 @@ function totals(){
   var amt=manual?(sf.totalEdited?Math.max(0,Math.round(Number(sf.total)||0)):base):base;
   var fee=view.form.sale.pay==='카드'?Math.round(amt*db.settings.cardFee/100):0;
   var ag=curAgency();
-  var comm=Math.round(amt*(Number(ag.rate)||0)/100);
-  return {amt:amt,base:base,manual:manual,cost:cost,fee:fee,comm:comm,ag:ag,margin:amt-cost-fee-comm};
+  var baseRate=clamp(Number(ag.rate)||0,0,30);
+  var rate=saleFormRate();
+  var comm=Math.round(amt*rate/100);
+  return {amt:amt,base:base,manual:manual,cost:cost,fee:fee,comm:comm,ag:ag,rate:rate,baseRate:baseRate,override:Math.abs(rate-baseRate)>1e-9,margin:amt-cost-fee-comm};
 }
 /* 직접 입력할 총 수납액을 시매 시술에 비례해 나누는 함수 (합계 = 총 수납액 보장) */
 function allocSaleTotal(lines,total,base){
@@ -2770,6 +2794,74 @@ function curAgency(){
 function agencyLabel(a){
   if(!a)return '';
   return a.name+(Number(a.rate)>0?' · '+num(a.rate,1)+'%':'');
+}
+/* ---------- 방문경로(에이전시) 커미션율 — 기본값 + 건별 수정(override) ----------
+   sale.commissionRate(건별 수정값) 최우선 → 저장 당시 경로 기본율(sale.agencyRate) → 마스터 기본율 */
+function saleCommRateOf(s){
+  if(!s)return 0;
+  if(s.commissionRate!=null&&s.commissionRate!==''&&isFinite(Number(s.commissionRate)))return clamp(Number(s.commissionRate),0,30);
+  if(s.agencyRate!=null&&s.agencyRate!==''&&isFinite(Number(s.agencyRate)))return clamp(Number(s.agencyRate),0,30);
+  var a=s.agencyId?agencyOf(s.agencyId):null;
+  return a?clamp(Number(a.rate)||0,0,30):0;
+}
+function saleCommOverrideOf(s){
+  if(!s)return null;
+  if(s.commissionRate!=null&&s.commissionRate!==''&&isFinite(Number(s.commissionRate)))return clamp(Number(s.commissionRate),0,30);
+  return null;
+}
+function dailyAgRateOf(a){
+  if(!a)return 0;
+  if(a.commissionRate!=null&&a.commissionRate!==''&&isFinite(Number(a.commissionRate)))return clamp(Number(a.commissionRate),0,30);
+  if(a.rate!=null&&a.rate!==''&&isFinite(Number(a.rate)))return clamp(Number(a.rate),0,30);
+  var ag=agencyOf(a.id);
+  return ag?clamp(Number(ag.rate)||0,0,30):0;
+}
+function dailyAgCommOf(a){return Math.round((Number(a&&a.amount)||0)*dailyAgRateOf(a)/100);}
+function dailyAgOverrideOf(a){
+  if(!a)return null;
+  if(a.commissionRate!=null&&a.commissionRate!==''&&isFinite(Number(a.commissionRate)))return clamp(Number(a.commissionRate),0,30);
+  return null;
+}
+function saleCommOf(s){
+  if(!s)return 0;
+  if(s.agencyList&&s.agencyList.length){
+    var c=0;
+    s.agencyList.forEach(function(a){c+=dailyAgCommOf(a);});
+    return c;
+  }
+  return Math.round((Number(s.total)||0)*saleCommRateOf(s)/100);
+}
+/* 저장 시 요율 필드 결정 — 기본값과 같으면 override 없음, 다르면 commissionRate 로만 저장 */
+function commSaveFields(prev, ag, rate){
+  var masterDef=clamp(Number(ag&&ag.rate)||0,0,30);
+  var sameAg=!!(prev&&String(prev.agencyId||'')===String(ag&&ag.id||''));
+  var baseDef=masterDef;
+  if(sameAg&&prev&&prev.agencyRate!=null&&prev.agencyRate!==''&&isFinite(Number(prev.agencyRate)))baseDef=clamp(Number(prev.agencyRate),0,30);
+  var out={agencyRate:masterDef,commissionRate:null};
+  if(Math.abs(rate-masterDef)<1e-9){out.agencyRate=masterDef;}
+  else if(Math.abs(rate-baseDef)<1e-9){out.agencyRate=baseDef;}
+  else{out.agencyRate=masterDef;out.commissionRate=rate;}
+  return out;
+}
+/* 매출입력 폼의 커미션율 입력값 — 비어 있으면 선택한 방문경로의 기본값 */
+function saleFormRate(){
+  var f=view.form.sale,ag=curAgency();
+  var def=clamp(Number(ag.rate)||0,0,30);
+  if(f.commRate==null||f.commRate==='')return def;
+  var v=Number(f.commRate);
+  if(!isFinite(v))return def;
+  return clamp(v,0,30);
+}
+function saleCommNoteHTML(rate,def){
+  if(Math.abs(rate-def)>1e-9)return '기본 <b>'+num(def,1)+'%</b> → 이 건은 <em>'+num(rate,1)+'%</em>로 저장됩니다. 다른 건에는 영향이 없습니다.';
+  return '방문경로 기본값 <b>'+num(def,1)+'%</b>가 자동으로 채워집니다. 조건에 따라 이 건만 다르게 적용하려면 위 값을 고치세요.';
+}
+function commLabelHTML(t){
+  t=t||totals();
+  var s='';
+  if(Number(t.rate)>0)s+=' <em id="rcCommRate">'+num(t.rate,1)+'%</em>';
+  if(t.override)s+=' <em class="rc-ov" id="rcCommOv">기본 '+num(t.baseRate,1)+'% →</em>';
+  return s;
 }
 function rangeFor(period){
   var t=today();
@@ -2892,7 +2984,7 @@ function agg(r){
   db.sales.forEach(function(s){
     if(!inRange(s.date,r))return;
     rev+=Number(s.total)||0;mat+=Number(s.cost)||0;fee+=Number(s.fee)||0;
-    comm+=Number(s.commission)||0;cnt++;
+    comm+=saleCommOf(s);cnt++;
   });
   var exp=0,expCnt=0;
   db.expenses.forEach(function(e){
@@ -2939,7 +3031,7 @@ function bucketData(period){
   var bs=buckets(period);
   bs.forEach(function(b){
     var rev=0,mat=0,fee=0,comm=0,exp=0;
-    db.sales.forEach(function(s){if(s.date>=b.start&&s.date<=b.end){rev+=Number(s.total)||0;mat+=Number(s.cost)||0;fee+=Number(s.fee)||0;comm+=Number(s.commission)||0;}});
+    db.sales.forEach(function(s){if(s.date>=b.start&&s.date<=b.end){rev+=Number(s.total)||0;mat+=Number(s.cost)||0;fee+=Number(s.fee)||0;comm+=saleCommOf(s);}});
     db.expenses.forEach(function(e){if(e.date>=b.start&&e.date<=b.end){exp+=Number(e.amount)||0;}});
     b.rev=rev;b.mat=mat;b.fee=fee;b.comm=comm;b.exp=exp;b.net=rev-mat-fee-comm-exp-b.fixed;
     var d=parseISO(b.start);
@@ -3594,7 +3686,7 @@ function renderSettings(){
    +'<button class="btn-teal" type="button" data-act="addAgency">추가</button>'
    +'</div>'
    +'<p class="err" id="agErr"></p>'
-   +'<p class="note">해외환자 소개 업체를 등록하면 매출입력에서 유입경로를 골라 쓸 수 있고, 실제 결제금액 × 커미션율이 그 매출의 원가에 함께 반영됩니다.</p>'
+   +'<p class="note">해외환자 소개 업체를 등록하면 매출입력에서 유입경로를 골라 쓸 수 있고, 실제 결제금액 × 커미션율이 그 매출의 원가에 함께 반영됩니다. 여기 요율은 <b>기본값</b>이며, 환자·방문정보에서 방문경로를 고르면 이 값이 자동으로 채워지고 조건에 따라 그 매출 건에만 다른 요율로 고칠 수 있습니다.</p>'
    +portalSettingsHTML()
    +cloudSettingsHTML()
    +securitySettingsHTML()
@@ -4010,6 +4102,8 @@ function cardVisit(f){
     return '<option value="'+esc(s.chart)+'">'+esc(maskName(s.name))+'</option>';
   }).join('');
   var ag=curAgency();
+  var agDef=clamp(Number(ag.rate)||0,0,30);
+  var frate=saleFormRate(),fov=Math.abs(frate-agDef)>1e-9;
   var agOpts=db.agencies.map(function(a){
     return '<option value="'+esc(a.id)+'"'+(a.id===ag.id?' selected':'')+'>'+esc(agencyLabel(a))+'</option>';
   }).join('');
@@ -4020,6 +4114,10 @@ function cardVisit(f){
    +'<label class="fld"><span>차트번호</span><input type="text" id="saleChart" maxlength="16" list="chartList" value="'+esc(f.chart)+'" placeholder="2026-0412"><datalist id="chartList">'+charts+'</datalist></label>'
    +'<div class="fld span2"><span>방문경로</span><div class="rowline"><select id="saleAgency" aria-label="방문경로">'+agOpts+'</select>'
    +'<button class="mini" type="button" data-act="openAgencies">관리</button></div></div>'
+   +'<div class="fld span2"><span id="saleCommLbl">커미션율 (%)'+(fov?' · 기본값과 다름':'')+'</span>'
+   +'<div class="commr"><input type="number" id="saleCommRate" min="0" max="30" step="0.5" inputmode="decimal" value="'+esc(frate)+'" class="'+(fov?'ov':'')+'" aria-label="커미션율 (%)"><b class="pct">%</b>'
+   +'<button class="mini" type="button" data-act="saleCommReset">기본값 '+esc(num(agDef,1))+'%</button></div>'
+   +'<p class="cnote" id="saleCommNote">'+saleCommNoteHTML(frate,agDef)+'</p></div>'
    +'<label class="fld"><span>날짜</span><input type="date" id="saleDate" max="'+esc(todayStr())+'" value="'+esc(f.date)+'"></label>'
    +'<div class="fld"><span>결제수단</span><div class="seg wide" role="group" aria-label="결제수단">'
    +PAYS.map(function(p){return '<button type="button" data-act="pay" data-form="sale" data-pay="'+p+'" aria-pressed="'+(f.pay===p?'true':'false')+'">'+p+'</button>';}).join('')
@@ -4156,7 +4254,7 @@ function receiptInner(){
    +'<div class="tnote" id="tnote">'+tnoteHTML(t)+'</div>'
    +'<div class="rc-row"><span>재료원가 <em>FIFO</em></span><span class="num" id="rcCost">'+won(t.cost)+'</span></div>'
    +'<div class="rc-row"><span>카드수수료'+(f.pay==='카드'?' <em>'+pct(db.settings.cardFee)+'%</em>':'')+'</span><span class="num" id="rcFee">'+won(t.fee)+'</span></div>'
-   +'<div class="rc-row"><span>에이전시 커미션'+(Number(t.ag.rate)>0?' <em>'+num(t.ag.rate,1)+'%</em>':'')+'</span><span class="num" id="rcComm">'+won(t.comm)+'</span></div>'
+   +'<div class="rc-row"><span id="rcCommLbl">에이전시 커미션'+commLabelHTML(t)+'</span><span class="num" id="rcComm">'+won(t.comm)+'</span></div>'
    +'<div class="rc-row"><span>예상 마진</span><span><b class="num" id="rcMargin">'+won(t.margin)+'</b> <em class="num" id="rcRate">'+(t.amt>0?('('+pct(100*t.margin/t.amt)+'%)'):'')+'</em></span></div>'
    +'<label class="switch"><input type="checkbox" id="stockToggle"'+(db.settings.autoStock?' checked':'')+'><span>재고 자동 차감</span><i class="knob"></i></label>'
    +'<button class="btn-primary" type="button" data-act="saveSale"'+(view.cart.length?'':' disabled')+'>매출 저장</button>'
@@ -4219,6 +4317,8 @@ function updateReceipt(){
   if(b)b.textContent=won(t.cost);
   if(e)e.textContent=won(t.fee);
   if(g)g.textContent=won(t.comm);
+  var gl=document.getElementById('rcCommLbl');
+  if(gl)gl.innerHTML='에이전시 커미션'+commLabelHTML(t);
   if(c)c.textContent=won(t.margin);
   if(d)d.textContent=t.amt>0?('('+pct(100*t.margin/t.amt)+'%)'):'';
   var cc=document.getElementById('chipCount');
@@ -4243,7 +4343,7 @@ function saleFiltered(){
 }
 function saleFSum(list){
   var out={cnt:0,total:0,comm:0,fee:0};
-  (list||[]).forEach(function(s){out.cnt++;out.total+=Number(s.total)||0;out.comm+=Number(s.commission)||0;out.fee+=Number(s.fee)||0;});
+  (list||[]).forEach(function(s){out.cnt++;out.total+=Number(s.total)||0;out.comm+=saleCommOf(s);out.fee+=Number(s.fee)||0;});
   return out;
 }
 function saleHistSumHTML(sum){
@@ -4865,8 +4965,12 @@ function dailyAgencies(d){
     var amt=Math.max(0,Math.round(Number(digits(r.amount))||0));
     var cnt=Math.max(0,Math.round(Number(r.count)||0));
     if(amt<=0&&cnt<=0)return;
-    var rate=Number(ag.rate)||0;
-    out.push({id:ag.id,name:ag.name,rate:rate,count:cnt,amount:amt,commission:Math.round(amt*rate/100)});
+    var defRate=clamp(Number(ag.rate)||0,0,30);
+    var rr=(r.rate==null||r.rate==='')?defRate:Number(r.rate);
+    var rate=isFinite(rr)?clamp(rr,0,30):defRate;
+    var it={id:ag.id,name:ag.name,rate:defRate,count:cnt,amount:amt,commission:Math.round(amt*rate/100)};
+    if(Math.abs(rate-defRate)>1e-9)it.commissionRate=rate;
+    out.push(it);
   });
   return out;
 }
@@ -4889,7 +4993,8 @@ function dailyInfo(d){
   var ags=dailyAgencies(d);
   var comm=0;
   ags.forEach(function(a){comm+=a.commission;});
-  return {lines:lines,baseSum:baseSum,lineCount:lineCount,cost:cost,pay:pay,total:total,fee:fee,agencies:ags,comm:comm};
+  var rateOv=false;ags.forEach(function(a){if(dailyAgOverrideOf(a)!=null)rateOv=true;});
+  return {lines:lines,baseSum:baseSum,lineCount:lineCount,cost:cost,pay:pay,total:total,fee:fee,agencies:ags,comm:comm,rateOv:rateOv};
 }
 function updateDailySummary(){
   var d=view.daily;
@@ -4922,7 +5027,8 @@ function dailyAddAg(){
   var first='';
   db.agencies.forEach(function(a){if(!first&&a.id!=='AG0')first=a.id;});
   if(!first)return;
-  d.agencies.push({agencyId:first,count:'',amount:''});
+  var fag=agencyOf(first);
+  d.agencies.push({agencyId:first,count:'',amount:'',rate:String(clamp(Number(fag&&fag.rate)||0,0,30))});
   render();
 }
 function dailyDelAg(i){var d=dailyState();if(i>=0&&i<d.agencies.length)d.agencies.splice(i,1);render();}
@@ -4951,11 +5057,16 @@ function dailyModeHTML(){
     agBody='<p class="note" style="margin-top:0">등록된 에이전시가 없습니다. ⚙ 설정에서 에이전시를 추가할 수 있습니다.</p>';
   }else{
     agBody=(d.agencies||[]).map(function(r,i){
-      var opts=agList.map(function(a){return '<option value="'+esc(a.id)+'"'+(a.id===r.agencyId?' selected':'')+'>'+esc(a.name)+' ('+num(a.rate,1)+'%)</option>';}).join('');
+      var rag=agencyOf(r.agencyId),rdef=clamp(Number(rag&&rag.rate)||0,0,30);
+      var rraw=(r.rate==null||r.rate==='')?rdef:Number(r.rate);
+      var rrate=isFinite(rraw)?clamp(rraw,0,30):rdef;
+      var rov=Math.abs(rrate-rdef)>1e-9;
+      var opts=agList.map(function(a){return '<option value="'+esc(a.id)+'"'+(a.id===r.agencyId?' selected':'')+'>'+esc(a.name)+'</option>';}).join('');
       return '<div class="dag">'
        +'<select data-dag="agencyId" data-i="'+i+'" aria-label="에이전시">'+opts+'</select>'
        +'<input type="number" inputmode="numeric" min="0" step="1" placeholder="건수" data-dag="count" data-i="'+i+'" value="'+esc(r.count||'')+'" aria-label="소개 건수">'
        +'<input type="text" inputmode="numeric" placeholder="금액(원)" class="num" data-dag="amount" data-i="'+i+'" value="'+(digits(r.amount)?won(digits(r.amount)):'')+'" aria-label="소개 금액">'
+       +'<input type="number" min="0" max="30" step="0.5" inputmode="decimal" class="num'+(rov?' ov':'')+'" data-dag="rate" data-i="'+i+'" value="'+esc(rrate)+'" aria-label="커미션율 (%)" title="방문경로 기본 '+num(rdef,1)+'%">'
        +'<button class="x" type="button" data-act="dailyDelAg" data-i="'+i+'" aria-label="에이전시 행 삭제">✕</button>'
        +'</div>';
     }).join('');
@@ -4982,6 +5093,7 @@ function dailyModeHTML(){
   h+='<div class="card"><div class="card-h"><b>에이전시 소개 (선택)</b><span class="cnt">오늘 합계 중 소개 건</span></div>'
    +agBody
    +(agList.length?'<div style="margin-top:8px"><button class="mini plus" type="button" data-act="dailyAddAg">＋ 에이전시 행 추가</button></div>':'')
+   +(agList.length?'<p class="note">요율 칸은 방문경로 기본값이 자동으로 채워지고, 고치면 그 날 소개 금액에만 적용됩니다.</p>':'')
    +'<label class="fld" style="margin-top:9px"><span>비고 (선택)</span><input type="text" id="dailyNote" maxlength="60" value="'+esc(d.note||'')+'" placeholder="예: 연말 이벤트 할인 적용"></label>'
    +'</div>';
   h+='</div><div class="col col-side">'
@@ -4993,7 +5105,7 @@ function dailyModeHTML(){
    +'<div class="rc-row big"><span>총 수납액</span><b class="num" id="dailyTotal">'+won(info.total)+'</b></div>'
    +'<div class="rc-row"><span>재료원가 <em>FIFO 예상</em></span><span class="num" id="dailyCost">'+won(info.cost)+'</span></div>'
    +'<div class="rc-row"><span>카드수수료 <em>'+pct(db.settings.cardFee)+'%</em></span><span class="num" id="dailyFee">'+won(info.fee)+'</span></div>'
-   +'<div class="rc-row"><span>에이전시 커미션</span><span class="num" id="dailyComm">'+won(info.comm)+'</span></div>'
+   +'<div class="rc-row"><span>에이전시 커미션'+(info.rateOv?' <em class="rc-ov">건별 요율</em>':'')+'</span><span class="num" id="dailyComm">'+won(info.comm)+'</span></div>'
    +'<div class="rc-row"><span>예상 마진</span><span><b class="num" id="dailyMargin">'+won(margin)+'</b> <em class="num" id="dailyMarginRate">'+(info.total>0?('('+pct(100*margin/info.total)+'%)'):'')+'</em></span></div>'
    +'<button class="btn-primary" type="button" data-act="dailySave" style="margin-top:9px">일일 마감 일괄 저장</button>'
    +'<p class="err" id="dailyErr"></p>'
@@ -5666,7 +5778,7 @@ function saleRow(s){
       if(m&&units>0&&isVolUnit(m.unit))tag=' · '+esc(qtyVolOf(m,units));
       return esc(l.name)+(Math.abs(q-1)>1e-6?' ×'+esc(qtyText(q)):'')+tag;
     }).join(' + ');
-  var comm=Number(s.commission)||0;
+  var comm=saleCommOf(s);
   var badges='';
   if(s.paySplit){
     PAYS.forEach(function(p){var v=Number(s.paySplit[p])||0;if(v>0)badges+='<span class="badge">'+p+' '+won(v)+'</span>';});
@@ -5675,9 +5787,21 @@ function saleRow(s){
   }
   var agBadges='';
   if(s.agencyList&&s.agencyList.length){
-    s.agencyList.forEach(function(a){if(a&&Number(a.amount)>0)agBadges+='<span class="badge ag">'+esc(a.name)+' '+num(a.rate,1)+'%</span>';});
-  }else if(Number(s.agencyRate)>0){
-    agBadges='<span class="badge ag">'+esc(s.agencyName||'에이전시')+' '+num(s.agencyRate,1)+'%</span>';
+    s.agencyList.forEach(function(a){
+      if(!a||!(Number(a.amount)>0))return;
+      var ar=dailyAgRateOf(a),aov=dailyAgOverrideOf(a)!=null;
+      if(aov)agBadges+='<span class="badge amber">'+esc(a.name)+' 기본 '+num(Number(a.rate)||0,1)+'% → '+num(ar,1)+'%</span>';
+      else agBadges+='<span class="badge ag">'+esc(a.name)+' '+num(ar,1)+'%</span>';
+    });
+  }else{
+    var agEff=saleCommRateOf(s),agOv=saleCommOverrideOf(s);
+    if(agOv!=null){
+      var mag=agencyOf(s.agencyId);
+      var agMdef=mag?clamp(Number(mag.rate)||0,0,30):clamp(Number(s.agencyRate)||0,0,30);
+      agBadges='<span class="badge amber" title="기본 커미션율 '+num(agMdef,1)+'%">'+esc(s.agencyName||'에이전시')+' 기본 '+num(agMdef,1)+'% → '+num(agEff,1)+'%</span>';
+    }else if(Number(agEff)>0){
+      agBadges='<span class="badge ag">'+esc(s.agencyName||'에이전시')+' '+num(agEff,1)+'%</span>';
+    }
   }
   return '<div class="rec'+(editing?' rec-editing':'')+'">'
    +'<div class="rec-m"><div class="rec-n">'+(isDaily?'⚡ ':'')+(isDaily?esc(s.name||'일일 합계 마감'):patNameHTML(s.name,s.id))+' <span class="chart num">'+esc(s.chart||'')+'</span></div>'
@@ -5711,7 +5835,7 @@ function saleEditOpen(id){
   if(isDaily){
     (s.agencyList||[]).forEach(function(a){
       if(!a||!a.id||a.id==='AG0'||!agencyOf(a.id))return;
-      ags.push({agencyId:a.id,amount:String(Math.max(0,Math.round(Number(a.amount)||0))),count:String(Math.max(0,Math.round(Number(a.count)||0)))});
+      ags.push({agencyId:a.id,amount:String(Math.max(0,Math.round(Number(a.amount)||0))),count:String(Math.max(0,Math.round(Number(a.count)||0))),rate:String(dailyAgRateOf(a))});
     });
   }
   var agId=s.agencyId||'';
@@ -5719,6 +5843,7 @@ function saleEditOpen(id){
   view.saleEdit={
     id:s.id,date:s.date||'',name:s.name||'',chart:s.chart||'',memo:s.memo||'',daily:isDaily,
     pay:PAYS.indexOf(s.pay)>=0?s.pay:'카드',paySplit:ps,agencyId:agId,agencies:ags,
+    commRate:(isDaily?'':String((s.agencyId&&agencyOf(s.agencyId))?saleCommRateOf(s):clamp(Number((agencyOf(agId)||{}).rate)||0,0,30))),
     total:String(Math.max(0,Math.round(Number(s.total)||0))),
     lines:(s.lines||[]).map(function(l){
       var p=l.code?procOf(l.code):null;
@@ -5732,6 +5857,17 @@ function saleEditOpen(id){
   render();
 }
 function saleEditCancel(){view.saleEdit=null;render();}
+function saleCommReset(){
+  var f=view.form.sale;
+  f.commRate=String(clamp(Number(curAgency().rate)||0,0,30));
+  render();
+}
+function saleEditCommReset(){
+  var d=view.saleEdit;if(!d)return;
+  var ag=agencyOf(d.agencyId);
+  d.commRate=String(clamp(Number(ag&&ag.rate)||0,0,30));
+  render();
+}
 function saleEditAddLine(){
   var d=view.saleEdit;if(!d)return;
   d.lines=d.lines||[];
@@ -5747,7 +5883,8 @@ function saleEditAddAg(){
   var first='AG0';
   db.agencies.forEach(function(a){if(first==='AG0'&&a.id!=='AG0')first=a.id;});
   d.agencies=d.agencies||[];
-  d.agencies.push({agencyId:first,amount:'',count:''});
+  var fag=agencyOf(first);
+  d.agencies.push({agencyId:first,amount:'',count:'',rate:String(clamp(Number(fag&&fag.rate)||0,0,30))});
   render();
 }
 function saleEditDelAg(i){
@@ -5775,24 +5912,38 @@ function saleEditHTML(s){
      +'</div></div>';
   }
   if(isDaily){
-    h+='<div class="fld span2"><span>에이전시 소개 (건별 금액 · 변경 시 커미션 재계산)</span><div class="sale-aglist">';
+    h+='<div class="fld span2"><span>에이전시 소개 (건별 금액·요율 · 변경 시 커미션 재계산)</span><div class="sale-aglist">';
     if(!(d.agencies||[]).length){
       h+='<p class="sale-none">등록된 에이전시 소개가 없습니다 (직접 내원 / 일반).</p>';
     }else{
       (d.agencies||[]).forEach(function(r,i){
+        var rag=agencyOf(r.agencyId),rdef=clamp(Number(rag&&rag.rate)||0,0,30);
+        var rraw=(r.rate==null||r.rate==='')?rdef:Number(r.rate);
+        var rrate=isFinite(rraw)?clamp(rraw,0,30):rdef;
+        var rov=Math.abs(rrate-rdef)>1e-9;
         h+='<div class="sale-agrow"><select data-se="agId" data-i="'+i+'" aria-label="에이전시">'
          +'<option value="AG0"'+(r.agencyId==='AG0'?' selected':'')+'>직접 내원 / 일반</option>'
-         +db.agencies.filter(function(a){return a.id!=='AG0';}).map(function(a){return '<option value="'+esc(a.id)+'"'+(a.id===r.agencyId?' selected':'')+'>'+esc(agencyLabel(a))+'</option>';}).join('')
+         +db.agencies.filter(function(a){return a.id!=='AG0';}).map(function(a){return '<option value="'+esc(a.id)+'"'+(a.id===r.agencyId?' selected':'')+'>'+esc(a.name)+'</option>';}).join('')
          +'</select>'
-         +'<input type="text" inputmode="numeric" class="num" data-se="agAmt" data-i="'+i+'" value="'+won(digits(r.amount))+'">'
+         +'<span class="agrr"><input type="number" min="0" max="30" step="0.5" inputmode="decimal" class="num'+(rov?' ov':'')+'" data-se="agRate" data-i="'+i+'" value="'+esc(rrate)+'" aria-label="커미션율 (%)" title="방문경로 기본 '+num(rdef,1)+'%"><em>%</em></span>'
+         +'<input type="text" inputmode="numeric" class="num" data-se="agAmt" data-i="'+i+'" value="'+won(digits(r.amount))+'" aria-label="소개 금액">'
          +'<button class="x" type="button" data-act="saleEditDelAg" data-i="'+i+'" aria-label="에이전시 행 삭제">✕</button></div>';
       });
     }
     h+='</div><button class="mini plus" type="button" data-act="saleEditAddAg">＋ 에이전시 행 추가</button></div>';
   }else{
+    var eag=agencyOf(d.agencyId)||agencyOf('AG0')||{id:'',name:'직접 내원 / 일반',rate:0};
+    var edef=clamp(Number(eag.rate)||0,0,30);
+    var eraw2=(d.commRate==null||d.commRate==='')?edef:Number(d.commRate);
+    var ecur=isFinite(eraw2)?clamp(eraw2,0,30):edef;
+    var eov=Math.abs(ecur-edef)>1e-9;
     h+='<label class="fld span2"><span>에이전시 (유입경로)</span><select id="saleEAgency" data-se="agency">'
      +db.agencies.map(function(a){return '<option value="'+esc(a.id)+'"'+(a.id===d.agencyId?' selected':'')+'>'+esc(agencyLabel(a))+'</option>';}).join('')
      +'</select></label>';
+    h+='<div class="fld span2"><span id="saleECommLbl">커미션율 (%)'+(eov?' · 기본값과 다름':'')+'</span>'
+     +'<div class="commr"><input type="number" id="saleECommRate" min="0" max="30" step="0.5" inputmode="decimal" data-se="commRate" value="'+esc(ecur)+'" class="'+(eov?'ov':'')+'" aria-label="커미션율 (%)"><b class="pct">%</b>'
+     +'<button class="mini" type="button" data-act="saleEditCommReset">기본값 '+esc(num(edef,1))+'%</button></div>'
+     +'<p class="cnote" id="saleECommNote">'+saleCommNoteHTML(ecur,edef)+'</p></div>';
   }
   h+='<div class="sale-elist span2"><b>시술 항목별 수량·용량</b>';
   var dls=d.lines||[];
@@ -5982,7 +6133,7 @@ function saleEditSave(){
     });
   }
   var fee=isDaily?Math.round((paySplit['카드']||0)*db.settings.cardFee/100):(pay==='카드'?Math.round(total*db.settings.cardFee/100):0);
-  var comm=0,agList=null,agId='',agName='',agRate=0;
+  var comm=0,agList=null,agId='',agName='',agRate=0,commRateOut=null;
   if(isDaily){
     agList=[];
     (d.agencies||[]).forEach(function(r){
@@ -5991,8 +6142,15 @@ function saleEditSave(){
       var amt=Math.max(0,Math.round(Number(digits(r.amount))||0));
       var cnt=Math.max(0,Math.round(Number(r.count)||0));
       if(amt<=0&&cnt<=0)return;
-      var rate=Number(ag.rate)||0;
-      agList.push({id:ag.id,name:ag.name,rate:rate,count:cnt,amount:amt,commission:Math.round(amt*rate/100)});
+      var defRate=clamp(Number(ag.rate)||0,0,30);
+      var rr=(r.rate==null||r.rate==='')?defRate:Number(r.rate);
+      var rate=isFinite(rr)?clamp(rr,0,30):defRate;
+      var oldItem=null;
+      (s.agencyList||[]).forEach(function(o){if(!oldItem&&o&&String(o.id||'')===ag.id)oldItem=o;});
+      var cf2=commSaveFields(oldItem?{agencyId:oldItem.id,agencyRate:oldItem.rate}:null,ag,rate);
+      var it={id:ag.id,name:ag.name,rate:cf2.agencyRate,count:cnt,amount:amt,commission:Math.round(amt*rate/100)};
+      if(cf2.commissionRate!=null)it.commissionRate=cf2.commissionRate;
+      agList.push(it);
     });
     agList.forEach(function(a){comm+=a.commission;});
     if(agList.length===1){agId=agList[0].id;agName=agList[0].name;agRate=agList[0].rate;}
@@ -6000,8 +6158,12 @@ function saleEditSave(){
     else{agName='직접 내원 / 일반';}
   }else{
     var ag=agencyOf(d.agencyId)||agencyOf('AG0')||{id:'',name:'직접 내원 / 일반',rate:0};
-    agId=ag.id||'';agName=ag.name||'직접 내원 / 일반';agRate=Number(ag.rate)||0;
-    comm=Math.round(total*agRate/100);
+    var er=(d.commRate==null||d.commRate==='')?clamp(Number(ag.rate)||0,0,30):Number(d.commRate);
+    var erate=isFinite(er)?clamp(er,0,30):clamp(Number(ag.rate)||0,0,30);
+    var cf3=commSaveFields({agencyId:s.agencyId,agencyRate:s.agencyRate},ag,erate);
+    agId=ag.id||'';agName=ag.name||'직접 내원 / 일반';agRate=cf3.agencyRate;
+    if(cf3.commissionRate!=null)commRateOut=cf3.commissionRate;
+    comm=Math.round(total*erate/100);
   }
   s.date=d.date;
   s.name=name||'(이름 없음)';
@@ -6015,8 +6177,9 @@ function saleEditSave(){
   if(!isDaily&&s.totalMode)s.totalMode=(total!==baseSum?'manual':s.totalMode);
   s.cost=cost;
   s.fee=fee;
-  if(isDaily){s.agencyList=agList;s.agencyId=agId;s.agencyName=agName;s.agencyRate=agRate;}
-  else{delete s.agencyList;s.agencyId=agId;s.agencyName=agName;s.agencyRate=agRate;}
+  if(isDaily){s.agencyList=agList;s.agencyId=agId;s.agencyName=agName;s.agencyRate=agRate;delete s.commissionRate;}
+  else{delete s.agencyList;s.agencyId=agId;s.agencyName=agName;s.agencyRate=agRate;
+    if(commRateOut!=null)s.commissionRate=commRateOut;else delete s.commissionRate;}
   s.commission=comm;
   s.lotConsumptions=newLots;
   s.stockDone=trackStock;
@@ -6197,46 +6360,60 @@ function commSettleTitle(name,ym){
 }
 function commSettleMemo(x,ym){
   var m=Number(String(ym).slice(5,7))||0;
-  return m+'월 매출 '+x.cnt+'건 '+won(x.amount)+'원 · '+num(x.rate,1)+'% 자동 취합';
+  var rt=(x.rates&&x.rates.length>1)?x.rates.map(function(r){return num(r,1)+'%';}).join('/'):(num(x.rate,1)+'%');
+  return m+'월 매출 '+x.cnt+'건 '+won(x.amount)+'원 · '+rt+' 자동 취합';
 }
-/* 대상 월의 방문경로(에이전트)별 커미션 취합 — 저장 시점 commission 기준
-   (일일 합계 마감의 agencyList 는 항목별로, 그 외 매출은 agencyId/agencyName + commission 으로 합산) */
+/* 대상 월의 방문경로(에이전트)별 커미션 취합 — 건별 수정 커미션율(commissionRate) 최우선,
+   없으면 그 매출에 저장된 방문경로 기본율(agencyRate·rate), 그것도 없으면 마스터 기본율
+   (일일 합계 마감의 agencyList 는 항목별로, 그 외 매출은 agencyId/agencyName 으로 합산) */
 function commissionSettle(ym){
   ym=String(ym||'');
   var map={},order=[];
   function pick(key,name,rate,aid){
-    if(!map[key]){map[key]={key:key,agencyId:aid||'',name:name||'에이전시',rate:Number(rate)||0,cnt:0,amount:0,commission:0};order.push(key);}
+    if(!map[key]){map[key]={key:key,agencyId:aid||'',name:name||'에이전시',rate:Number(rate)||0,rates:[],rateCnt:{},cnt:0,amount:0,commission:0};order.push(key);}
     return map[key];
+  }
+  function addRate(x,rate){
+    var rr=Math.round((Number(rate)||0)*100)/100;
+    if(!x.rateCnt[rr]){x.rateCnt[rr]=0;x.rates.push(rr);}
+    x.rateCnt[rr]++;
+    if(x.rates.length===1)x.rate=rr;
   }
   (db.sales||[]).forEach(function(sl){
     if(!sl||String(sl.date||'').slice(0,7)!==ym)return;
     if(sl.agencyList&&sl.agencyList.length){
       sl.agencyList.forEach(function(a){
         if(!a)return;
-        var c=Math.round(Number(a.commission)||0);
+        var rate=dailyAgRateOf(a);
+        var amt=Number(a.amount)||0;
+        var c=Math.round(amt*rate/100);
         if(!(c>0))return;
         var aid=String(a.id||'');if(aid==='AG0')aid='';
         var nm=String(a.name||'에이전시');
         var key=aid||('name:'+nm);
-        var x=pick(key,nm,a.rate,aid);
+        var x=pick(key,nm,rate,aid);
         x.cnt+=(Number(a.count)||0)||1;
-        x.amount+=Number(a.amount)||0;
+        x.amount+=amt;
         x.commission+=c;
+        addRate(x,rate);
         if(!x.agencyId&&aid)x.agencyId=aid;
       });
       return;
     }
-    var c2=Math.round(Number(sl.commission)||0);
+    var rate2=saleCommRateOf(sl);
+    var total2=Number(sl.total)||0;
+    var c2=Math.round(total2*rate2/100);
     if(!(c2>0))return;
     var aid2=String(sl.agencyId||'');if(aid2==='AG0')aid2='';
     var cur=aid2?agencyOf(aid2):null;
     var nm2=String(cur?cur.name:(sl.agencyName||'에이전시'));
     var key2=aid2||('name:'+nm2);
-    var x2=pick(key2,nm2,sl.agencyRate||(cur?cur.rate:0),aid2);
+    var x2=pick(key2,nm2,rate2,aid2);
     x2.cnt+=1;
-    x2.amount+=Number(sl.total)||0;
+    x2.amount+=total2;
     x2.commission+=c2;
-    if(!(x2.rate>0))x2.rate=Number(sl.agencyRate)||(cur?Number(cur.rate)||0:0);
+    addRate(x2,rate2);
+    if(!x2.agencyId&&aid2)x2.agencyId=aid2;
   });
   var list=order.map(function(k){return map[k];});
   list.forEach(function(x){
@@ -6373,7 +6550,7 @@ function commSettlePanelHTML(){
         if(it.applied)stTxt+=' · 반영됨';
         return '<tr>'
           +'<td><span class="nm">'+esc(x.name)+'</span><br><span class="sub">'+esc(it.title)+'</span></td>'
-          +'<td>'+num(x.rate,1)+'%</td>'
+          +'<td>'+((x.rates&&x.rates.length>1)?x.rates.map(function(r){return num(r,1)+'%';}).join(' / '):(num(x.rate,1)+'%'))+'</td>'
           +'<td>'+num(x.cnt,0)+'건</td>'
           +'<td>'+won(x.amount)+'</td>'
           +'<td><b>'+won(x.commission)+'</b></td>'
@@ -6388,7 +6565,7 @@ function commSettlePanelHTML(){
   var varRem=null;
   (db.reminders||[]).forEach(function(r){if(!varRem&&r&&!r.autoComm&&/에이전시\s*수수료/.test(String(r.title||'')))varRem=r;});
   if(varRem)h+='<p class="note">참고: 기존 변동금액 항목 <b>'+esc(varRem.title)+'</b>(매월 '+(Number(varRem.dayOfMonth)||'')+'일)이 따로 있습니다. 이번 취합은 업체별 1회성 항목으로 만들어지니, 같은 달에 양쪽을 모두 지출 반영하면 이중 계상될 수 있습니다.</p>';
-  h+='<p class="note">커미션은 매출 저장 시점에 기록된 방문경로 요율·금액 그대로 합산합니다. 등록되는 고정지출은 <b>{에이전트명} '+mnum+'월 수수료</b> 이름으로 <b>'+esc(due)+'</b> 하루만 지급하는 1회성 항목이며(지급일이 지나면 자동 종료), 같은 이름·같은 대상월·업체 항목이 이미 있으면 새로 만들지 않고 금액만 갱신합니다.</p>'
+  h+='<p class="note">커미션은 매출별 적용 요율로 계산해 합산합니다 — 건별로 수정한 커미션율이 있으면 그 값이 최우선이고, 없으면 그 매출의 방문경로 기본 요율을 씁니다(요율이 건별로 섞인 업체는 요율 칸에 여러 값이 표시됩니다). 등록되는 고정지출은 <b>{에이전트명} '+mnum+'월 수수료</b> 이름으로 <b>'+esc(due)+'</b> 하루만 지급하는 1회성 항목이며(지급일이 지나면 자동 종료), 같은 이름·같은 대상월·업체 항목이 이미 있으면 새로 만들지 않고 금액만 갱신합니다.</p>'
    +'<button class="btn-primary" type="button" data-act="commApply"'+(past||!rows.length?' disabled':'')+' style="margin-top:9px">'+(past?'지급일이 지나 등록 불가':(mnum+'월 수수료 → 다음 달 말일('+due+') 고정지출에 일괄 등록'))+'</button>'
    +'</div>';
   return h;
@@ -7053,7 +7230,7 @@ function paneReport(){
   }
   if(custom)html+=repDetailHTML(r,a,rank);
   html+='<div class="cols"><div class="col">'+chartCard()+'</div><div class="col">'+varCard(a)+mixCard(mix)+(custom?'':rankCard(rank))+'</div></div>';
-  html+='<p class="note" style="margin-top:12px">순이익 = 매출 − 재료원가 − 카드수수료 − 에이전시 커미션 − 현장지출 − 고정비(일할). 재료원가는 매출 저장 시점에 선입선출로 차감된 로트 단가로, 커미션은 저장 시점의 업체 요율로 고정되어 이후 단가·요율을 바꿔도 과거 기록은 그대로입니다. 모든 금액 단위는 원입니다.</p>';
+  html+='<p class="note" style="margin-top:12px">순이익 = 매출 − 재료원가 − 카드수수료 − 에이전시 커미션 − 현장지출 − 고정비(일할). 재료원가는 매출 저장 시점에 선입선출로 차감된 로트 단가로, 커미션은 저장 시점에 적용한 요율(건별 수정값이 있으면 그 값)로 고정되어 이후 단가·요율을 바꿔도 과거 기록은 그대로입니다. 모든 금액 단위는 원입니다.</p>';
   html+='</section>';
   return html;
 }
@@ -7108,7 +7285,7 @@ function repDailyCard(r){
   }
   db.sales.forEach(function(s){
     if(!inRange(s.date,r))return;
-    var x=get(s.date);x.cnt++;x.rev+=Number(s.total)||0;x.mat+=Number(s.cost)||0;x.fee+=Number(s.fee)||0;x.comm+=Number(s.commission)||0;
+    var x=get(s.date);x.cnt++;x.rev+=Number(s.total)||0;x.mat+=Number(s.cost)||0;x.fee+=Number(s.fee)||0;x.comm+=saleCommOf(s);
   });
   db.expenses.forEach(function(e){
     if(!inRange(e.date,r))return;
@@ -11003,13 +11180,13 @@ function buildPortalPayload(type,per){
     if(s.agencyList&&s.agencyList.length){
       s.agencyList.forEach(function(x){
         var k=x.id||x.name||'기타';
-        if(!agMap[k])agMap[k]={name:x.name||k,rate:Number(x.rate)||0,cnt:0,amt:0,commission:0};
-        agMap[k].cnt+=Number(x.count)||0;agMap[k].amt+=Number(x.amount)||0;agMap[k].commission+=Number(x.commission)||0;
+        if(!agMap[k])agMap[k]={name:x.name||k,rate:dailyAgRateOf(x),cnt:0,amt:0,commission:0};
+        agMap[k].cnt+=Number(x.count)||0;agMap[k].amt+=Number(x.amount)||0;agMap[k].commission+=dailyAgCommOf(x);
       });
-    }else if((s.agencyId&&s.agencyId!=='AG0')||Number(s.commission)>0){
+    }else if((s.agencyId&&s.agencyId!=='AG0')||saleCommOf(s)>0){
       var k2=s.agencyId||s.agencyName||'기타';
-      if(!agMap[k2])agMap[k2]={name:s.agencyName||k2,rate:Number(s.agencyRate)||0,cnt:0,amt:0,commission:0};
-      agMap[k2].cnt+=1;agMap[k2].amt+=Number(s.total)||0;agMap[k2].commission+=Number(s.commission)||0;
+      if(!agMap[k2])agMap[k2]={name:s.agencyName||k2,rate:saleCommRateOf(s),cnt:0,amt:0,commission:0};
+      agMap[k2].cnt+=1;agMap[k2].amt+=Number(s.total)||0;agMap[k2].commission+=saleCommOf(s);
     }
   });
   for(var ak in agMap){if(agMap.hasOwnProperty(ak))ags.push(agMap[ak]);}
@@ -11033,7 +11210,7 @@ function buildPortalPayload(type,per){
   if(days<=62){
     for(var i=0;i<days;i++){
       var ds=iso(shift(sd,i)),rev=0,exp=0,cnt=0,fee=0,comm=0,mat=0;
-      (db.sales||[]).forEach(function(s){if(s.date===ds){rev+=Number(s.total)||0;cnt++;fee+=Number(s.fee)||0;comm+=Number(s.commission)||0;mat+=Number(s.cost)||0;}});
+      (db.sales||[]).forEach(function(s){if(s.date===ds){rev+=Number(s.total)||0;cnt++;fee+=Number(s.fee)||0;comm+=saleCommOf(s);mat+=Number(s.cost)||0;}});
       (db.expenses||[]).forEach(function(e){if(e.date===ds)exp+=Number(e.amount)||0;});
       series.push({date:ds,rev:rev,exp:exp,cnt:cnt,fee:fee,commission:comm,mat:mat});
     }
@@ -11714,12 +11891,15 @@ function saveSale(){
   if(total!==baseTotal)allocSaleTotal(lines,total,baseTotal);
   var fee=f.pay==='카드'?Math.round(total*db.settings.cardFee/100):0;
   var ag=curAgency();
-  var rate=Number(ag.rate)||0;
+  var rate=saleFormRate();
+  var cf=commSaveFields(null,ag,rate);
   var comm=Math.round(total*rate/100);
-  db.sales.push({id:uid(),ts:Date.now(),date:f.date,name:String(f.name||'').trim()||'(이름 없음)',chart:String(f.chart||'').trim(),
+  var nrec={id:uid(),ts:Date.now(),date:f.date,name:String(f.name||'').trim()||'(이름 없음)',chart:String(f.chart||'').trim(),
     pay:f.pay,lines:lines,total:total,baseTotal:baseTotal,totalMode:(f.totalMode==='manual'?'manual':'auto'),cost:cost,fee:fee,
-    agencyId:ag.id||'',agencyName:ag.name||'직접 내원 / 일반',agencyRate:rate,commission:comm,
-    lotConsumptions:lotConsumptions,stockDone:auto});
+    agencyId:ag.id||'',agencyName:ag.name||'직접 내원 / 일반',agencyRate:cf.agencyRate,commission:comm,
+    lotConsumptions:lotConsumptions,stockDone:auto};
+  if(cf.commissionRate!=null)nrec.commissionRate=cf.commissionRate;
+  db.sales.push(nrec);
   var low=[];
   if(auto){
     Object.keys(touched).forEach(function(code){
@@ -11732,7 +11912,7 @@ function saveSale(){
   }
   save('sales');
   view.cart=[];
-  f.name='';f.chart='';f.agencyId=defaultAgencyId();f.totalMode='manual';f.total=0;f.totalEdited=false;
+  f.name='';f.chart='';f.agencyId=defaultAgencyId();f.commRate='';f.totalMode='manual';f.total=0;f.totalEdited=false;
   render();
   var msg='매출 저장 '+won(total)+'원 · 재료원가 '+won(cost)+'원'+(fee?' · 카드수수료 '+won(fee):'')+(comm?' · 커미션 '+won(comm):'');
   if(shortMats.length)msg+=' · 재고부족 '+shortMats.slice(0,2).join(', ');
@@ -13910,6 +14090,8 @@ function onClick(e){
     case 'saleEditSave': saleEditSave(); break;
     case 'saleEditPay': if(view.saleEdit){var sep=el.getAttribute('data-v');if(PAYS.indexOf(sep)>=0){view.saleEdit.pay=sep;render();}} break;
     case 'saleEditAddAg': saleEditAddAg(); break;
+    case 'saleEditCommReset': saleEditCommReset(); break;
+    case 'saleCommReset': saleCommReset(); break;
     case 'saleEditDelAg': saleEditDelAg(Number(el.getAttribute('data-i'))); break;
     case 'saleEditAddLine': saleEditAddLine(); break;
     case 'saleEditDelLine': saleEditDelLine(Number(el.getAttribute('data-i'))); break;
@@ -14163,6 +14345,19 @@ function onInput(e){
       }
       else if(sef==='lineQty'){if(ed.lines[sei])ed.lines[sei].qty=String(t.value||'');}
       else if(sef==='lineVol'){if(ed.lines[sei])ed.lines[sei].vol=String(t.value||'');}
+      else if(sef==='commRate'){
+        ed.commRate=String(t.value==null?'':t.value);
+        var ecAg=agencyOf(ed.agencyId),ecDef=clamp(Number(ecAg&&ecAg.rate)||0,0,30);
+        var ecRaw=String(t.value==null?'':t.value).trim();
+        var ecVal=ecRaw===''||!isFinite(Number(ecRaw))?ecDef:clamp(Number(ecRaw),0,30);
+        var ecOv=Math.abs(ecVal-ecDef)>1e-9;
+        t.className=(ecOv?'ov':'');
+        var ecL=document.getElementById('saleECommLbl');
+        if(ecL)ecL.textContent='커미션율 (%)'+(ecOv?' · 기본값과 다름':'');
+        var ecN=document.getElementById('saleECommNote');
+        if(ecN)ecN.innerHTML=saleCommNoteHTML(ecVal,ecDef);
+      }
+      else if(sef==='agRate'){if(ed.agencies&&ed.agencies[sei])ed.agencies[sei].rate=String(t.value==null?'':t.value);}
       else if(sef==='agAmt'){
         if(ed.agencies&&ed.agencies[sei]){
           var seA=String(t.value||'').replace(/[^0-9]/g,'');
@@ -14231,6 +14426,8 @@ function onInput(e){
     }else if(dagf==='count'){
       var dcd=String(t.value||'').replace(/[^0-9]/g,'');
       ar4.count=dcd?String(parseInt(dcd,10)):'';
+    }else if(dagf==='rate'){
+      ar4.rate=String(t.value==null?'':t.value);
     }
     updateDailySummary();
     return;
@@ -14316,6 +14513,18 @@ function onInput(e){
   if(id==='bulkPaste'){bulkState().text=t.value;return;}
   if(id==='saleName'){view.form.sale.name=t.value;return;}
   if(id==='saleChart'){view.form.sale.chart=t.value;return;}
+  if(id==='saleCommRate'){
+    var sfr=view.form.sale;
+    sfr.commRate=String(t.value==null?'':t.value);
+    var sfrAg=curAgency(),sfrDef=clamp(Number(sfrAg.rate)||0,0,30),sfrVal=saleFormRate(),sfrOv=Math.abs(sfrVal-sfrDef)>1e-9;
+    t.className=(sfrOv?'ov':'');
+    var sfrL=document.getElementById('saleCommLbl');
+    if(sfrL)sfrL.textContent='커미션율 (%)'+(sfrOv?' · 기본값과 다름':'');
+    var sfrN=document.getElementById('saleCommNote');
+    if(sfrN)sfrN.innerHTML=saleCommNoteHTML(sfrVal,sfrDef);
+    updateReceipt();
+    return;
+  }
   if(id==='expMemo'){view.form.exp.memo=t.value;return;}
   if(id==='apprTitle'){view.appr.title=t.value;return;}
   if(id==='apprAmount'){
@@ -14429,8 +14638,30 @@ function onChange(e){
     if(ced){
       var csei=Number(t.getAttribute('data-i'));
       if(csef==='date')ced.date=t.value;
-      else if(csef==='agency')ced.agencyId=t.value;
-      else if(csef==='agId'){if(ced.agencies&&ced.agencies[csei])ced.agencies[csei].agencyId=t.value;}
+      else if(csef==='agency'){
+        ced.agencyId=t.value;
+        var cAg=agencyOf(t.value);
+        ced.commRate=String(clamp(Number(cAg&&cAg.rate)||0,0,30));
+        render();
+      }
+      else if(csef==='agId'){
+        if(ced.agencies&&ced.agencies[csei]){
+          ced.agencies[csei].agencyId=t.value;
+          var caAg=agencyOf(t.value);
+          ced.agencies[csei].rate=String(clamp(Number(caAg&&caAg.rate)||0,0,30));
+          render();
+        }
+      }
+      else if(csef==='agRate'){
+        if(ced.agencies&&ced.agencies[csei]){
+          var caDef=clamp(Number((agencyOf(ced.agencies[csei].agencyId)||{}).rate)||0,0,30);
+          var caRaw=String(t.value==null?'':t.value).trim();
+          var caVal=caRaw===''||!isFinite(Number(caRaw))?caDef:clamp(Number(caRaw),0,30);
+          ced.agencies[csei].rate=String(caVal);
+          t.value=String(caVal);
+          t.className='num'+(Math.abs(caVal-caDef)>1e-9?' ov':'');
+        }
+      }
       else if(csef==='lineCode'){
         var cln=ced.lines&&ced.lines[csei];
         if(cln){
@@ -14484,7 +14715,24 @@ function onChange(e){
   if(t.hasAttribute&&t.hasAttribute('data-dag')){
     var dags=dailyState();
     var dagi2=Number(t.getAttribute('data-i'));
-    if(dags.agencies[dagi2]&&t.getAttribute('data-dag')==='agencyId'){dags.agencies[dagi2].agencyId=t.value;updateDailySummary();}
+    var dagf2=t.getAttribute('data-dag');
+    if(dags.agencies[dagi2]&&dagf2==='agencyId'){
+      dags.agencies[dagi2].agencyId=t.value;
+      var dnew=agencyOf(t.value);
+      dags.agencies[dagi2].rate=String(clamp(Number(dnew&&dnew.rate)||0,0,30));
+      render();return;
+    }
+    if(dags.agencies[dagi2]&&dagf2==='rate'){
+      var dagAg=agencyOf(dags.agencies[dagi2].agencyId);
+      var dagDef=clamp(Number(dagAg&&dagAg.rate)||0,0,30);
+      var dgr=String(t.value==null?'':t.value).trim();
+      var dgn=dgr===''||!isFinite(Number(dgr))?dagDef:clamp(Number(dgr),0,30);
+      dags.agencies[dagi2].rate=String(dgn);
+      t.value=String(dgn);
+      t.className='num'+(Math.abs(dgn-dagDef)>1e-9?' ov':'');
+      updateDailySummary();
+      return;
+    }
     return;
   }
   if(id==='wizFile'){if(t.files&&t.files[0])wizHandleFile(t.files[0]);return;}
@@ -14496,7 +14744,27 @@ function onChange(e){
   if(id==='vendSort'){view.vendSort=t.value||'default';view.vendMore=false;refreshVendList();return;}
   if(id==='commMonth'){commMonthSet(t.value);return;}
   if(id==='mealMon'){var mvm=String(t.value||'');if(/^\d{4}-\d{2}$/.test(mvm)){view.mealMon=mvm;view.mealEdit='';render();}return;}
-  if(id==='saleAgency'){view.form.sale.agencyId=t.value;render();return;}
+  if(id==='saleAgency'){
+    var sfv=view.form.sale;
+    sfv.agencyId=t.value;
+    var sAg=agencyOf(t.value);
+    sfv.commRate=String(clamp(Number(sAg&&sAg.rate)||0,0,30));
+    render();return;
+  }
+  if(id==='saleCommRate'){
+    var fsc=view.form.sale,defc=clamp(Number(curAgency().rate)||0,0,30);
+    var rawc=String(t.value==null?'':t.value).trim();
+    var vc=rawc===''||!isFinite(Number(rawc))?defc:clamp(Number(rawc),0,30);
+    fsc.commRate=String(vc);t.value=String(vc);
+    var ovc=Math.abs(vc-defc)>1e-9;
+    t.className=(ovc?'ov':'');
+    var lcb=document.getElementById('saleCommLbl');
+    if(lcb)lcb.textContent='커미션율 (%)'+(ovc?' · 기본값과 다름':'');
+    var ncb=document.getElementById('saleCommNote');
+    if(ncb)ncb.innerHTML=saleCommNoteHTML(vc,defc);
+    updateReceipt();
+    return;
+  }
   if(id==='buyMaterial'){view.form.buy.materialId=t.value;var bm=itemOf(t.value);if(bm){view.form.buy.cost=bm.price;view.form.buy.costCode=bm.code;}render();return;}
   if(id==='buyDate'){view.form.buy.date=t.value;return;}
   if(id==='buyVendor'){view.form.buy.vendorId=t.value;render();return;}
