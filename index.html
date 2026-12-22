@@ -975,6 +975,21 @@ body.wz-open{overflow:hidden}
 .prm-total{margin-top:8px;border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:var(--chip);font-size:11px;color:var(--sub);line-height:1.6;word-break:keep-all}
 .prm-total b{color:var(--ink)}
 .prm-total .tot{font-size:13px;font-weight:800;color:var(--teal-ink)}
+/* 수가 적용일 예약·이력 (시술 수정 폼) · 시술 카드 예정 배지·과거 이력 접힘 */
+.prh{margin-top:9px;border:1px solid var(--line);border-radius:10px;padding:8px;background:var(--chip)}
+.prh-h{display:flex;align-items:baseline;gap:6px;flex-wrap:wrap}
+.prh-h b{font-size:11.5px;color:var(--ink)}
+.prh-h .cnt{font-size:9.8px;color:var(--sub);line-height:1.45;word-break:keep-all}
+.prh-rows{display:flex;flex-direction:column;gap:6px;margin-top:7px}
+.prh-row{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,.85fr) minmax(0,1.2fr) auto;gap:6px;align-items:end;border:1px solid var(--line);border-radius:10px;padding:7px;background:var(--card)}
+.prh-row .fld{margin:0}
+.prh-row .fld span{font-size:9.5px;color:var(--sub)}
+.prh-row input{width:100%;min-width:0;padding:6px 7px;font-size:11.5px}
+@media (max-width:560px){.prh-row{grid-template-columns:1fr 1fr auto}.prh-row .fld:nth-child(3){grid-column:1 / -1}}
+.proc-ph{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}
+details.prh-past{margin-top:5px;font-size:10.5px;color:var(--sub)}
+details.prh-past summary{cursor:pointer;font-weight:700;color:var(--sub)}
+details.prh-past .prh-log{margin-top:3px;line-height:1.6}
 /* 시술 엑셀 일괄 업로드 미리보기 — 재료 매칭 상태 */
 .prb-mat{display:inline-block;margin:0 5px 2px 0;white-space:nowrap}
 .prb-mat b{color:var(--ink)}
@@ -1560,7 +1575,7 @@ var SEED_APPROVALS=[
    ⚙ 설정 [🏥 디아르 실데이터 불러오기]로 엑셀 업로드 없이 한 번에 채웁니다.
    결재·이체 요청은 실제 운영용이므로 넣지 않습니다(빈 상태로 시작). */
 
-var DEFAULT_SETTINGS={hospital:'우리 클리닉',cardFee:2.5,fixedCost:9500000,autoStock:true,otUnit:10,otMode:'수당',mealMode:'근무일',mealRate:10000,compLeaveMultiplier:1.5,nurseQuickProcs:[]};
+var DEFAULT_SETTINGS={hospital:'우리 클리닉',cardFee:2.5,fixedCost:9500000,autoStock:true,otUnit:10,otMode:'수당',mealMode:'근무일',mealRate:10000,compLeaveMultiplier:1.5,nurseQuickProcs:[],saleQuickProcs:[]};
 
 /* =========================================================================
    2. 공통 유틸
@@ -2068,6 +2083,15 @@ function normalize(k,v){
         });
         s.nurseQuickProcs=nqp;
       }
+      /* 매출 입력 빠른선택 — 관리자 설정 시술 코드 배열. 중복·빈값 제거(삭제된 시술 코드는 조회 시 무시) */
+      if(Array.isArray(v.saleQuickProcs)){
+        var sqp=[],sqSeen={};
+        v.saleQuickProcs.forEach(function(x){
+          var c=String(x==null?'':x).trim().slice(0,40);
+          if(!c||sqSeen[c])return;sqSeen[c]=1;sqp.push(c);
+        });
+        s.saleQuickProcs=sqp;
+      }
     }
     return s;
   }
@@ -2132,6 +2156,26 @@ function normalize(k,v){
       var pcat=String(p.cat==null?'':p.cat).trim().slice(0,20);
       if(pcat)p.cat=pcat;else delete p.cat;
       p.price=Math.max(0,Number(p.price)||0);
+      /* 수가 적용일 예약·이력(priceHistory) — [{effectiveDate:'YYYY-MM-DD', price:number, memo?:string}]
+         적용일 오름차순 정렬, 같은 날짜는 마지막 항목으로 교체, 잘못된 날짜·빈 값은 제거 */
+      if(Array.isArray(p.priceHistory)){
+        var ph=[],phIdx={};
+        p.priceHistory.forEach(function(h){
+          if(!h||typeof h!=='object')return;
+          var hd=String(h.effectiveDate==null?'':h.effectiveDate).trim().slice(0,10);
+          if(!validISODate(hd))return;
+          var hpn=Number(h.price);
+          if(h.price==null||h.price===''||!isFinite(hpn))return;
+          var hp=Math.max(0,Math.round(hpn));
+          var rec={effectiveDate:hd,price:hp};
+          var hm=String(h.memo==null?'':h.memo).trim().slice(0,60);
+          if(hm)rec.memo=hm;
+          if(Object.prototype.hasOwnProperty.call(phIdx,hd))ph[phIdx[hd]]=rec;
+          else{phIdx[hd]=ph.length;ph.push(rec);}
+        });
+        ph.sort(function(a,b){return a.effectiveDate<b.effectiveDate?-1:(a.effectiveDate>b.effectiveDate?1:0);});
+        if(ph.length)p.priceHistory=ph;else delete p.priceHistory;
+      } else delete p.priceHistory;
       p.qty=Math.max(0,Number(p.qty)||0);
       p.sub=Math.max(0,Number(p.sub)||0);
       /* 다중 재료 구성(mats) — [{item, qty}] 를 보존하고 첫 재료를 기존 단일 필드(item/qty)와 맞춘다 */
@@ -2591,9 +2635,48 @@ function procStep(p){
   var st=roundQty(procDefVol(p)/base);
   return st>0?st:1;
 }
-/* 기본 1회 판매가 — 기준용량 단가 × 기본 1회 비율 (8,840,000 × 600/2400 = 2,210,000) */
-function procDefPrice(p){
-  var pr=Number(p&&p.price)||0;
+/* ---------- 시술 수가 적용일(예약·변경 이력) ----------
+   proc.priceHistory = [{effectiveDate:'YYYY-MM-DD', price:number, memo?:string}] 적용일 오름차순.
+   procPriceAt(proc, dateStr): dateStr(없으면 오늘) 이하의 effectiveDate 중 가장 최근 항목의 price.
+   해당 이력이 없으면 기본 proc.price — 이력이 없는 기존 시술은 기존과 100% 동일하게 동작한다. */
+function procPriceAt(proc, dateStr){
+  if(!proc)return 0;
+  var d=String(dateStr==null||dateStr===''?todayStr():dateStr).slice(0,10);
+  if(!validISODate(d))d=todayStr();
+  var hist=Array.isArray(proc.priceHistory)?proc.priceHistory:[];
+  var best=null,bestD='';
+  for(var i=0;i<hist.length;i++){
+    var h=hist[i];if(!h)continue;
+    var hd=String(h.effectiveDate==null?'':h.effectiveDate).slice(0,10);
+    if(!validISODate(hd))continue;
+    if(hd<=d&&(!best||hd>=bestD)){best=h;bestD=hd;}
+  }
+  if(best)return Math.max(0,Number(best.price)||0);
+  return Math.max(0,Number(proc.price)||0);
+}
+function procPriceFuture(proc, dateStr){
+  var d=String(dateStr==null||dateStr===''?todayStr():dateStr).slice(0,10);
+  if(!validISODate(d))d=todayStr();
+  var hist=(proc&&Array.isArray(proc.priceHistory))?proc.priceHistory:[];
+  return hist.filter(function(h){return h&&validISODate(h.effectiveDate)&&h.effectiveDate>d;})
+    .sort(function(a,b){return a.effectiveDate<b.effectiveDate?-1:1;});
+}
+function procPricePast(proc, dateStr){
+  var d=String(dateStr==null||dateStr===''?todayStr():dateStr).slice(0,10);
+  if(!validISODate(d))d=todayStr();
+  var hist=(proc&&Array.isArray(proc.priceHistory))?proc.priceHistory:[];
+  return hist.filter(function(h){return h&&validISODate(h.effectiveDate)&&h.effectiveDate<=d;})
+    .sort(function(a,b){return a.effectiveDate>b.effectiveDate?-1:1;});
+}
+/* 매출 입력 화면에서 선택한 매출 날짜 (수가 적용일 판정 기준) */
+function salePriceDate(){
+  var f=view&&view.form&&view.form.sale;
+  var d=String(f&&f.date||'').slice(0,10);
+  return validISODate(d)?d:todayStr();
+}
+/* 기본 1회 판매가 — 해당 날짜 유효 수가 × 기본 1회 비율 (8,840,000 × 600/2400 = 2,210,000) */
+function procDefPrice(p, dateStr){
+  var pr=procPriceAt(p, dateStr);
   return Math.round(pr*procStep(p));
 }
 /* 실제 용량 → 매출 수량 (600샷 → 0.25팁) */
@@ -3048,10 +3131,10 @@ function cartLineCost(l){
   }
   return 0;
 }
-function cartLineBaseAmt(l){
+function cartLineBaseAmt(l, dateStr){
   if(!l)return 0;
   var p=procOf(l.code);
-  if(p)return Math.round((Number(p.price)||0)*(l.qty||1));
+  if(p)return Math.round(procPriceAt(p, dateStr||salePriceDate())*(l.qty||1));
   if(l.matCode){
     var m=itemOf(l.matCode);
     if(!m)return Number(l.amt)||0;
@@ -3059,6 +3142,15 @@ function cartLineBaseAmt(l){
     return Math.round((Number(m.price)||0)/cap*(Number(l.useUnits)||0)*(l.qty||1));
   }
   return Number(l.amt)||0;
+}
+/* 매출 날짜가 바뀌면 — 사용자가 금액을 직접 수정하지 않은 줄(edited 아님)만 그 날짜의 유효 수가로 다시 계산 */
+function saleRepriceCart(dateStr){
+  var d=validISODate(String(dateStr||''))?String(dateStr).slice(0,10):todayStr();
+  (view.cart||[]).forEach(function(l){
+    if(!l||l.edited)return;
+    var p=procOf(l.code);
+    if(p)l.amt=cartLineBaseAmt(l,d);
+  });
 }
 function cartBaseAmt(){
   var s=0;
@@ -4542,7 +4634,7 @@ function paneSales(){
    +'<div class="cols">'
    +'<div class="col">'+cardVisit(f)+cardChips()+crmCard()+'</div>'
    +'<div class="col col-side">'+cardReceipt()+cardRecent()+'</div>'
-   +'</div></section>';
+   +'</div></section>'+(saleQSState().open&&canSetSaleQuick()?saleQsModalHTML():'');
 }
 function cardVisit(f){
   var charts=db.sales.slice().sort(byNew).slice(0,25).map(function(s){
@@ -4580,42 +4672,118 @@ function listQMatch(text,q){
   for(var i=0;i<toks.length;i++){if(toks[i]&&hay.indexOf(toks[i])<0)return false;}
   return true;
 }
-/* 빠른 선택: 핵심 시술 8종 계열만 노출하고, 나머지는 검색창으로 찾는다 */
-var QUICK_PROC_KEYS=['울쎄라','써마지','아이써마지','제오민','엘러간','리투오','리투오파인','리쥬란힐러'];
-function procQuickKey(p){
-  var n=String(p&&p.name||'').replace(/\s+/g,'').toLowerCase();
-  if(!n)return -1;
-  for(var i=0;i<QUICK_PROC_KEYS.length;i++){
-    if(n.indexOf(QUICK_PROC_KEYS[i])===0)return i;
-  }
-  return -1;
+/* ---------- 매출 입력 빠른 선택 (db.settings.saleQuickProcs — 시술 코드 배열, 관리자 설정) ----------
+   간호팀 nurseQuickProcs 와 같은 패턴. 하드코딩된 고정 칩 없이 사용자가 직접 고른 시술만 노출한다. */
+function saleQuickProcs(){
+  var out=[],seen={};
+  var ids=(db.settings&&Array.isArray(db.settings.saleQuickProcs))?db.settings.saleQuickProcs:[];
+  ids.forEach(function(code){
+    var c=String(code==null?'':code).trim();
+    if(!c||seen[c])return;seen[c]=1;
+    var p=procOf(c);if(p)out.push(p);
+  });
+  return out;
 }
-function isQuickProc(p){return procQuickKey(p)>=0;}
-function quickProcs(){
-  var out=[];
-  (db.procedures||[]).forEach(function(p,i){var k=procQuickKey(p);if(k>=0)out.push({p:p,k:k,i:i});});
-  out.sort(function(a,b){return a.k-b.k||a.i-b.i;});
-  return out.map(function(x){return x.p;});
+function canSetSaleQuick(){return isAdmin();}
+function saleQSState(){
+  if(!view.saleQS||typeof view.saleQS!=='object')view.saleQS={open:false,q:'',sel:{}};
+  var s=view.saleQS;
+  if(!s.sel||typeof s.sel!=='object'||Array.isArray(s.sel))s.sel={};
+  if(s.q==null)s.q='';
+  return s;
+}
+function saleQsMatches(){
+  var s=saleQSState(),q=String(s.q||'').trim();
+  return (db.procedures||[]).filter(function(p){return listQMatch(p.name+' '+p.code+' '+(p.cat||''),q);});
+}
+function saleQsPickCount(){
+  var s=saleQSState(),c=0;
+  (db.procedures||[]).forEach(function(p){if(s.sel&&s.sel[p.code])c++;});
+  return c;
+}
+function saleQsRowsHTML(){
+  var s=saleQSState(),list=saleQsMatches();
+  if(!list.length)return '<div class="nqs-none">찾은 시술이 없습니다.<br>다른 이름·분류·코드로 검색해 주세요.</div>';
+  return list.map(function(p){
+    var on=!!(s.sel&&s.sel[p.code]);
+    return '<label class="nqs-row"><input type="checkbox" data-sqs-pick="'+esc(p.code)+'"'+(on?' checked':'')+'><span class="nqs-nm">'+esc(p.name)+'</span>'+(p.cat?'<span class="badge cat">'+esc(p.cat)+'</span>':'')+'<span class="nqs-code num">'+esc(p.code)+'</span></label>';
+  }).join('');
+}
+function saleQsMetaHTML(){
+  var s=saleQSState(),q=String(s.q||'').trim();
+  return '선택 <b id="saleQsPickN">'+saleQsPickCount()+'</b>종 · 전체 '+(db.procedures||[]).length+'종'+(q?(' · 검색 '+saleQsMatches().length+'종'):'');
+}
+function refreshSaleQs(){
+  var s=saleQSState();
+  var l=document.getElementById('saleQsList');if(l)l.innerHTML=saleQsRowsHTML();
+  var m=document.getElementById('saleQsMeta');if(m)m.innerHTML=saleQsMetaHTML();
+  var cl=document.getElementById('saleQsQClear');if(cl)cl.hidden=!String(s.q||'').trim();
+  var inp=document.getElementById('saleQsQ');if(inp&&inp.value!==String(s.q||''))inp.value=String(s.q||'');
+}
+function saleQsModalHTML(){
+  var s=saleQSState(),q=String(s.q||'');
+  return '<div class="nqs-mask" id="saleQsModal"><div class="nqs-panel" role="dialog" aria-modal="true" aria-label="매출 빠른선택 설정">'
+   +'<div class="nqs-h"><b>⚙️ 빠른선택 설정</b><button class="x" type="button" data-act="saleQsClose" aria-label="빠른선택 설정 닫기">✕</button></div>'
+   +'<div class="nqs-body">'
+   +'<p class="note">자주 쓰는 시술을 체크해 저장하면 매출 입력 화면 [시술 선택]에 <b>빠른선택</b> 버튼으로 먼저 보입니다. 여기 없는 시술은 시술명 검색으로 찾을 수 있습니다.</p>'
+   +'<div class="psearch"><input type="text" id="saleQsQ" data-sqs="1" value="'+esc(q)+'" placeholder="시술명·분류·코드 검색 (예: 울쎄라, 레이저, STD48)" autocomplete="off" spellcheck="false" aria-label="빠른선택 시술 검색"><button class="x" type="button" id="saleQsQClear" data-act="saleQsQClear" aria-label="검색어 지우기"'+(q?'':' hidden')+'>✕</button></div>'
+   +'<div class="nqs-meta" id="saleQsMeta">'+saleQsMetaHTML()+'</div>'
+   +'<div class="nqs-list" id="saleQsList">'+saleQsRowsHTML()+'</div>'
+   +'</div>'
+   +'<div class="nqs-foot"><button class="mini" type="button" data-act="saleQsClear">전체 해제</button><span class="sp"></span>'
+   +'<button class="mini" type="button" data-act="saleQsClose">취소</button>'
+   +'<button class="btn-teal" type="button" data-act="saleQsSave">저장</button></div>'
+   +'</div></div>';
+}
+function saleQsOpen(){
+  if(!canSetSaleQuick()){toast('빠른선택 설정은 관리자만 할 수 있습니다','warn');return false;}
+  var s=saleQSState();
+  s.sel={};
+  saleQuickProcs().forEach(function(p){s.sel[p.code]=true;});
+  s.q='';s.open=true;
+  render();
+  return true;
+}
+function saleQsClose(){var s=saleQSState();s.open=false;s.q='';render();}
+function saleQsClear(){var s=saleQSState();s.sel={};refreshSaleQs();}
+function saleQsQClear(){var s=saleQSState();s.q='';var i=document.getElementById('saleQsQ');if(i)i.value='';refreshSaleQs();}
+function saleQsToggle(code,on){var s=saleQSState();if(!s.sel)s.sel={};if(on)s.sel[code]=true;else delete s.sel[code];}
+function saleQsSave(){
+  if(!canSetSaleQuick()){toast('빠른선택 설정은 관리자만 저장할 수 있습니다','warn');return null;}
+  var s=saleQSState(),arr=[];
+  (db.procedures||[]).forEach(function(p){if(s.sel&&s.sel[p.code])arr.push(p.code);});
+  if(!db.settings)db.settings={};
+  db.settings.saleQuickProcs=arr;
+  save('settings');
+  s.open=false;s.q='';
+  render();
+  toast('매출 빠른선택 '+arr.length+'종을 저장했습니다','ok');
+  return arr;
 }
 function chipProcs(){
   var q=chipQuery();
-  if(!q)return quickProcs();
+  if(!q)return saleQuickProcs();
   return db.procedures.filter(function(p){return listQMatch(p.name+' '+p.code,q);});
 }
 function chipBtnHTML(p){
-  return '<button class="chip" type="button" data-act="addProc" data-code="'+esc(p.code)+'"><span class="n">'+esc(p.name)+'</span><span class="p num">'+won(procDefPrice(p))+'</span></button>';
+  return '<button class="chip" type="button" data-act="addProc" data-code="'+esc(p.code)+'"><span class="n">'+esc(p.name)+'</span><span class="p num">'+won(procDefPrice(p, salePriceDate()))+'</span></button>';
 }
 function chipsInnerHTML(){
   if(!db.procedures.length){
     return '<div class="empty"><b>등록된 시술이 없습니다.</b><span>엑셀 초기세팅이나 직접 입력으로 시작해 보세요.</span><div class="guide-act"><button class="mini plus" type="button" data-act="wizOpen" data-target="procedures">📥 시술·수가 엑셀 초기세팅</button></div></div>';
   }
   var q=chipQuery(),list=chipProcs();
+  var canSet=canSetSaleQuick();
+  var setBtn=canSet?'<button class="mini plus nqs-open-btn" type="button" data-act="saleQsOpen">⚙️ 빠른선택 설정하기</button>':'';
   if(!q){
     if(!list.length){
-      return '<div class="chipnone"><b>빠른 선택 시술이 없습니다</b><br>위 검색창에서 시술 이름을 검색해 담아 주세요.</div>';
+      return '<div class="nqs-empty"><div class="chipnone"><b>등록된 빠른선택이 없습니다.</b><br>'
+       +(canSet?'아래 ⚙️ 빠른선택 설정하기로 자주 쓰는 시술을 추가해 주세요.':'관리자가 빠른선택을 설정하면 여기에 표시됩니다. 위 시술명 검색에서 찾아 담아 주세요.')
+       +'</div>'+(setBtn?'<div class="nqs-empty-act">'+setBtn+'</div>':'')+'</div>';
     }
-    return '<div class="chips-title">빠른 선택</div><div class="chips">'+list.map(chipBtnHTML).join('')+'</div>'
-     +'<div class="chipmore">여기 없는 시술은 위 <b>시술명 검색</b> 창에서 이름으로 찾아 담으세요.</div>';
+    return '<div class="nqs-bar"><span class="nqs-cnt">빠른선택 '+list.length+'종</span>'+setBtn+'</div>'
+     +'<div class="chips">'+list.map(chipBtnHTML).join('')+'</div>'
+     +'<div class="chipmore">목록에 없는 시술은 위 <b>시술명 검색</b> 창에서 이름으로 찾아 담으세요.</div>';
   }
   if(!list.length){
     return '<div class="chipnone"><b>찾은 시술이 없습니다</b><br>다른 이름으로 찾아보거나 검색어를 지워 주세요.</div>';
@@ -4624,7 +4792,7 @@ function chipsInnerHTML(){
 }
 function chipMetaText(){
   var q=chipQuery(),total=(db.procedures||[]).length,shown=chipProcs().length;
-  if(!q)return total?('빠른 선택 '+shown+'종 · 전체 '+total+'종 · 다른 시술은 검색으로'):'';
+  if(!q)return total?(shown?('빠른 선택 '+shown+'종 · 전체 '+total+'종 · 다른 시술은 검색으로'):('빠른 선택 없음 · 전체 '+total+'종 · 시술명 검색 또는 ⚙️ 빠른선택 설정')):'';
   return '찾은 시술 '+shown+'종 / 전체 '+total+'종';
 }
 function cardChips(){
@@ -4639,7 +4807,7 @@ function cardChips(){
    +'</div>'
    +'<div class="chipmeta" id="procQMeta">'+esc(chipMetaText())+'</div>'
    +'<div class="chipwrap" id="chipWrap">'+chipsInnerHTML()+'</div>'
-   +'<p class="note">같은 시술을 다시 누르면 수량이 올라갑니다. 금액은 아래 영수증의 <b>총 수납액</b> 칸에서 한 번에 고칠 수 있습니다.</p></div>';
+   +'<p class="note">같은 시술을 다시 누르면 수량이 올라갑니다. 수가는 선택한 <b>매출 날짜</b>에 적용되는 수가로 계산되고, 금액은 아래 영수증의 <b>총 수납액</b> 칸에서 한 번에 고칠 수 있습니다.</p></div>';
 }
 function refreshChipList(){
   var w=document.getElementById('chipWrap');
@@ -5319,7 +5487,7 @@ function crmBuildCart(parsed){
     if(it.matchType==='procedure'){
       var p=procOf(it.matchCode);
       if(!p)return;
-      var qty=it.matchQty||1,base=Math.round((Number(p.price)||0)*qty);
+      var qty=it.matchQty||1,base=Math.round(procPriceAt(p, salePriceDate())*qty);
       crmMergeCart(cart,{code:p.code,name:p.name,qty:qty,amt:base,baseAmt:base,edited:false,matCode:'',useUnits:0});
     }else if(it.matchType==='material'){
       var m=itemOf(it.matchCode);
@@ -5404,7 +5572,8 @@ function dailyBaseLines(d){
     var c=Math.max(0,Math.round(Number(d.counts[p.code])||0));
     if(c<=0)return;
     var st=procStep(p);
-    out.push({code:p.code,name:p.name,qty:c,price:Number(p.price)||0,base:Math.round((Number(p.price)||0)*st*c)});
+    var upx=procPriceAt(p,d.date||todayStr());
+    out.push({code:p.code,name:p.name,qty:c,price:upx,base:Math.round(upx*st*c)});
   });
   (d.free||[]).forEach(function(f){
     var c=Math.max(0,Math.round(Number(f.count)||0));
@@ -5516,7 +5685,7 @@ function dailyModeHTML(){
     var cnt=d.counts[p.code]||'';
     var m=p.item?itemOf(p.item):null;
     var sub=(m&&Number(p.qty)>0)?(' · 1회 '+esc(useVol(m,p.qty))+' 차감'):'';
-    return '<div class="drow"><div class="dn"><b>'+esc(p.name)+'</b><span class="num">'+won(p.price)+'원'+sub+'</span></div>'
+    return '<div class="drow"><div class="dn"><b>'+esc(p.name)+'</b><span class="num">'+won(procPriceAt(p,d.date||todayStr()))+'원'+sub+'</span></div>'
       +'<div class="dc"><input type="number" inputmode="numeric" min="0" step="1" placeholder="0" data-dcount="'+esc(p.code)+'" value="'+esc(cnt)+'" aria-label="'+esc(p.name)+' 건수"><span>건</span></div></div>';
   }).join('');
   var freeBody=(d.free||[]).map(function(f,i){
@@ -5859,7 +6028,7 @@ function bulkRowOf(r,map,defDate){
   var qty=roundQty(perQty*cnt);
   var units=roundQty(perUnits*cnt);
   var amtN=wzNum(bulkCellOf(r,map,'amt'));
-  var amt=amtN>0?Math.round(amtN):(hit?Math.round((Number(hit.price)||0)*qty):0);
+  var amt=amtN>0?Math.round(amtN):(hit?Math.round(procPriceAt(hit,date)*qty):0);
   var pay=bulkPayOf(bulkCellOf(r,map,'pay'));
   var agRaw=bulkCellOf(r,map,'agency');
   var ag=bulkMatchAgency(agRaw);
@@ -6458,7 +6627,8 @@ function saleEditHTML(s){
       h+='<option value="">— 시술을 선택하세요 —</option>';
     }
     db.procedures.forEach(function(pr){
-      h+='<option value="'+esc(pr.code)+'"'+(pr.code===code?' selected':'')+'>'+esc(pr.name)+(Number(pr.price)>0?' · '+won(pr.price)+'원':'')+'</option>';
+      var epr=procPriceAt(pr,d.date);
+      h+='<option value="'+esc(pr.code)+'"'+(pr.code===code?' selected':'')+'>'+esc(pr.name)+(epr>0?' · '+won(epr)+'원':'')+'</option>';
     });
     h+='</select>';
     if(useVol){
@@ -6559,9 +6729,9 @@ function saleEditSave(){
       var origQty=Number(ol.qty)||0;
       if(ol.baseAmt!=null&&Number(ol.baseAmt)>0&&origQty>0)w=Math.round(Number(ol.baseAmt)*qty/origQty);
       else if(Number(ol.amt)>0&&origQty>0)w=Math.round(Number(ol.amt)*qty/origQty);
-      else if(p)w=Math.round((Number(p.price)||0)*(isDaily?procStep(p):1)*qty);
+      else if(p)w=Math.round(procPriceAt(p,d.date)*(isDaily?procStep(p):1)*qty);
     }else if(p){
-      w=Math.round((Number(p.price)||0)*(isDaily?procStep(p):1)*qty);
+      w=Math.round(procPriceAt(p,d.date)*(isDaily?procStep(p):1)*qty);
     }
     if(!(w>=0))w=0;
     nl.baseAmt=w;nl.amt=w;
@@ -7227,7 +7397,7 @@ function nursePushPending(){
       }
     });
     var lineCost=Math.round(matCost+subPer*qty);
-    var baseAmt=Math.round((Number(p.price)||0)*qty);
+    var baseAmt=Math.round(procPriceAt(p, todayStr())*qty);
     lines.push({code:p.code,name:p.name,qty:qty,vol:vol,baseAmt:baseAmt,amt:baseAmt,cost:lineCost,matCode:'',useUnits:0});
     totalCost+=lineCost;
   });
@@ -7437,7 +7607,7 @@ function nurseProcCardsHTML(){
 }
 function procCardNurse(p){
   var ms=procMats(p);
-  var priceRow=canViewCost()?('<div class="proc-f ro">'+roFld('수가 (원)','<span class="num">'+won(p.price)+'</span>원')+'</div>'):'';
+  var priceRow=canViewCost()?('<div class="proc-f ro">'+roFld('수가 (원)','<span class="num">'+won(procPriceAt(p,todayStr()))+'</span>원')+'</div>'):'';
   var conv='';
   if(ms.length){
     conv='<div class="prm-rows">'+ms.map(function(r,i){
@@ -7475,7 +7645,7 @@ function paneSalesDesk(){
    +'<div class="cols">'
    +'<div class="col">'+cardVisit(f)+cardChips()+'</div>'
    +'<div class="col col-side">'+cardReceipt()+cardRecent()+'</div>'
-   +'</div></section>';
+   +'</div></section>'+(saleQSState().open&&canSetSaleQuick()?saleQsModalHTML():'');
 }
 function paneSales(){
   if(view.confirmPendingId)return panePendingConfirm();
@@ -7491,7 +7661,7 @@ function paneSales(){
    +'<div class="cols">'
    +'<div class="col">'+cardVisit(f)+cardChips()+crmCard()+'</div>'
    +'<div class="col col-side">'+cardReceipt()+cardRecent()+'</div>'
-   +'</div></section>';
+   +'</div></section>'+(saleQSState().open&&canSetSaleQuick()?saleQsModalHTML():'');
 }
 
 /* =========================================================================
@@ -9142,21 +9312,23 @@ function procStockSection(){
 }
 /* ---------- 새 시술 추가 · 수정 폼 (다중 재료 · 재료 없이 등록) ---------- */
 function blankNewProc(){
-  return {code:'',name:'',cat:'',price:'',sub:'',noMat:false,mats:[{item:'',qty:'',q:''}]};
+  return {code:'',name:'',cat:'',price:'',sub:'',noMat:false,mats:[{item:'',qty:'',q:''}],priceHistory:[]};
 }
 function procDraft(){
   if(!view.form.newProc)view.form.newProc=blankNewProc();
   var f=view.form.newProc;
   if(!Array.isArray(f.mats)||!f.mats.length)f.mats=[{item:'',qty:'',q:''}];
   f.mats.forEach(function(r){if(r&&r.q==null)r.q='';});
+  if(!Array.isArray(f.priceHistory))f.priceHistory=[];
   return f;
 }
 function procEditDraft(p){
   var ms=procMats(p);
   var rows=ms.length?ms.map(function(r){return {item:r.item,qty:String(r.qty),q:''};}):[{item:'',qty:'',q:''}];
+  var ph=(Array.isArray(p.priceHistory)?p.priceHistory:[]).map(function(h){return {effectiveDate:String(h&&h.effectiveDate||''),price:String(Number(h&&h.price)||0),memo:String(h&&h.memo||'')};});
   return {code:p.code,name:p.name||'',cat:p.cat||'',price:String(Number(p.price)||0),sub:String(Number(p.sub)||0),
     defVol:(Number(p.defVol)>0?String(p.defVol):''),
-    noMat:!ms.length,mats:rows};
+    noMat:!ms.length,mats:rows,priceHistory:ph};
 }
 function procNewOpen(code){
   view.stockView='procs';
@@ -9372,6 +9544,52 @@ function procCatList(){
   (db.procedures||[]).forEach(function(p){add(p.cat);});
   return cats;
 }
+/* ---------- 수가 적용일 예약·이력 (관리자 수가 영역 전용 · 간호팀 화면 비노출) ---------- */
+function procHisRowHTML(r,i){
+  return '<div class="prh-row" id="prhRow'+i+'">'
+   +'<label class="fld"><span>적용 시작일</span><input type="date" id="prhDate'+i+'" data-prhdate="'+i+'" value="'+esc(r.effectiveDate||'')+'" aria-label="수가 적용 시작일 '+(i+1)+'"></label>'
+   +'<label class="fld"><span>변경 수가 (원)</span><input type="text" inputmode="numeric" id="prhPrice'+i+'" data-prhprice="'+i+'" value="'+(digits(r.price)?won(digits(r.price)):'')+'" placeholder="예: 400000" aria-label="변경 수가 '+(i+1)+'"></label>'
+   +'<label class="fld"><span>메모 (선택)</span><input type="text" id="prhMemo'+i+'" data-prhmemo="'+i+'" maxlength="60" value="'+esc(r.memo||'')+'" placeholder="예: 신년 개편 / 이벤트" aria-label="수가 변경 메모 '+(i+1)+'"></label>'
+   +'<button class="x" type="button" data-act="procHisDel" data-i="'+i+'" aria-label="수가 적용일 행 삭제">✕</button>'
+   +'</div>';
+}
+function procHisSectionHTML(){
+  var f=procDraft();
+  var rows=f.priceHistory||[];
+  return '<div class="prh" id="procHisBox">'
+   +'<div class="prh-h"><b>📅 수가 적용일 예약 / 변경 이력</b><span class="cnt">적용 시작일이 되면 그 날짜 이후 매출 입력·일일 마감·수납에 자동 적용됩니다 (미래 날짜 예약 가능)</span></div>'
+   +'<div class="prh-rows" id="prhRows">'+(rows.length?rows.map(procHisRowHTML).join(''):'<p class="prm-none" style="margin:0">예약된 적용일이 없습니다. [＋ 수가 적용일 추가]로 적용 시작일과 변경 수가를 넣어 주세요.</p>')+'</div>'
+   +'<div style="margin-top:6px"><button class="mini plus" type="button" data-act="procHisAdd">＋ 수가 적용일 추가</button></div>'
+   +'<p class="note" style="margin:6px 0 0">오늘 이후 날짜로 예약하면 그 날부터 매출·수납에 새 수가가 자동 적용됩니다. 적용일이 지난 이력은 과거 매출 금액을 바꾸지 않고, 이미 저장된 매출은 그대로 보존됩니다.</p>'
+   +'</div>';
+}
+function procHisFieldSet(field,i,val,el){
+  var f=procDraft();
+  if(!f.priceHistory[i])return;
+  if(field==='date')f.priceHistory[i].effectiveDate=String(val==null?'':val).slice(0,10);
+  else if(field==='price'){var d=String(val==null?'':val).replace(/[^0-9]/g,'');f.priceHistory[i].price=d;if(el)el.value=d?won(parseInt(d,10)):'';}
+  else if(field==='memo')f.priceHistory[i].memo=String(val==null?'':val).slice(0,60);
+  view.newProcErr='';
+}
+function procHisCollect(f){
+  var raw=Array.isArray(f.priceHistory)?f.priceHistory:[];
+  var out=[],idx={};
+  for(var i=0;i<raw.length;i++){
+    var r=raw[i]||{};
+    var d=String(r.effectiveDate==null?'':r.effectiveDate).trim().slice(0,10);
+    var praw=String(r.price==null?'':r.price).replace(/[^0-9]/g,'');
+    var memo=String(r.memo==null?'':r.memo).trim().slice(0,60);
+    if(!d&&praw===''&&!memo)continue;
+    if(!validISODate(d))return {err:'수가 적용일 '+(i+1)+'번째의 적용 시작일을 확인해 주세요 (YYYY-MM-DD).',idx:i,field:'prhDate'+i};
+    if(praw==='')return {err:'수가 적용일 '+(i+1)+'번째의 변경 수가를 입력해 주세요.',idx:i,field:'prhPrice'+i};
+    var rec={effectiveDate:d,price:Math.max(0,Math.round(Number(praw)||0))};
+    if(memo)rec.memo=memo;
+    if(Object.prototype.hasOwnProperty.call(idx,d))out[idx[d]]=rec;
+    else{idx[d]=out.length;out.push(rec);}
+  }
+  out.sort(function(a,b){return a.effectiveDate<b.effectiveDate?-1:(a.effectiveDate>b.effectiveDate?1:0);});
+  return {list:out};
+}
 function procNewCard(){
   var f=procDraft();
   var edit=!!view.newProcEditCode;
@@ -9396,6 +9614,7 @@ function procNewCard(){
    +'<label class="fld"><span>1회 기타 원가 (재료 외 · 선택)</span><input type="text" inputmode="numeric" id="prSub" value="'+subVal+'" placeholder="0"></label>'))
    +(edit?'<label class="fld span2"><span>1회 기본 용량'+(pieceIt?' ('+esc(pieceIt.unit)+')':'')+' (선택 · 비우면 기준용량 전체)</span><input type="number" step="any" min="0" id="prDefVol" value="'+esc(f.defVol||'')+'" placeholder="예: 600"></label>':'')
    +'</div>'
+   +(isNurse()?'':procHisSectionHTML())
    +'<div class="npchk one"><label class="'+(nm?'on':'')+'"><input type="checkbox" id="prNoMat"'+(nm?' checked':'')+'><span>'+(isNurse()?'재료 없이 등록 (재고 미관리)':'재고·원가 미관리 (재료 없이 등록)')+'</span></label></div>'
    +(!nm?('<div class="prm-rows">'+(matRows||'')+'</div>'
      +'<div class="prm-add" style="display:flex;gap:6px;flex-wrap:wrap"><button class="mini plus" type="button" data-act="procMatAdd">＋ 빈 재료 행 추가</button>'
@@ -9453,10 +9672,15 @@ function saveNewProc(){
     }
   }
   if(!mats.length)noMat=true;
+  var phRes={list:[]};
+  if(!isNurse()){
+    phRes=procHisCollect(f);
+    if(phRes.err){fail(phRes.err,phRes.field||'prPrice');return false;}
+  }
   if(editCode){
     var p=procOf(editCode);
     if(!p){view.newProcEditCode='';fail('수정할 시술을 찾을 수 없습니다. 다시 골라 주세요.','prName');return false;}
-    p.name=name;if(!isNurse()){p.price=price;p.sub=sub;}
+    p.name=name;if(!isNurse()){p.price=price;p.sub=sub;if(phRes.list.length)p.priceHistory=phRes.list;else delete p.priceHistory;}
     if(cat)p.cat=cat;else delete p.cat;
     p.item=mats.length?mats[0].item:'';
     p.qty=mats.length?mats[0].qty:0;
@@ -9472,6 +9696,7 @@ function saveNewProc(){
   }
   var code=nextProcCode();
   var np={code:code,name:name,price:price,item:mats.length?mats[0].item:'',qty:mats.length?mats[0].qty:0,sub:sub,defVol:0};
+  if(phRes.list.length)np.priceHistory=phRes.list;
   if(cat)np.cat=cat;
   if(mats.length)np.mats=mats;else np.noMat=true;
   db.procedures.unshift(np);
@@ -11422,6 +11647,14 @@ function procCard(p){
     if(hasNC)fflags+='<span class="badge amber">원가 미관리</span>';
   }
   var catTag=p.cat?'<span class="badge cat">'+esc(p.cat)+'</span>':'';
+  var todayPx=procPriceAt(p,todayStr());
+  var futP=procPriceFuture(p,todayStr()),pastP=procPricePast(p,todayStr());
+  var phFuture='';
+  futP.forEach(function(h){phFuture+='<span class="badge amber">예정: '+esc(h.effectiveDate)+'부터 '+won(h.price)+'원'+(h.memo?' · '+esc(h.memo):'')+'</span>';});
+  var phPast='';
+  if(pastP.length){
+    phPast='<details class="prh-past"><summary>과거 수가 이력 '+pastP.length+'건 보기</summary><div class="prh-log">'+pastP.map(function(h){return esc(h.effectiveDate)+'부터 '+won(h.price)+'원'+(h.memo?' · '+esc(h.memo):'');}).join('<br>')+'</div></details>';
+  }
   return '<div class="proc"><div class="proc-h">'
    +'<label class="pick"><input type="checkbox" data-procpick="'+esc(p.code)+'"'+((view.procSel||{})[p.code]?' checked':'')+' aria-label="'+esc(p.name)+' 선택"></label>'
    +'<b>'+esc(p.name)+'</b>'+catTag+fflags+'<span class="rate '+cls+'">'+pct(rate)+'%</span>'
@@ -11429,10 +11662,12 @@ function procCard(p){
    +'</div>'
    +askHTML('proc',p.code,'이 시술을 삭제할까요? 지난 매출 기록은 그대로 남습니다.')
    +'<div class="proc-f ro"'+(procHasVol(p)?' style="grid-template-columns:1.15fr .85fr .85fr"':'')+'>'
-   +roFld('단가 (원)','<span class="num">'+won(p.price)+'</span>원')
+   +roFld('단가 (원)','<span class="num">'+won(todayPx)+'</span>원')
    +roFld('1회 기준용량'+(it?' ('+esc(it.unit)+')':''),'<span class="num">'+esc(qtyText(p.qty))+'</span>'+(it&&it.unit?' '+esc(it.unit):''))
    +(procHasVol(p)?roFld('1회 기본 '+(it?esc(it.unit)+' ':'')+'(선택)','<span class="num">'+esc(qtyText(procDefVol(p)))+'</span>'+(it&&it.unit?' '+esc(it.unit):'')):'')
    +'</div>'
+   +(phFuture?'<div class="proc-ph">'+phFuture+'</div>':'')
+   +phPast
    +conv
    +'<div class="proc-c">재료원가 <b class="num">'+won(c)+'</b> <span>·</span> 마진 <b class="num">'+won(dp-c)+'</b>'+(procStep(p)<1?' <span>·</span> 1회 판매가 <b class="num">'+won(dp)+'</b>':'')+'</div>'
    +'</div>';
@@ -13578,12 +13813,12 @@ function canViewCost(){return isAdmin()||perm('cost_view');}
 function permAllowAct(act){
   if(isAdmin())return true;
   var P=myPerms();
-  if(act==='saveSale'||act==='pConfirmOpen'||act==='pConfirmCancel'||act==='pConfirmPay'||act==='pConfirmRateReset'||act==='pConfirmSave'||act==='pay'||act==='addProc'||act==='qtyInc'||act==='qtyDec'||act==='lineDel'||act==='saleTotalMode'||act==='saleCommReset'||act==='procQClear'||act==='salePeriod'||act==='salePrevDay'||act==='saleHistMore'||act==='saleHistLess')return P.sales_input||P.sales_edit3||P.cost_view;
+  if(act==='saveSale'||act==='pConfirmOpen'||act==='pConfirmCancel'||act==='pConfirmPay'||act==='pConfirmRateReset'||act==='pConfirmSave'||act==='pay'||act==='addProc'||act==='qtyInc'||act==='qtyDec'||act==='lineDel'||act==='saleTotalMode'||act==='saleCommReset'||act==='procQClear'||act==='salePeriod'||act==='salePrevDay'||act==='saleHistMore'||act==='saleHistLess'||act==='saleQsOpen'||act==='saleQsClose'||act==='saleQsQClear'||act==='saleQsClear'||act==='saleQsSave')return P.sales_input||P.sales_edit3||P.cost_view;
   if(act==='saleEdit'||act==='saleEditCancel'||act==='saleEditSave'||act==='saleEditPay'||act==='saleEditAddAg'||act==='saleEditDelAg'||act==='saleEditCommReset'||act==='saleEditAddLine'||act==='saleEditDelLine')return P.sales_edit3;
   if(act==='saveExp'||act==='expEdit'||act==='expEditPay'||act==='expEditDone'||act==='expPeriod'||act==='expPrevDay'||act==='expHistMore'||act==='expHistLess'||act==='expbAnalyze'||act==='expbClear'||act==='expbApply'||act==='expbSample')return P.hr_expense;
   if(act==='saveBuy'||act==='matNewSave'||act==='matNewToggle'||act==='matNewCancel'||act==='matEdit'||act==='matEditDone'||act==='mvOpen'||act==='mvSave'||act==='mvClose'||act==='mvKind'||act==='mvSrc'||act==='cntApply'||act==='matPieceYes'||act==='matPiece'||act==='matPieceNo'||act==='poToggle'||act==='poIn'||act==='poOpen'||act==='buyQuickOpen'||act==='buyQuickClose'||act==='lotEdit'||act==='lotEditDone'||act==='costFixOpen'||act==='costAskYes'||act==='nStockFilter'||act==='nMatMore'||act==='nMatLess'||act==='stockPeriod'||act==='dspOpen'||act==='dspClose'||act==='dspLoc'||act==='dspSave'||act==='dspQClear'||act==='disposeUndo'||act==='disposeUndoBar')return P.stock_mgr;
   if(act==='lotToggle'||act==='stockView')return P.stock_mgr||P.proc_edit;
-  if(act==='procNewToggle'||act==='procNewCancel'||act==='procNewSave'||act==='procEdit'||act==='procMatAdd'||act==='procMatDel'||act==='procDraftPiece'||act==='procMatQuickAdd'||act==='procMatQuickClear'||act==='procMatQClear'||act==='prbOpen'||act==='prbClose'||act==='prbDownload'||act==='prbAnalyze'||act==='prbClear'||act==='prbApply'||act==='prbDup'||act==='prbSkipUnmatched')return P.proc_edit;
+  if(act==='procNewToggle'||act==='procNewCancel'||act==='procNewSave'||act==='procEdit'||act==='procMatAdd'||act==='procMatDel'||act==='procDraftPiece'||act==='procMatQuickAdd'||act==='procMatQuickClear'||act==='procMatQClear'||act==='prbOpen'||act==='prbClose'||act==='prbDownload'||act==='prbAnalyze'||act==='prbClear'||act==='prbApply'||act==='prbDup'||act==='prbSkipUnmatched'||act==='procHisAdd'||act==='procHisDel')return P.proc_edit;
   if(act==='nPushPending'||act==='nAddProc'||act==='nQtyInc'||act==='nQtyDec'||act==='nLineDel'||act==='nExtraAdd'||act==='nExtraDel'||act==='nCartClear'||act==='nProcQClear'||act==='nqsOpen'||act==='nqsClose'||act==='nqsQClear'||act==='nqsClear'||act==='nqsSave')return P.pending_input;
   return true;
 }
@@ -15313,12 +15548,12 @@ function remToggleActive(id){
 function addProc(code){
   var p=procOf(code);
   if(!p)return;
-  var ex=null,step=procStep(p);
+  var ex=null,step=procStep(p),pd=salePriceDate();
   view.cart.forEach(function(l){if(l.code===code)ex=l;});
-  if(ex){ex.qty=roundQty((Number(ex.qty)||0)+step,6);if(procHasVol(p))ex.vol=volForQty(p,ex.qty);if(!ex.edited)ex.amt=cartLineBaseAmt(ex);}
+  if(ex){ex.qty=roundQty((Number(ex.qty)||0)+step,6);if(procHasVol(p))ex.vol=volForQty(p,ex.qty);if(!ex.edited)ex.amt=cartLineBaseAmt(ex,pd);}
   else{
     var nl={code:code,name:p.name,qty:step,vol:(procHasVol(p)?procDefVol(p):0),amt:0,edited:false};
-    nl.amt=cartLineBaseAmt(nl);
+    nl.amt=cartLineBaseAmt(nl,pd);
     view.cart.push(nl);
   }
   renderReceipt();
@@ -17822,6 +18057,8 @@ function onClick(e){
     case 'procNewSave': saveNewProc(); break;
     case 'procEdit': procNewOpen(code); break;
     case 'procMatAdd': procMatAdd(); break;
+    case 'procHisAdd': { var phfA=procDraft(); if(isNurse())break; phfA.priceHistory.push({effectiveDate:'',price:'',memo:''}); view.newProcErr=''; render(); break; }
+    case 'procHisDel': { var phfD=procDraft(); var phdi=Number(el.getAttribute('data-i')); if(!isNurse()&&phdi>=0&&phdi<phfD.priceHistory.length){phfD.priceHistory.splice(phdi,1); view.newProcErr=''; render();} break; }
     case 'procMatDel': procMatDel(Number(el.getAttribute('data-i'))); break;
     case 'procMatQuickAdd': procMatQuickAdd(code); break;
     case 'procMatQuickClear': procMatQuickClear(); break;
@@ -18011,6 +18248,11 @@ function onClick(e){
     case 'nqsQClear': nurseQuicksetQClear(); break;
     case 'nqsClear': nurseQuicksetClear(); break;
     case 'nqsSave': nurseQuicksetSave(); break;
+    case 'saleQsOpen': saleQsOpen(); break;
+    case 'saleQsClose': saleQsClose(); break;
+    case 'saleQsQClear': saleQsQClear(); break;
+    case 'saleQsClear': saleQsClear(); break;
+    case 'saleQsSave': saleQsSave(); break;
     case 'nAddProc': nurseAddProc(code); break;
     case 'nQtyInc': nurseQty(Number(el.getAttribute('data-i')),1); break;
     case 'nQtyDec': nurseQty(Number(el.getAttribute('data-i')),-1); break;
@@ -18042,6 +18284,7 @@ function onInput(e){
   if(t.id==='reqTitle'){if(view.req)view.req.title=String(t.value||'');return;}
   if(t.id==='reqContent'){if(view.req)view.req.content=String(t.value||'');return;}
   if(t.hasAttribute&&t.hasAttribute('data-nqs')){nurseFieldSet('qsQ',t.value);return;}
+  if(t.hasAttribute&&t.hasAttribute('data-sqs')){var sqs=saleQSState();sqs.q=String(t.value||'');refreshSaleQs();return;}
   if(t.hasAttribute&&t.hasAttribute('data-nf')){nurseFieldSet(t.getAttribute('data-nf'),t.value);return;}
   if(t.hasAttribute&&t.hasAttribute('data-mnew')){var mnk=t.getAttribute('data-mnew'),mfI=mNewState();if(mnk==='email')mfI.email=String(t.value||'').trim();else if(mnk==='name')mfI.name=String(t.value||'');else if(mnk==='pw')mfI.pw=String(t.value||'');return;}
   if(t.hasAttribute&&t.hasAttribute('data-nvol')){nurseVolume(Number(t.getAttribute('data-nvol')),t.value);return;}
@@ -18222,6 +18465,9 @@ function onInput(e){
     refreshProcMatQuick();
     return;
   }
+  if(t.hasAttribute&&t.hasAttribute('data-prhdate')){procHisFieldSet('date',Number(t.getAttribute('data-prhdate')),t.value,t);return;}
+  if(t.hasAttribute&&t.hasAttribute('data-prhprice')){procHisFieldSet('price',Number(t.getAttribute('data-prhprice')),t.value,t);return;}
+  if(t.hasAttribute&&t.hasAttribute('data-prhmemo')){procHisFieldSet('memo',Number(t.getAttribute('data-prhmemo')),t.value,t);return;}
   if(t.hasAttribute&&t.hasAttribute('data-prmatqty')){
     var pqi=Number(t.getAttribute('data-prmatqty'));
     var pqf=procDraft();
@@ -18421,6 +18667,10 @@ function onChange(e){
     return;
   }
   if(t.hasAttribute&&t.hasAttribute('data-nqs-pick')){nurseQuicksetToggle(t.getAttribute('data-nqs-pick'),!!t.checked);refreshNurseQuickset();return;}
+  if(t.hasAttribute&&t.hasAttribute('data-sqs-pick')){saleQsToggle(t.getAttribute('data-sqs-pick'),!!t.checked);refreshSaleQs();return;}
+  if(t.hasAttribute&&t.hasAttribute('data-prhdate')){procHisFieldSet('date',Number(t.getAttribute('data-prhdate')),t.value,t);return;}
+  if(t.hasAttribute&&t.hasAttribute('data-prhprice')){procHisFieldSet('price',Number(t.getAttribute('data-prhprice')),t.value,t);return;}
+  if(t.hasAttribute&&t.hasAttribute('data-prhmemo')){procHisFieldSet('memo',Number(t.getAttribute('data-prhmemo')),t.value,t);return;}
   if(t.hasAttribute&&t.hasAttribute('data-nf')){nurseFieldSet(t.getAttribute('data-nf'),t.value);return;}
   if(t.hasAttribute&&t.hasAttribute('data-mnew')){var mnc=t.getAttribute('data-mnew');if(mnc==='mode'){mNewState().mode=String(t.value||'password');}return;}
   if(t.hasAttribute&&t.hasAttribute('data-mnewperm')){var mpk=t.getAttribute('data-mnewperm');mNewState().perms[mpk]=!!t.checked;return;}
@@ -18663,7 +18913,7 @@ function onChange(e){
     render();
     return;
   }
-  if(id==='saleDate'){view.form.sale.date=t.value;render();return;}
+  if(id==='saleDate'){view.form.sale.date=t.value;saleRepriceCart(t.value);render();return;}
   if(id==='expDate'){view.form.exp.date=t.value;render();return;}
   if(id==='lvDate'){view.form.leave.date=t.value;view.leaveNegAsk=null;view.leaveNegReason='';render();return;}
   if(id==='lvStaff'){view.form.leave.staffId=t.value;view.leaveNegAsk=null;view.leaveNegReason='';render();return;}
