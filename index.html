@@ -2174,6 +2174,8 @@ function normalize(k,v){
       var cas=String(s.carryoverAsOf||'').slice(0,10);
       if(/^\d{4}-\d{2}-\d{2}$/.test(cas)&&!isNaN(parseISO(cas).getTime()))out.carryoverAsOf=cas;
       if(s.annualExempt)out.annualExempt=true;
+      if(s.excludeLeaveOt===true)out.excludeLeaveOt=true;
+      else if(s.excludeLeaveOt===false)out.excludeLeaveOt=false;
       if(s.annual!=null)out.annual=Math.max(0,Number(s.annual)||0);
       /* 소진 수동 반영(조정) — 연차(일)/보상휴가(h) 임의 소진 빼주기·추가 기록 */
       if(Array.isArray(s.leaveAdj)){
@@ -3686,6 +3688,15 @@ function annualCarryBaseOf(s,base){
 function annualCarryAutoOf(s,base){
   if(!s||s.annualExempt)return 0;
   return annualCarryPlan(s,base).auto;
+}
+/* 연차·OT(보상휴가) 집계·표시 제외 대상 — 대표원장·원장.
+   · 직원 정보 role(또는 position)에 '대표원장'/'원장'이 들어가면 기본 제외
+   · excludeLeaveOt=true → 제외, excludeLeaveOt=false → 직책과 무관하게 포함(명시 해제) */
+function isLeaveOtExempt(s){
+  if(!s)return false;
+  if(s.excludeLeaveOt===true)return true;
+  if(s.excludeLeaveOt===false)return false;
+  return /대표원장|원장/.test(String(s.role||s.position||'').trim());
 }
 function annualGrantOf(s,base){return (s&&s.annualExempt)?0:annualDaysOf(s,base);}
 function annualLeftOf(s,base){
@@ -11434,14 +11445,14 @@ function hrPanelHTML(id,html){
 }
 /* ---------- 직원별 연차·보상휴가 현황 (대표원장 등 연차 미적용 제외 · 기본 축약 5명 + [자세히 보기]) ---------- */
 function hrNegBannerHTML(sum){
-  var neg=(sum||[]).filter(function(x){return x.s&&!x.s.annualExempt&&(x.annualLeft<0||x.compLeft<0);});
+  var neg=(sum||[]).filter(function(x){return x.s&&!isLeaveOtExempt(x.s)&&(x.annualLeft<0||x.compLeft<0);});
   if(!neg.length)return '';
   return '<div class="neg-alert" role="alert">⚠️ 연차·보상휴가 잔여가 음수인 직원 '+neg.length+'명 — 확인 필요<span>'
    +neg.slice(0,5).map(function(x){var p=[];if(x.annualLeft<0)p.push('연차 '+num(x.annualLeft,3)+'일');if(x.compLeft<0)p.push('보상 '+num(x.compLeft,2)+'h');return esc(x.s.name)+' '+p.join('·');}).join(' / ')
    +(neg.length>5?' 외':'')+' · 휴가·입사일·이월 연차·근태 기록을 확인하세요.</span></div>';
 }
 function hrvList(sum){
-  var out=[];sum.forEach(function(x){if(x&&x.s&&!x.s.annualExempt)out.push(x);});
+  var out=[];sum.forEach(function(x){if(x&&x.s&&!isLeaveOtExempt(x.s))out.push(x);});
   return out;
 }
 function hrvRank(x){
@@ -11518,7 +11529,7 @@ function hrSumRowHTML(x){
 }
 function hrvCardHTML(sum){
   var list=hrvSorted(sum),n=list.length,hidden=sum.length-n,open=!!view.hrvMore;
-  var head='<div class="card-h" style="margin:2px 2px 7px"><b>직원별 연차·보상휴가 현황</b><span class="cnt">연차 적용 '+n+'명'+(hidden?' · 대표원장 등 연차 미적용 '+hidden+'명 제외':'')+'</span></div>';
+  var head='<div class="card-h" style="margin:2px 2px 7px"><b>직원별 연차·보상휴가 현황</b><span class="cnt">연차·OT 대상 '+n+'명'+(hidden?' · 대표원장·원장 등 제외 '+hidden+'명':'')+'</span></div>';
   if(!n)return head+'<div class="hrv-empty">직원을 등록하면 연차·보상휴가 현황이 여기에 표시됩니다.</div>';
   var top=open?list:list.slice(0,5);
   var body;
@@ -11806,6 +11817,7 @@ function leaveEditCommit(id){
     var prevType=l.type,prevDays=Number(l.days)||0;
     days=type==='반차'?0.5:1;
     if(type===prevType&&type!=='반차'&&prevDays>0)days=prevDays; /* 경조·대체 등 기존 일수 보존 */
+    if(s&&isLeaveOtExempt(s)&&type!=='대체근무'){fail('대표원장·원장은 연차·OT 집계에서 제외됩니다.');return;}
     if(s&&s.annualExempt&&type!=='대체근무'){fail('연차 미적용 직원입니다. 연차 적용을 먼저 바꿔 주세요.');return;}
   }
   var half=type==='반차'?(d.half==='오전'?'오전':'오후'):'';
@@ -12036,6 +12048,7 @@ function attOtMonthSummary(ym){
   var totalAcc=0,totalUse=0,rowCnt=0;
   (db.attendance||[]).forEach(function(a){
     if(!a||String(a.date||'').slice(0,7)!==ym)return;
+    var _as=staffOf(a.staffId);if(_as&&isLeaveOtExempt(_as))return; /* 대표원장·원장 연차·OT 제외 */
     rowCnt++;
     var acc=(a.mode==='휴가')?attAccruedHours(a):0,use=attUsedHours(a);
     if(!acc&&!(use>0))return;
@@ -12046,6 +12059,7 @@ function attOtMonthSummary(ym){
   });
   /* 예전 staff.leaveAdj(kind='comp') 수동 기록도 그 달에 합산 — 양수=사용, 음수=적립 */
   (db.staff||[]).forEach(function(s){
+    if(isLeaveOtExempt(s))return; /* 대표원장·원장 연차·OT 제외 */
     (s.leaveAdj||[]).forEach(function(aj){
       if(!aj||aj.kind!=='comp'||String(aj.date||'').slice(0,7)!==ym)return;
       var h=Number(aj.hours)||0;if(!h)return;
@@ -12379,10 +12393,13 @@ function staffRow(s){
   var months=serviceMonths(s.joinDate);
   var tenure=months<0?'입사일 미등록':(months<12?(months<1?'1개월 미만':months+'개월차'):Math.floor(months/12)+'년차');
   var ed=editIs('staff',s.id), d=ed?view.edit.d:null;
-  var lvLine=s.annualExempt
+  var exLv=isLeaveOtExempt(s), exMode=s.excludeLeaveOt===true?'1':(s.excludeLeaveOt===false?'0':'auto');
+  var lvLine=exLv
+    ?(s.joinDate?'입사 '+esc(s.joinDate)+' · ':'')+esc(tenure)+' · <b>연차·OT 집계 제외</b>'
+    :s.annualExempt
     ?(s.joinDate?'입사 '+esc(s.joinDate)+' · ':'')+esc(tenure)+' · <b>연차 미적용</b>'
     :(s.joinDate?'입사 '+esc(s.joinDate)+' · ':'')+esc(tenure)+' · 발생 <b>'+num(grant,3)+'일</b> / 이월 <b>'+num(carry,3)+'일</b> <span style="opacity:.75">(기초 '+num(plan.manual,3)+' + 자동 '+num(plan.auto,3)+')</span>'+(credit?' / 대체 <b>'+num(credit,3)+'일</b>':'')+' / 사용 '+num(used,3)+'일'+(adjLv?' <span style="opacity:.75">(수동 '+((adjLv<0?'−':'+')+num(Math.abs(adjLv),3))+'일)</span>':'')+' / 잔여 <b>'+num(left,3)+'일</b>';
-  var h='<div class="staff"><div class="staff-h"><b>'+esc(s.name)+' <span class="badge">'+esc(s.role||'')+'</span>'+(s.annualExempt?' <span class="badge">연차 미적용</span>':'')+(negLv?' <span class="badge warn">잔여 연차 음수</span>':'')+(ed?' <span class="badge edited">✏️ 편집 중</span>':'')+'</b>'
+  var h='<div class="staff"><div class="staff-h"><b>'+esc(s.name)+' <span class="badge">'+esc(s.role||'')+'</span>'+(exLv?' <span class="badge">연차·OT 제외</span>':(s.annualExempt?' <span class="badge">연차 미적용</span>':''))+(negLv?' <span class="badge warn">잔여 연차 음수</span>':'')+(ed?' <span class="badge edited">✏️ 편집 중</span>':'')+'</b>'
    +'<span style="display:flex;gap:4px">'+(ed?'':'<button class="mini" type="button" data-act="staffEdit" data-id="'+esc(s.id)+'">✏️ 수정</button>')+'<button class="x" type="button" data-act="del" data-kind="staff" data-id="'+esc(s.id)+'" aria-label="직원 삭제">✕</button></span></div>';
   if(ed){
     h+='<div class="staff-g">'
@@ -12394,6 +12411,7 @@ function staffRow(s){
      +'<label class="fld"><span>이월·조정 연차(일)</span><input type="number" step="0.5" data-staff="carryoverLeave" data-id="'+esc(s.id)+'" value="'+esc(d.carryoverLeave)+'"></label>'
      +'<label class="fld"><span>기초 보상휴가(h)</span><input type="number" step="0.5" data-staff="compBase" data-id="'+esc(s.id)+'" value="'+esc(d.compBase)+'"></label>'
      +'<label class="fld"><span>연차 적용</span><select data-staff="annualExempt" data-id="'+esc(s.id)+'"><option value="0"'+(d.annualExempt?'':' selected')+'>적용</option><option value="1"'+(d.annualExempt?' selected':'')+'>미적용</option></select></label>'
+     +'<label class="fld"><span>연차·OT 집계</span><select data-staff="excludeLeaveOt" data-id="'+esc(s.id)+'"><option value="auto"'+(exMode==='auto'?' selected':'')+'>직책 기준 자동</option><option value="1"'+(exMode==='1'?' selected':'')+'>제외</option><option value="0"'+(exMode==='0'?' selected':'')+'>포함</option></select></label>'
      +'</div>'
      +editBar('staffEditDone',' data-id="'+esc(s.id)+'"','바꾼 뒤 [완료]를 눌러야 저장됩니다');
   }else{
@@ -12406,6 +12424,7 @@ function staffRow(s){
      +roFld('이월·조정 연차(일)',num(Number(s.carryoverLeave)||0,1))
      +roFld('기초 보상휴가(h)',num(compInitialOf(s),1))
      +roFld('연차 적용',s.annualExempt?'미적용':'적용')
+     +roFld('연차·OT 집계',exLv?'제외':'포함')
      +'</div>';
   }
   h+='<div class="staff-lv">'+lvLine+'</div>'
@@ -12416,7 +12435,7 @@ function staffCommit(id){
   var e=view.edit;if(!e||e.kind!=='staff'||String(e.id)!==String(id))return;
   var s=staffOf(id);if(!s){view.edit=null;render();return;}
   var d=e.d||{};
-  var before=JSON.stringify([s.name,s.role,s.start,s.end,s.joinDate,s.carryoverLeave,s.compBase,s.initialCompHours,!!s.annualExempt]);
+  var before=JSON.stringify([s.name,s.role,s.start,s.end,s.joinDate,s.carryoverLeave,s.compBase,s.initialCompHours,!!s.annualExempt,s.excludeLeaveOt]);
   s.name=String(d.name||'').trim()||s.name;
   s.role=String(d.role||'').trim();
   s.start=String(d.start||'').trim()||s.start;
@@ -12425,7 +12444,8 @@ function staffCommit(id){
   var cbv=Number(d.compBase)||0;s.compBase=cbv;s.initialCompHours=cbv;
   s.carryoverLeave=Math.round((Number(d.carryoverLeave)||0)*10)/10;
   s.annualExempt=!!d.annualExempt;
-  var after=JSON.stringify([s.name,s.role,s.start,s.end,s.joinDate,s.carryoverLeave,s.compBase,s.initialCompHours,!!s.annualExempt]);
+  if(d.excludeLeaveOt==='1')s.excludeLeaveOt=true;else if(d.excludeLeaveOt==='0')s.excludeLeaveOt=false;else delete s.excludeLeaveOt;
+  var after=JSON.stringify([s.name,s.role,s.start,s.end,s.joinDate,s.carryoverLeave,s.compBase,s.initialCompHours,!!s.annualExempt,s.excludeLeaveOt]);
   view.edit=null;
   if(before===after){render();toast('변경된 내용이 없습니다','warn');return;}
   save('staff');render();
@@ -14476,6 +14496,7 @@ function otUnsettledSummary(baseDate){
   }
   (db.attendance||[]).forEach(function(a){
     if(!a||!inPeriod(a.date))return;
+    var _os=staffOf(a.staffId);if(_os&&isLeaveOtExempt(_os))return; /* 대표원장·원장 연차·OT 제외 */
     var acc=(a.mode==='휴가')?attAccruedHours(a):0,use=attUsedHours(a),m=otMinutes(a);
     if(!acc&&!(use>0)&&!m)return;
     var r=rowOf(a.staffId),d=String(a.date).slice(0,10);mark(d);
@@ -14485,10 +14506,12 @@ function otUnsettledSummary(baseDate){
   });
   (db.leaves||[]).forEach(function(l){
     if(!l||l.type!=='보상휴가'||!inPeriod(l.date))return;
+    var _ol=staffOf(l.staffId);if(_ol&&isLeaveOtExempt(_ol))return; /* 대표원장·원장 연차·OT 제외 */
     var h=Number(l.hours)||0;if(!(h>0))return;
     var r=rowOf(l.staffId);mark(String(l.date).slice(0,10));r.used+=h;
   });
   (db.staff||[]).forEach(function(s){
+    if(isLeaveOtExempt(s))return; /* 대표원장·원장 연차·OT 제외 */
     (s.leaveAdj||[]).forEach(function(aj){
       if(!aj||aj.kind!=='comp'||!inPeriod(aj.date))return;
       var h=Number(aj.hours)||0;if(!h)return;
@@ -14524,9 +14547,10 @@ function otUnsettledSummary(baseDate){
 /* 기간(주간 월~일 / 월간) 의 연차·OT(추가근무) 현황 — payload.hrPeriod */
 function hrPeriodSummary(r){
   var by={},staffs=[],leaves=[],atts=[];
-  (db.staff||[]).forEach(function(s){by[s.id]={staffId:s.id,name:s.name,role:s.role||'',otMin:0,otDays:0,accrued:0,used:0,leaveAnnual:0,leaveHalf:0,leaveCompH:0,leaveOther:0};});
+  (db.staff||[]).forEach(function(s){if(isLeaveOtExempt(s))return;by[s.id]={staffId:s.id,name:s.name,role:s.role||'',otMin:0,otDays:0,accrued:0,used:0,leaveAnnual:0,leaveHalf:0,leaveCompH:0,leaveOther:0};});
   (db.leaves||[]).forEach(function(l){
     if(!l||!l.date||l.date<r.start||l.date>r.end)return;
+    var _pl=staffOf(l.staffId);if(_pl&&isLeaveOtExempt(_pl))return;
     var s=staffOf(l.staffId)||{name:'(직원 없음)'};
     var x={id:l.id||'',date:l.date,staffId:l.staffId||'',name:s.name||'',type:l.type||'',half:l.half||'',hours:Number(l.hours)||0,memo:l.memo||''};
     leaves.push(x);
@@ -14535,6 +14559,7 @@ function hrPeriodSummary(r){
   });
   (db.attendance||[]).forEach(function(a){
     if(!a||!a.date||a.date<r.start||a.date>r.end)return;
+    var _pa=staffOf(a.staffId);if(_pa&&isLeaveOtExempt(_pa))return;
     var m=otMinutes(a),acc=(a.mode==='휴가')?attAccruedHours(a):0,use=attUsedHours(a);
     if(!(m>0||acc>0||use>0))return;
     var s=staffOf(a.staffId)||{name:'(직원 없음)'};
@@ -14603,9 +14628,13 @@ function buildPortalPayload(type,per){
   var vItems=[];(db.vendors||[]).forEach(function(v){var b=vendorBalance(v.id);if(b>0)vItems.push({id:v.id,name:v.name,balance:b,category:v.category||''});});
   vItems.sort(function(x,y){return y.balance-x.balance;});
   var hr=hrSummary(),hrStaff=[],hrMin=0,hrMeal=0,hrMealDays=0,hrAnnual=0;
-  hr.forEach(function(x){hrMin+=x.min;hrMeal+=x.mealPay;hrMealDays+=x.mealDays;hrAnnual+=Number(x.annualLeft)||0;
-    hrStaff.push({name:x.s.name,role:x.s.role||'',workedMin:x.min,otDays:x.cnt,annualLeft:x.annualLeft,mealDays:x.mealDays,mealPay:x.mealPay,compLeft:x.compLeft});});
-  var hrRows=[{k:'근무 인원',v:db.staff.length+'명'},{k:'총 근무시간',v:hrs(hrMin)+'시간'},{k:'식대 ('+won(db.settings.mealRate)+'원/일)',v:won(hrMeal)+' · '+hrMealDays+'일'},{k:'연차 잔여 합계',v:num(hrAnnual,1)+'일'},{k:'발행 기준',v:todayStr()}];
+  /* 대표원장·원장은 연차·OT 현황(hr.staff/staffDetail·합계·otUnsettled·hrPeriod)에서 제외. 근태·식대 합계는 전체 직원 기준 유지 */
+  var hrIn=hr.filter(function(x){return !(x&&x.s&&isLeaveOtExempt(x.s));});
+  var hrExcluded=hr.length-hrIn.length;
+  hr.forEach(function(x){hrMin+=x.min;hrMeal+=x.mealPay;hrMealDays+=x.mealDays;});
+  hrIn.forEach(function(x){hrAnnual+=Number(x.annualLeft)||0;
+    hrStaff.push({id:x.s.id,name:x.s.name,role:x.s.role||'',workedMin:x.min,otMin:x.min,otDays:x.cnt,annualGrant:x.annualGrant,annualCarry:x.annualCarry,annualCredit:x.annualCredit,annualAdj:x.annualAdj,annualUsed:x.annualUsed,annualLeft:x.annualLeft,compInitial:x.compInitial,compAccrued:x.compAccrued,compUsed:x.compUsed,compLeft:x.compLeft,mealDays:x.mealDays,mealPay:x.mealPay});});
+  var hrRows=[{k:'근무 인원',v:db.staff.length+'명'},{k:'총 근무시간',v:hrs(hrMin)+'시간'},{k:'식대 ('+won(db.settings.mealRate)+'원/일)',v:won(hrMeal)+' · '+hrMealDays+'일'},{k:'연차 잔여 합계',v:num(hrAnnual,1)+'일'},{k:'연차·OT 대상',v:hrIn.length+'명'+(hrExcluded?' (대표원장·원장 등 제외 '+hrExcluded+'명)':'')},{k:'발행 기준',v:todayStr()}];
   var pend=apprList('pending'),pTot=0;pend.forEach(function(x){pTot+=Number(x.amount)||0;});
   var low=portalLowItems();
   var net=Math.round(a.net),rate=Math.round((a.rev>0?a.net/a.rev*100:0)*10)/10;
@@ -14637,7 +14666,7 @@ function buildPortalPayload(type,per){
   var reqs=(db.requests||[]).filter(function(q){return q&&q.date&&inRange(String(q.date).slice(0,10),r);}).map(reqOut).sort(function(x,y){var a=String(x.createdAt||x.date||''),b=String(y.createdAt||y.date||'');return a<b?1:a>b?-1:0;});
   var reqsPend=(db.requests||[]).filter(function(q){return q&&(q.status||'pending')==='pending';}).map(reqOut);
   var hrPeriod=hrPeriodSummary(r);
-  var hrDetail=hr.map(function(x){return {id:x.s.id,name:x.s.name,role:x.s.role||'',joinDate:x.s.joinDate||'',annualGrant:x.annualGrant,annualCarry:x.annualCarry,annualCredit:x.annualCredit,annualAdj:x.annualAdj,annualUsed:x.annualUsed,annualLeft:x.annualLeft,compInitial:x.compInitial,compAccrued:x.compAccrued,compUsed:x.compUsed,compLeft:x.compLeft,otMin:x.min,otDays:x.cnt,mealDays:x.mealDays,mealPay:x.mealPay};});
+  var hrDetail=hrIn.map(function(x){return {id:x.s.id,name:x.s.name,role:x.s.role||'',joinDate:x.s.joinDate||'',annualGrant:x.annualGrant,annualCarry:x.annualCarry,annualCredit:x.annualCredit,annualAdj:x.annualAdj,annualUsed:x.annualUsed,annualLeft:x.annualLeft,compInitial:x.compInitial,compAccrued:x.compAccrued,compUsed:x.compUsed,compLeft:x.compLeft,otMin:x.min,otDays:x.cnt,mealDays:x.mealDays,mealPay:x.mealPay};});
   var hrMonth=hrPeriodSummary(rangeFor('month'));
   return {v:1,report_type:type,period_key:per.periodKey,title:per.title,clinic_code:portalCode(),clinic_name:db.settings.hospital||'우리 클리닉',
     range:{start:r.start,end:r.end,days:days,fixed:Math.round(r.fixed)},generated_at:new Date().toISOString(),
@@ -14646,7 +14675,7 @@ function buildPortalPayload(type,per){
     requests:reqs,requestsPending:reqsPend,hrPeriod:hrPeriod,
     expenses:{total:expTotal,count:expCount,byCat:expCatsArr,items:expItems.slice(0,20)},
     series:series,vendors:{openTotal:vTotalOpen(),items:vItems,unconfirmed:vUnconfirmedCount()},
-    hr:{headline:'근태·식대 요약 ('+db.staff.length+'명)',rows:hrRows,staff:hrStaff,staffDetail:hrDetail,month:hrMonth,totalMin:hrMin,mealTotal:hrMeal,mealRate:db.settings.mealRate,otUnsettled:otUnsettledSummary()},
+    hr:{headline:'근태·식대 요약 ('+db.staff.length+'명) · 연차·OT 대상 '+hrIn.length+'명',rows:hrRows,staff:hrStaff,staffDetail:hrDetail,month:hrMonth,totalMin:hrMin,mealTotal:hrMeal,mealRate:db.settings.mealRate,otUnsettled:otUnsettledSummary()},
     approvals:{pending:pend.length,pendingAmount:pTot,done:apprList('done').length},
     orders:{count:low.length,items:low},
     fixedDue:fxd,
@@ -15422,6 +15451,7 @@ function saveLeave(){
   }else{
     useDays=f.type==='반차'?0.5:1;
     var left=s?annualLeftOf(s):0;
+    if(s&&isLeaveOtExempt(s)&&f.type!=='대체근무'){fail('대표원장·원장은 연차·OT 집계에서 제외됩니다. (직원 관리 → 연차·OT 집계에서 변경할 수 있습니다)','lvStaff');return;}
     if(s&&s.annualExempt){fail('연차 미적용 직원입니다. 연차 적용을 먼저 바꿔 주세요.','lvStaff');return;}
     if(left<useDays){
       view.leaveNegAsk={kind:'annual',remain:left,use:useDays,after:round3(left-useDays)};
@@ -17621,7 +17651,7 @@ function onClick(e){
     case 'matPieceYes': view.pieceAsk=''; matUsePiece(code); break;
     case 'matPieceNo': view.pieceAsk=''; render(); break;
     /* ---- 👤 직원 ---- */
-    case 'staffEdit': if(!isAdmin())break; { var sE=staffOf(id); if(!sE)break; editSet('staff',id,{name:sE.name,role:sE.role||'',start:sE.start,end:sE.end,joinDate:sE.joinDate||'',carryoverLeave:String(Number(sE.carryoverLeave)||0),compBase:String(compInitialOf(sE)),annualExempt:!!sE.annualExempt}); render(); } break;
+    case 'staffEdit': if(!isAdmin())break; { var sE=staffOf(id); if(!sE)break; editSet('staff',id,{name:sE.name,role:sE.role||'',start:sE.start,end:sE.end,joinDate:sE.joinDate||'',carryoverLeave:String(Number(sE.carryoverLeave)||0),compBase:String(compInitialOf(sE)),annualExempt:!!sE.annualExempt,excludeLeaveOt:(sE.excludeLeaveOt===true?'1':(sE.excludeLeaveOt===false?'0':'auto'))}); render(); } break;
     case 'staffEditDone': staffCommit(id); break;
     /* ---- 💉 시술 수정 폼: 재료 1회 소모량 ＋ 낱개 1 ---- */
     case 'procDraftPiece': procDraftPiece(Number(el.getAttribute('data-i')||0),Number(el.getAttribute('data-add')||0)); break;
@@ -18377,6 +18407,7 @@ function onChange(e){
     var cse=view.edit,csid=String(t.getAttribute('data-id')||''),csf=t.getAttribute('data-staff');
     if(cse&&cse.kind==='staff'&&String(cse.id)===csid&&cse.d){
       if(csf==='annualExempt')cse.d.annualExempt=(String(t.value)==='1'||t.value===true);
+      else if(csf==='excludeLeaveOt')cse.d.excludeLeaveOt=String(t.value==null?'':t.value);
       else cse.d[csf]=String(t.value==null?'':t.value);
     }
     return; /* 편집 초안만 바꾼다 — [완료] 눌러야 저장 */

@@ -1181,11 +1181,31 @@ function marginTopCardHTML(list, title){
 }
 function hrPeriodCardHTML(hp, title, rangeText){
   hp = hp || {};
-  var t = hp.total || {};
+  var legacyCard = (!hp.start && !hp.end && !Array.isArray(hp.staff) && !hp.total);
   var h = '<section class="card" id="sec-hrperiod">';
   h += '<div class="card-h"><h2>' + esc(title) + '</h2><span class="cnt">' + esc(rangeText || ((hp.start || '') + ' ~ ' + (hp.end || ''))) + '</span></div>';
+  if (legacyCard) {
+    h += '<p class="empty-line">이 리포트는 구버전 형식으로 발행되어 기간별 연차·OT 현황이 없습니다. 새 형식으로 발행된 최신 리포트 또는 인사·근태 탭에서 확인하세요.</p></section>';
+    return h;
+  }
+  /* 대표원장·원장은 연차·OT 현황에서 제외 (구버전 payload 방어 포함) */
+  var allStaff = Array.isArray(hp.staff) ? hp.staff : [];
+  var keptStaff = allStaff.filter(function(x){ return !isLeaveOtExempt(x); });
+  var excludedIds = {};
+  allStaff.forEach(function(x){ if (x && x.staffId && isLeaveOtExempt(x)) excludedIds[x.staffId] = 1; });
+  var leavesList = (hp.leaves || []).filter(function(l){ return !l || !excludedIds[l.staffId]; });
+  var attList = (hp.attendance || []).filter(function(a){ return !a || !excludedIds[a.staffId]; });
+  var t = {};
+  if (allStaff.length) {
+    var sm = {otMin: 0, otDays: 0, accrued: 0, used: 0, leaveAnnual: 0, leaveHalf: 0, leaveCompH: 0};
+    keptStaff.forEach(function(x){ x = x || {};
+      sm.otMin += Number(x.otMin) || 0; sm.otDays += Number(x.otDays) || 0; sm.accrued += Number(x.accrued) || 0; sm.used += Number(x.used) || 0;
+      sm.leaveAnnual += Number(x.leaveAnnual) || 0; sm.leaveHalf += Number(x.leaveHalf) || 0; sm.leaveCompH += Number(x.leaveCompH) || 0; });
+    t = {otMin: sm.otMin, otHours: Math.round(sm.otMin / 60 * 100) / 100, otDays: sm.otDays, accrued: Math.round(sm.accrued * 100) / 100,
+      used: Math.round(sm.used * 100) / 100, leaveAnnual: sm.leaveAnnual, leaveHalf: sm.leaveHalf, leaveCompH: Math.round(sm.leaveCompH * 100) / 100};
+  } else { t = hp.total || {}; }
   var any = (Number(t.leaveAnnual) || 0) || (Number(t.leaveHalf) || 0) || (Number(t.leaveCompH) || 0) || (Number(t.otMin) || 0) || (Number(t.accrued) || 0) || (Number(t.used) || 0);
-  if (!any && !(hp.leaves || []).length && !(hp.attendance || []).length) {
+  if (!any && !leavesList.length && !attList.length) {
     h += '<p class="empty-line">이 기간의 연차·OT 기록이 없습니다.</p></section>';
     return h;
   }
@@ -1200,7 +1220,7 @@ function hrPeriodCardHTML(hp, title, rangeText){
        '<div class="kv"><span>보상휴가 적립</span><b>' + num1(t.accrued) + '시간</b></div>' +
        '<div class="kv"><span>보상휴가 사용</span><b>' + num1(t.used) + '시간</b></div></div>';
   h += '</div>';
-  var st = (hp.staff || []).filter(function(x){
+  var st = keptStaff.filter(function(x){
     return x && ((Number(x.otMin) || 0) > 0 || (Number(x.accrued) || 0) > 0 || (Number(x.used) || 0) > 0 ||
       (Number(x.leaveAnnual) || 0) > 0 || (Number(x.leaveHalf) || 0) > 0 || (Number(x.leaveCompH) || 0) > 0);
   });
@@ -1214,7 +1234,7 @@ function hrPeriodCardHTML(hp, title, rangeText){
     }
     h += '</div>';
   }
-  var lv = hp.leaves || [];
+  var lv = leavesList;
   if (lv.length) {
     h += '<div class="sub-h">휴가·연차 내역</div><div class="list">';
     for (var j = 0; j < lv.length && j < 12; j++) {
@@ -1225,7 +1245,7 @@ function hrPeriodCardHTML(hp, title, rangeText){
     }
     h += '</div>';
   }
-  var att = hp.attendance || [];
+  var att = attList;
   if (att.length) {
     h += '<div class="sub-h">근태·OT 내역</div><div class="list">';
     for (var k = 0; k < att.length && k < 12; k++) {
@@ -1239,19 +1259,74 @@ function hrPeriodCardHTML(hp, title, rangeText){
   h += '</section>';
   return h;
 }
+/* 연차·OT(보상휴가) 집계·표시 제외 대상 — 대표원장·원장 (ERP isLeaveOtExempt 와 같은 규칙) */
+function isLeaveOtExempt(x){
+  if (!x) return false;
+  if (x.excludeLeaveOt === true) return true;
+  if (x.excludeLeaveOt === false) return false;
+  return /대표원장|원장/.test(String(x.role || '').trim());
+}
 function mapReportToHr(rep){
   var p = (rep && rep.payload) || {};
   var hh = p.hr || {};
   var month = hh.month || {};
-  var staff = (hh.staffDetail && hh.staffDetail.length) ? hh.staffDetail : (hh.staff || []).map(function(x){
-    return {name: x.name || '', role: x.role || '', annualLeft: Number(x.annualLeft) || 0, compLeft: Number(x.compLeft) || 0,
-      otMin: Number(x.workedMin) || 0, otDays: Number(x.otDays) || 0, compAccrued: 0, compUsed: 0, annualUsed: 0, annualGrant: 0, annualCarry: 0, annualCredit: 0, annualAdj: 0};
-  });
+  var hasDetail = !!(hh.staffDetail && hh.staffDetail.length);
+  var staff;
+  if (hasDetail) {
+    staff = hh.staffDetail.map(function(x){
+      x = x || {};
+      return {id: x.id || '', name: x.name || '', role: x.role || '', joinDate: x.joinDate || '',
+        annualGrant: Number(x.annualGrant) || 0, annualCarry: Number(x.annualCarry) || 0,
+        annualCredit: Number(x.annualCredit) || 0, annualAdj: Number(x.annualAdj) || 0,
+        annualUsed: Number(x.annualUsed) || 0, annualLeft: Number(x.annualLeft) || 0,
+        compInitial: Number(x.compInitial) || 0, compAccrued: Number(x.compAccrued) || 0,
+        compUsed: Number(x.compUsed) || 0, compLeft: Number(x.compLeft) || 0,
+        otMin: Number(x.otMin) || 0, otDays: Number(x.otDays) || 0,
+        mealDays: Number(x.mealDays) || 0, mealPay: Number(x.mealPay) || 0,
+        legacy: false, excludeLeaveOt: x.excludeLeaveOt};
+    }).filter(function(x){ return !isLeaveOtExempt(x); });
+  } else {
+    /* 구버전 payload(예: 2026-12-19 발행본) — hr.staff 에는 부여·사용·OT 적립 상세가 없다.
+       annualLeft(연차 잔여)·compLeft(보상휴가 잔여)만 실값이며, 없는 값을 0 으로 지어내지 않도록 null 로 둔다. */
+    staff = (hh.staff || []).map(function(x){
+      x = x || {};
+      var otRaw = (x.otMin != null) ? x.otMin : ((x.workedMin != null) ? x.workedMin : null);
+      return {id: x.id || '', name: x.name || '', role: x.role || '',
+        annualLeft: (x.annualLeft != null ? Number(x.annualLeft) : 0),
+        compLeft: (x.compLeft != null ? Number(x.compLeft) : 0),
+        otMin: (otRaw != null ? Number(otRaw) : null),
+        otDays: (x.otDays != null ? Number(x.otDays) : null),
+        compInitial: (x.compInitial != null ? Number(x.compInitial) : null),
+        compAccrued: (x.compAccrued != null ? Number(x.compAccrued) : null),
+        compUsed: (x.compUsed != null ? Number(x.compUsed) : null),
+        annualUsed: (x.annualUsed != null ? Number(x.annualUsed) : null),
+        annualGrant: (x.annualGrant != null ? Number(x.annualGrant) : null),
+        annualCarry: (x.annualCarry != null ? Number(x.annualCarry) : null),
+        annualCredit: (x.annualCredit != null ? Number(x.annualCredit) : null),
+        annualAdj: (x.annualAdj != null ? Number(x.annualAdj) : null),
+        mealDays: Number(x.mealDays) || 0, mealPay: Number(x.mealPay) || 0,
+        legacy: true, excludeLeaveOt: x.excludeLeaveOt};
+    }).filter(function(x){ return !isLeaveOtExempt(x); });
+  }
+  var ots = hh.otUnsettled || null;
+  if (ots && Array.isArray(ots.staff)) {
+    var kept = ots.staff.filter(function(o){ return !isLeaveOtExempt(o); });
+    if (kept.length !== ots.staff.length) {
+      var tot = {accrued: 0, used: 0, otMin: 0, otDays: 0};
+      kept.forEach(function(o){ tot.accrued += Number(o.accrued) || 0; tot.used += Number(o.used) || 0; tot.otMin += Number(o.otMin) || 0; tot.otDays += Number(o.otDays) || 0; });
+      tot.accrued = Math.round(tot.accrued * 100) / 100; tot.used = Math.round(tot.used * 100) / 100;
+      tot.left = Math.round((tot.accrued - tot.used) * 100) / 100; tot.otHours = Math.round(tot.otMin / 60 * 100) / 100; tot.staffCnt = kept.length;
+      ots = {mode: ots.mode, hasSettle: ots.hasSettle, settledCount: ots.settledCount, lastSettledMonth: ots.lastSettledMonth,
+        lastSettledEnd: ots.lastSettledEnd, lastSettledTs: ots.lastSettledTs, lastSettledBy: ots.lastSettledBy,
+        start: ots.start, end: ots.end, dataStart: ots.dataStart, periodStart: ots.periodStart, rangeLabel: ots.rangeLabel,
+        label: ots.label, basisNote: ots.basisNote, staff: kept, total: tot};
+    }
+  }
   return {
     label: rep.title || '', asOf: (p.range && p.range.end) || rep.period_key || '', headline: hh.headline || '',
     staff: staff, leaves: month.leaves || [], attendance: month.attendance || [], total: month.total || {},
     range: month.start ? {start: month.start, end: month.end} : null,
-    otUnsettled: hh.otUnsettled || null
+    otUnsettled: ots, legacy: !hasDetail
   };
 }
 function hrViewHTML(){
@@ -1261,11 +1336,14 @@ function hrViewHTML(){
       '<p class="empty-line">아직 인사·근태 자료가 담긴 리포트가 없습니다. 클리닉 ERP에서 일간·주간·월간 리포트를 발행하면 직원별 연차·OT·근태 현황이 이곳에 표시됩니다.</p></section>';
   }
   var st = hr.staff || [];
-  var sumUsed = 0, sumLeft = 0;
-  for (var i = 0; i < st.length; i++) { sumUsed += Number(st[i].annualUsed) || 0; sumLeft += Number(st[i].annualLeft) || 0; }
+  var sumUsed = 0, sumLeft = 0, usedUnknown = false;
+  for (var i = 0; i < st.length; i++) {
+    if (st[i].annualUsed == null) usedUnknown = true; else sumUsed += Number(st[i].annualUsed) || 0;
+    sumLeft += Number(st[i].annualLeft) || 0;
+  }
   var t = hr.total || {};
   var ots = hr.otUnsettled || null;
-  var otStatLabel = '이번 달 OT', otStatVal = num1(t.otHours) + '시간';
+  var otStatLabel = '이번 달 OT', otStatVal = (t.otHours != null ? (num1(t.otHours) + '시간') : '—');
   if (ots && ots.total) {
     otStatLabel = '미정산 OT · ' + (ots.hasSettle ? ('최종 정산 ' + esc(ots.lastSettledMonth || '') + ' 이후') : '전체 누적');
     otStatVal = num2(ots.total.otHours) + '시간';
@@ -1273,16 +1351,20 @@ function hrViewHTML(){
   var h = '<section class="hero"><div class="hero-k">인사·근태 관리현황 · ' + esc(hr.label || '') + '</div>' +
     '<div class="hero-v">' + st.length + '<span class="unit">명</span></div>' +
     '<div class="hero-sub">기준일 ' + esc(hr.asOf || '') + (hr.headline ? ' · ' + esc(hr.headline) : '') + '</div>' +
-    '<div class="hero-stats"><div class="hs"><span>연차 사용 합계</span><b>' + num1(sumUsed) + '일</b></div>' +
+    '<div class="hero-stats"><div class="hs"><span>연차 사용 합계</span><b>' + (usedUnknown ? '—' : (num1(sumUsed) + '일')) + '</b></div>' +
     '<div class="hs"><span>연차 잔여 합계</span><b>' + num1(sumLeft) + '일</b></div>' +
     '<div class="hs"><span>' + otStatLabel + '</span><b>' + otStatVal + '</b></div></div></section>';
 
-  h += '<section class="card" id="sec-hrstaff"><div class="card-h"><h2>직원별 연차 현황</h2><span class="cnt">' + st.length + '명 · 부여/이월/사용/잔여</span></div><div class="list">';
+  h += '<section class="card" id="sec-hrstaff"><div class="card-h"><h2>직원별 연차 현황</h2><span class="cnt">' + st.length + '명 · 부여/이월/사용/잔여' + (hr.legacy ? ' · 구버전 리포트' : '') + '</span></div><div class="list">';
   for (i = 0; i < st.length; i++) {
     var x = st[i] || {};
+    var legacyRow = !!x.legacy || x.annualGrant == null || x.annualUsed == null;
     var grant = Number(x.annualGrant) || 0, carry = Number(x.annualCarry) || 0, credit = Number(x.annualCredit) || 0, adj = Number(x.annualAdj) || 0, used = Number(x.annualUsed) || 0, left = Number(x.annualLeft) || 0;
+    var leaveSub = legacyRow
+      ? '부여 —일 · 사용 —일 <span class="lr-mini">(구버전 리포트 — 부여·사용 상세 없음)</span>'
+      : ('부여 ' + num1(grant) + '일' + (carry ? ' + 이월 ' + num1(carry) + '일' : '') + (credit ? ' + 대체 ' + num1(credit) + '일' : '') + (adj ? ' · 조정 ' + num1(adj) + '일' : '') + ' · 사용 ' + num1(used) + '일');
     h += '<div class="lrow"><div class="lr-main"><span class="lr-name">' + esc(x.name || '') + (x.role ? ' <span class="hr-pill">' + esc(x.role) + '</span>' : '') + '</span>' +
-         '<span class="lr-sub">부여 ' + num1(grant) + '일' + (carry ? ' + 이월 ' + num1(carry) + '일' : '') + (credit ? ' + 대체 ' + num1(credit) + '일' : '') + (adj ? ' · 조정 ' + num1(adj) + '일' : '') + ' · 사용 ' + num1(used) + '일</span></div>' +
+         '<span class="lr-sub">' + leaveSub + '</span></div>' +
          '<div class="lr-side"><span class="lr-amt">' + num1(left) + '일</span><span class="lr-mini">연차 잔여</span></div></div>';
   }
   h += '</div></section>';
@@ -1317,13 +1399,19 @@ function hrViewHTML(){
     h += '<p class="card-note">미정산 잔여 = 기준 기간의 적립 − 사용입니다. 기존 전체 보상휴가 잔여(기초 포함)와는 별도로, 최종 정산 이후 새로 쌓인 적립·사용만 집계합니다.</p>';
     h += '</section>';
   } else {
-    /* 구버전 payload(otUnsettled 없음) fallback — 이번 달 기준 */
-    h += '<section class="card" id="sec-hrot"><div class="card-h"><h2>직원별 OT(보상휴가) 현황</h2><span class="cnt">이번 달 기준</span></div><div class="list">';
+    /* 구버전 payload(otUnsettled 없음) fallback — 잔여 보상휴가(compLeft)만 실값이고 OT 적립·사용 상세는 없다 */
+    h += '<section class="card" id="sec-hrot"><div class="card-h"><h2>직원별 보상휴가 잔여</h2><span class="cnt">구버전 리포트 · OT 적립 상세 없음</span></div>';
+    h += '<p class="card-note" style="margin-top:2px">이 리포트는 구버전 형식으로 발행되어 직원별 OT 적립·사용·미정산 잔여 상세가 없습니다. 아래 숫자는 리포트에 기록된 <b>보상휴가 잔여</b>입니다. 새 형식으로 발행된 최신 리포트에서는 직원별 OT 현황이 표시됩니다.</p>';
+    h += '<div class="list">';
     for (i = 0; i < st.length; i++) {
       var y = st[i] || {};
-      var acc = Number(y.compAccrued) || 0, cused = Number(y.compUsed) || 0, cleft = Number(y.compLeft) || 0, otm = Number(y.otMin) || 0, otd = Number(y.otDays) || 0;
-      h += '<div class="lrow"><div class="lr-main"><span class="lr-name">' + esc(y.name || '') + '</span>' +
-           '<span class="lr-sub">OT ' + num1(otm / 60) + 'h · ' + otd + '일 · 적립 ' + num1(acc) + 'h · 사용 ' + num1(cused) + 'h</span></div>' +
+      var cleft = Number(y.compLeft) || 0;
+      var hasCompDetail = (y.compAccrued != null && y.compUsed != null);
+      var sub = hasCompDetail
+        ? ('OT ' + num1((Number(y.otMin) || 0) / 60) + 'h · ' + (Number(y.otDays) || 0) + '일 · 적립 ' + num1(y.compAccrued) + 'h · 사용 ' + num1(y.compUsed) + 'h')
+        : ('OT — · 적립 — · 사용 — <span class="lr-mini">(구버전 리포트)</span>');
+      h += '<div class="lrow"><div class="lr-main"><span class="lr-name">' + esc(y.name || '') + (y.role ? ' <span class="hr-pill">' + esc(y.role) + '</span>' : '') + '</span>' +
+           '<span class="lr-sub">' + sub + '</span></div>' +
            '<div class="lr-side"><span class="lr-amt">' + num1(cleft) + 'h</span><span class="lr-mini">보상휴가 잔여</span></div></div>';
     }
     h += '</div></section>';
