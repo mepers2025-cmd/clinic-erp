@@ -9233,7 +9233,7 @@ function procMatMetaHTML(i){
   var f=procDraft(),r=f.mats[i]||{},q=String(r.q||'').trim();
   var it=r.item?itemOf(r.item):null,total=(db.materials||[]).length;
   if(it){
-    return '1회 소모량 단위: '+esc(String(it.unit||'개'))+' · '+esc(packDesc(it))+(it.noStock?' · 재고 미관리 품목(재고 차감 없음)':'');
+    return '1회 소모량 단위: '+esc(String(it.unit||'개'))+(packDesc(it)?' · '+esc(packDesc(it)):'')+(it.noStock?' · 재고 미관리 품목(재고 차감 없음)':'');
   }
   if(q){
     var n=(db.materials||[]).filter(function(m){return procMatMatch(m,q);}).length;
@@ -10405,8 +10405,8 @@ function saveNewMat(){
   var msg=name+' 상품을 등록했습니다';
   if(noStock&&noCost)msg+=' · 재고·원가 관리 안 함';
   else if(noStock)msg+=' · 재고 미관리 · 1회 원가 '+won(price)+'원';
-  else if(noCost)msg+=' · '+packDesc(m)+' · 원가 미관리';
-  else msg+=' · '+packDesc(m)+' · 단위당 '+num(price/cap,2)+'원/'+unit;
+  else if(noCost)msg+=(packDesc(m)?' · '+packDesc(m):'')+' · 원가 미관리';
+  else msg+=(packDesc(m)?' · '+packDesc(m):'')+' · 단위당 '+num(price/cap,2)+'원/'+unit;
   toast(msg,'ok');
   return true;
 }
@@ -10469,7 +10469,7 @@ function buyCard(){
    +'<div class="grid2">'
    +'<label class="fld span2"><span>품목</span><select id="buyMaterial">'+opts+'</select></label>'
    +'<label class="fld"><span>입고일</span><input type="date" id="buyDate" value="'+esc(f.date)+'"></label>'
-   +'<label class="fld"><span>구매 수량 ('+esc(m?m.buy:'개')+')'+(m?' · '+esc(packDesc(m)):'')+'</span><input type="number" id="buyQty" step="any" min="0.01" value="'+esc(f.packs)+'"></label>'
+   +'<label class="fld"><span>구매 수량 ('+esc(m?m.buy:'개')+')'+(m&&packDesc(m)?' · '+esc(packDesc(m)):'')+'</span><input type="number" id="buyQty" step="any" min="0.01" value="'+esc(f.packs)+'"></label>'
    +'<label class="fld"><span>이번 구매 개당 매입가 (원)</span><input type="text" inputmode="numeric" id="buyCost" value="'+(Number(f.cost)?won(f.cost):'')+'" placeholder="0"></label>'
    +'<label class="fld"><span>거래처</span><select id="buyVendor">'+buyVendorOpts()+'</select></label>'
    +'<div class="fld span2"><span>결제구분</span><div class="seg wide" style="grid-template-columns:1fr 1fr">'
@@ -11397,7 +11397,7 @@ function procCard(p){
     var it1=itemOf(ms[0].item)||it;
     if(it1&&Number(it1.cap)>0){
       var vol=pieceSizeOf(it1);
-      conv='<div class="conv"><span>'+esc(packDesc(it1))+'</span>'
+      conv='<div class="conv">'+(packDesc(it1)?'<span>'+esc(packDesc(it1))+'</span>':'')
        +'<span>· 1회 <b>'+esc(useVol(it1,procDefVol(p)))+'</b></span>'
        +(procHasVol(p)?'<span>· '+esc(qtyVolOf(it1,procDefVol(p)))+' 차감</span>':'')
        +(hasPieceDef(it1)&&vol>0?'<span>· ＋1'+esc(pieceUnitOf(it1))+' ('+num(vol,2)+esc(it1.unit)+')</span>':'')
@@ -11407,7 +11407,7 @@ function procCard(p){
     conv='<div class="prm-rows">'+ms.map(function(r,i){
       var mi=itemOf(r.item);if(!mi)return '';
       var q=(i===0)?procDefVol(p):(Number(r.qty)||0);
-      return '<div class="conv"><span><b>'+esc(mi.name)+'</b></span>'+(Number(mi.cap)>0?'<span>'+esc(packDesc(mi))+'</span>':'')
+      return '<div class="conv"><span><b>'+esc(mi.name)+'</b></span>'+(Number(mi.cap)>0&&packDesc(mi)?'<span>'+esc(packDesc(mi))+'</span>':'')
        +'<span>· 1회 <b>'+esc(useVol(mi,q))+'</b></span>'
        +((i===0&&procHasVol(p))?'<span>· '+esc(qtyVolOf(mi,q))+' 차감</span>':'')
        +'</div>';
@@ -12846,7 +12846,7 @@ function vStockBlock(){
   h+='<div class="grid2 vstockg">'
    +'<label class="fld span2"><span>입고 품목</span><select id="vtxMaterial">'+opts+'</select></label>'
    +'<label class="fld span2"><span>입고처</span><select id="vtxLoc"><option value="wh"'+(f.loc==='nurse'?'':' selected')+'>🏬 창고 입고</option><option value="nurse"'+(f.loc==='nurse'?' selected':'')+'>🏥 간호팀 직입고</option></select></label>'
-   +'<label class="fld"><span>구매 수량 ('+esc(m?m.buy:'개/병')+')'+(m?' · '+esc(packDesc(m)):'')+'</span><input type="number" id="vtxPacks" step="any" min="0.01" value="'+esc(f.packs||'1')+'"></label>'
+   +'<label class="fld"><span>구매 수량 ('+esc(m?m.buy:'개/병')+')'+(m&&packDesc(m)?' · '+esc(packDesc(m)):'')+'</span><input type="number" id="vtxPacks" step="any" min="0.01" value="'+esc(f.packs||'1')+'"></label>'
    +'<label class="fld"><span>개당 매입가 (원)</span><input type="text" inputmode="numeric" id="vtxCost" value="'+(Number(f.cost)?won(f.cost):'')+'" placeholder="총액 ÷ 수량"></label>'
    +'</div>'
    +'<p class="note">개당 매입가를 비워 두면 위 총 매입액 ÷ 구매 수량으로 계산합니다. 저장하면 거래처 대금과 함께 재고·로트에 바로 반영됩니다.</p></div>';
