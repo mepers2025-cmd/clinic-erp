@@ -4581,7 +4581,7 @@ function listQMatch(text,q){
   return true;
 }
 /* 빠른 선택: 핵심 시술 8종 계열만 노출하고, 나머지는 검색창으로 찾는다 */
-var QUICK_PROC_KEYS=['울쎄라피','써마지','아이써마지','제오민','엘러간','리투오','리투오파인','리쥬란힐러'];
+var QUICK_PROC_KEYS=['울쎄라','써마지','아이써마지','제오민','엘러간','리투오','리투오파인','리쥬란힐러'];
 function procQuickKey(p){
   var n=String(p&&p.name||'').replace(/\s+/g,'').toLowerCase();
   if(!n)return -1;
