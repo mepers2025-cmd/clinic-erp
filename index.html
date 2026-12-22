@@ -933,7 +933,6 @@ body.wz-open{overflow:hidden}
 .wz-clear span{flex:1 1 180px;min-width:0;line-height:1.45;word-break:keep-all}
 .wz-clear .ask{width:100%}
 .pane-act{display:flex;gap:6px;flex-wrap:wrap}
-.portal-link{width:100%;margin-top:8px;padding:8px 9px;border:1px dashed var(--teal);border-radius:9px;background:var(--card);color:var(--ink);font-family:'JetBrains Mono',ui-monospace,monospace;font-size:11px;line-height:1.5;resize:none;word-break:break-all;-webkit-user-select:text;user-select:text}
 .portal-ord{margin-top:6px;padding:6px 9px;border-radius:9px;background:var(--teal-soft);color:var(--teal-ink);font-size:10.5px;font-weight:600;line-height:1.45;word-break:keep-all}
 .foot{padding:18px 4px 6px;text-align:center}
 .foot p{font-size:9.5px;color:var(--sub);line-height:1.6}
@@ -14218,13 +14217,12 @@ function portalStatusText(){
   return s;
 }
 function portalSettingsHTML(){
-  var code=portalCode(),url=portalUrl(code);
+  var code=portalCode();
   return '<div class="set-h" style="margin-top:15px;padding-top:11px;border-top:1px solid var(--line)"><b>🔗 원장님 포털 연동</b><span style="font-size:10px;color:var(--sub);font-weight:500">실시간 동기화</span></div>'
    +'<div class="grid2">'
    +'<div class="fld"><span>병원 코드 (로그인 계정 소속)</span><div class="note" style="margin:0;padding:8px 0"><b>'+esc(code||'—')+'</b></div></div>'
    +'<div class="fld"><span>원장님 전용 포털 링크</span><button class="btn-teal" type="button" data-act="portalCopy">📋 포털 링크 복사</button></div>'
    +'</div>'
-   +'<textarea class="portal-link" id="portalLink" rows="2" readonly aria-label="원장님 포털 링크">'+esc(url)+'</textarea>'
    +'<div class="appr-a"><button class="btn-line" type="button" data-act="portalSync">🔄 포털 동기화</button></div>'
    +'<p class="note">'+esc(portalStatusText())+'</p>'
    +'<p class="note">병원 코드를 바꾸면 포털 링크와 발행·동기화 대상이 함께 바뀝니다. 원장님이 포털에서 [이체 완료 체크]를 누르면 [🔄 포털 동기화](앱을 열 때는 자동 1회)로 지출·거래처 대금에 반영됩니다.</p>';
@@ -14241,8 +14239,9 @@ function reportPublishCardHTML(where){
    +'<button class="btn-teal" type="button" data-act="publishReport" data-v="weekly">📤 주간 리포트 발행 · '+esc(labelMD(parseISO(w.r.start))+'~'+labelMD(parseISO(w.r.end)))+'</button>'
    +'<button class="btn-teal" type="button" data-act="publishReport" data-v="monthly">📤 월간 리포트 발행 · '+esc(mo.r.start.slice(0,7))+'</button>'
    +'</div>'
-   +(where==='approvals'?'<div class="appr-a"><button class="btn-line" type="button" data-act="portalSync">🔄 포털 동기화 (원장님 완료 건 반영)</button><button class="btn-line" type="button" data-act="portalCopy">📋 포털 링크 복사</button></div>':'')
-   +'<textarea class="portal-link" id="'+esc(where)+'PortalLink" rows="2" readonly aria-label="원장님 전용 포털 링크">'+esc(portalUrl(code))+'</textarea>'
+   +'<div class="appr-a">'
+   +(where==='approvals'?'<button class="btn-line" type="button" data-act="portalSync">🔄 포털 동기화 (원장님 완료 건 반영)</button>':'')
+   +'<button class="btn-line" type="button" data-act="portalCopy">📋 포털 링크 복사</button></div>'
    +'<div class="sec-h" style="margin-top:11px"><b>📌 고정지출 D-3 ~ D-Day 자동 포함</b><span class="cnt">'+fx.count+'건 · '+won(fx.total)+'원 · 기준일 '+esc(fx.basis)+'</span></div>'
    +(fx.count
      ?'<div style="margin-top:6px">'+fx.items.map(function(x){

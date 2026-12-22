@@ -170,6 +170,14 @@ main{display:flex;flex-direction:column;gap:12px;margin-top:4px;min-width:0}
 .btn-fill{flex:1;background:var(--card);color:var(--text)}
 .btn-key:active,.btn-fill:active{transform:scale(.98)}
 
+/* ---------- 기간 이동 (전일·전주·전월 + 날짜·월 선택) ---------- */
+.daynav{display:flex;align-items:flex-end;gap:8px;flex-wrap:wrap;padding:10px 12px;border-radius:16px;background:var(--card);min-width:0}
+.daystep{flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 14px;border-radius:12px;background:var(--fill);font-size:13.5px;font-weight:700;white-space:nowrap;transition:transform .12s ease-out}
+.daystep:active{transform:scale(.97)}
+.daypick{flex:1 1 150px;display:flex;flex-direction:column;gap:3px;min-width:0}
+.daypick span{font-size:11.5px;font-weight:700;color:var(--quiet)}
+.daypick input{width:100%;min-width:0;min-height:44px;padding:0 10px;border:0;border-radius:12px;background:var(--fill);color:var(--text);font:inherit;font-size:14px;font-weight:700}
+
 .cmt{display:flex;flex-direction:column;gap:6px}
 .cmt label{font-size:12.5px;font-weight:700;color:var(--quiet)}
 .cmt textarea{
@@ -822,6 +830,176 @@ function issuesOfDate(date){
   return out;
 }
 
+/* ============================================================
+   기간 이동 — 최신 보고서 기본값 · ◀ 전일/전주/전월 · 날짜/월 선택 · 미발행 안내
+   ============================================================ */
+function findDailyExact(date){
+  for (var i = 0; i < DATA.daily.length; i++) if (DATA.daily[i].date === date) return DATA.daily[i];
+  return null;
+}
+function findWeeklyExact(id){
+  if (!id) return null;
+  for (var i = 0; i < DATA.weekly.length; i++) if (DATA.weekly[i].id === id) return DATA.weekly[i];
+  return null;
+}
+function findMonthlyExact(id){
+  if (!id) return null;
+  for (var i = 0; i < DATA.monthly.length; i++) if (DATA.monthly[i].id === id) return DATA.monthly[i];
+  return null;
+}
+function weeklyForDate(date){
+  if (!date) return null;
+  var ds = String(date);
+  for (var i = 0; i < DATA.weekly.length; i++){
+    var w = DATA.weekly[i];
+    if (w && w.start && w.end && w.start <= ds && ds <= w.end) return w;
+  }
+  return null;
+}
+function monthlyForYM(ym){
+  if (!ym) return null;
+  var s = String(ym);
+  for (var i = 0; i < DATA.monthly.length; i++){
+    var m = DATA.monthly[i];
+    if (m && m.start && String(m.start).slice(0, 7) === s) return m;
+  }
+  return null;
+}
+function latestDailyDate(){ return DATA.daily.length ? DATA.daily[DATA.daily.length - 1].date : ''; }
+function todayYM(){ return todayISO().slice(0, 7); }
+function addDaysISO(dateStr, delta){
+  var dt = parseISO(dateStr);
+  dt.setDate(dt.getDate() + Number(delta || 0));
+  return isoOf(dt);
+}
+function addMonthsYM(ym, delta){
+  var p = String(ym).split('-');
+  var dt = new Date(Number(p[0]), Number(p[1]) - 1 + Number(delta || 0), 1);
+  return dt.getFullYear() + '-' + pad2(dt.getMonth() + 1);
+}
+function weekRangeOf(dateStr){
+  var dt = parseISO(dateStr);
+  var dow = dt.getDay();
+  var back = (dow === 0 ? 6 : dow - 1); /* 월요일 시작 */
+  var mon = new Date(dt.getFullYear(), dt.getMonth(), dt.getDate() - back);
+  var sun = new Date(mon.getFullYear(), mon.getMonth(), mon.getDate() + 6);
+  return { start: isoOf(mon), end: isoOf(sun) };
+}
+function ymLabel(ym){
+  var p = String(ym || '').split('-');
+  if (p.length < 2) return String(ym || '');
+  return Number(p[0]) + '년 ' + Number(p[1]) + '월';
+}
+function setLatestDailySelection(){ if (DATA.daily.length) state.dailyDate = DATA.daily[DATA.daily.length - 1].date; }
+function setLatestWeeklySelection(){
+  var w = DATA.weekly.length ? DATA.weekly[0] : null;
+  state.weekId = w ? w.id : '';
+  state.weekDate = w ? (w.start || w.end || '') : '';
+}
+function setLatestMonthlySelection(){
+  var m = DATA.monthly.length ? DATA.monthly[0] : null;
+  state.monthId = m ? m.id : '';
+  state.monthYM = m ? String(m.start || '').slice(0, 7) : '';
+}
+function prevDailyBefore(date){
+  var out = null;
+  for (var i = 0; i < DATA.daily.length; i++){
+    var d = DATA.daily[i];
+    if (d.date < date && (!out || d.date > out.date)) out = d;
+  }
+  return out;
+}
+function prevWeeklyBefore(date){
+  var out = null;
+  for (var i = 0; i < DATA.weekly.length; i++){
+    var w = DATA.weekly[i];
+    if (w && w.end && w.end < date && (!out || w.start > out.start)) out = w;
+  }
+  return out;
+}
+function prevMonthlyBefore(ym){
+  var out = null;
+  for (var i = 0; i < DATA.monthly.length; i++){
+    var m = DATA.monthly[i];
+    var mym = String((m && m.start) || '').slice(0, 7);
+    if (mym && mym < ym && (!out || mym > String(out.start || '').slice(0, 7))) out = m;
+  }
+  return out;
+}
+function reportNavHTML(kind, curKey){
+  var t = todayISO();
+  var h = '<div class="daynav" id="' + kind + 'Nav">';
+  if (kind === 'daily'){
+    var minD = DATA.daily.length ? DATA.daily[0].date : '';
+    h += '<button class="daystep" type="button" data-act="dailyPrev" aria-label="전일 보기">◀ 전일</button>'
+      +  '<label class="daypick"><span>날짜 선택 (일간 보고서)</span><input type="date" id="dailyDatePick" data-daily-pick="1" value="' + esc(curKey) + '"' + (minD ? ' min="' + esc(minD) + '"' : '') + ' max="' + esc(t) + '" aria-label="일간보고서 날짜 선택"></label>';
+  } else if (kind === 'weekly'){
+    var minW = '';
+    for (var i = DATA.weekly.length - 1; i >= 0; i--){ if (DATA.weekly[i] && DATA.weekly[i].start){ minW = DATA.weekly[i].start; break; } }
+    h += '<button class="daystep" type="button" data-act="weekPrev" aria-label="전주 보기">◀ 전주</button>'
+      +  '<label class="daypick"><span>날짜 선택 (주간 보고서 · 월~일)</span><input type="date" id="weeklyDatePick" data-week-pick="1" value="' + esc(curKey) + '"' + (minW ? ' min="' + esc(minW) + '"' : '') + ' max="' + esc(t) + '" aria-label="주간보고서 날짜 선택"></label>';
+  } else {
+    var minM = '';
+    for (var j = DATA.monthly.length - 1; j >= 0; j--){ if (DATA.monthly[j] && DATA.monthly[j].start){ minM = String(DATA.monthly[j].start).slice(0, 7); break; } }
+    h += '<button class="daystep" type="button" data-act="monthPrev" aria-label="전월 보기">◀ 전월</button>'
+      +  '<label class="daypick"><span>월 선택 (월간 보고서)</span><input type="month" id="monthlyMonthPick" data-month-pick="1" value="' + esc(curKey) + '"' + (minM ? ' min="' + esc(minM) + '"' : '') + ' max="' + esc(todayYM()) + '" aria-label="월간보고서 월 선택"></label>';
+  }
+  h += '</div>';
+  return h;
+}
+function missingReportHTML(kind, msgHtml, prevLabel, hasPrev){
+  var ttl = kind === 'daily' ? '일간 보고서' : (kind === 'weekly' ? '주간 보고서' : '월간 보고서');
+  var h = '<section class="card" id="' + kind + 'Missing">'
+    + '<div class="card-h"><h2>' + ttl + '</h2><span class="cnt">발행된 보고서 없음</span></div>'
+    + '<p class="empty-line">' + msgHtml + '</p>'
+    + '<div class="btn-row" style="margin-top:10px">';
+  if (hasPrev) h += '<button type="button" class="btn-fill" data-act="prevPublished">' + esc(prevLabel) + '</button>';
+  h += '<button type="button" class="btn-key" data-act="latestReport">최근 보고서로 이동</button>'
+    + '</div></section>';
+  return h;
+}
+function dailyPrev(){
+  var cur = state.dailyDate || latestDailyDate();
+  if (!cur) return;
+  selectDaily(addDaysISO(cur, -1));
+}
+function weekPrev(){
+  var cur = state.weekDate || '';
+  if (!cur){ var w0 = findWeeklyExact(state.weekId); if (w0) cur = w0.start || ''; }
+  if (!cur) cur = todayISO();
+  selectWeekDate(addDaysISO(cur, -7));
+}
+function monthPrev(){
+  var cur = state.monthYM || '';
+  if (!cur){ var m0 = findMonthlyExact(state.monthId); if (m0) cur = String(m0.start || '').slice(0, 7); }
+  if (!cur) cur = todayYM();
+  selectMonthYM(addMonthsYM(cur, -1));
+}
+function goLatestReport(kind){
+  var t = kind || state.tab;
+  collectDrafts();
+  state.highlightId = null;
+  if (t === 'daily'){ state.tab = 'daily'; setLatestDailySelection(); }
+  else if (t === 'weekly'){ state.tab = 'weekly'; setLatestWeeklySelection(); }
+  else if (t === 'monthly'){ state.tab = 'monthly'; setLatestMonthlySelection(); }
+  ssSet('meppers_portal_tab', state.tab);
+  renderAll();
+}
+function prevPublishedReport(){
+  collectDrafts();
+  state.highlightId = null;
+  if (state.tab === 'daily'){
+    var pv = prevDailyBefore(state.dailyDate); if (pv) state.dailyDate = pv.date;
+  } else if (state.tab === 'weekly'){
+    var pw = prevWeeklyBefore(state.weekDate || weekRangeOf(todayISO()).start);
+    if (pw){ state.weekId = pw.id; state.weekDate = pw.start || state.weekDate; }
+  } else if (state.tab === 'monthly'){
+    var pm = prevMonthlyBefore(state.monthYM || todayYM());
+    if (pm){ state.monthId = pm.id; state.monthYM = String(pm.start || '').slice(0, 7); }
+  }
+  renderAll();
+}
+
 
 /* ============================================================
    원장님께 요청사항 · 인사/근태 · 재고발주요청 탭 helpers
@@ -958,10 +1136,10 @@ function gotoPendingReq(){
   collectDrafts();
   state.panelOpen = false; state.highlightId = null;
   if (DATA.monthly.length) {
-    state.tab = 'monthly'; state.monthId = DATA.meta.latestMonthly;
+    state.tab = 'monthly'; setLatestMonthlySelection();
     ssSet('meppers_portal_tab', 'monthly'); ssSet('meppers_portal_month', state.monthId);
   } else if (DATA.weekly.length) {
-    state.tab = 'weekly'; state.weekId = DATA.meta.latestWeekly;
+    state.tab = 'weekly'; setLatestWeeklySelection();
     ssSet('meppers_portal_tab', 'weekly'); ssSet('meppers_portal_week', state.weekId);
   }
   renderAll();
@@ -1280,7 +1458,9 @@ var state = {
   tab: 'daily',
   dailyDate: DATA.meta.latestDaily,
   weekId: DATA.meta.latestWeekly,
+  weekDate: '',
   monthId: DATA.meta.latestMonthly,
+  monthYM: '',
   panelOpen: false,
   highlightId: null,
   drafts: {}
@@ -1456,12 +1636,17 @@ function ordersSectionHTML(title){
 
 /* ---------- daily view ---------- */
 function dailyViewHTML(){
-  var d = findDaily(state.dailyDate);
+  var date = state.dailyDate || latestDailyDate();
+  var d = findDailyExact(date);
+  var h = reportNavHTML('daily', date);
+  if (!d){
+    var pvd = prevDailyBefore(date);
+    return h + missingReportHTML('daily', esc(date) + ' 발행된 일간보고서가 없습니다.', '이전 발행일' + (pvd ? ' ' + pvd.date : ''), !!pvd);
+  }
   var ts = transfersOfDate(d.date);
   var pends = 0;
   for (var i = 0; i < ts.length; i++) if (!isTransferDone(ts[i])) pends++;
   var iss = issuesOfDate(d.date);
-  var h = '';
 
   h += heroHTML('일간 매출 · ' + d.label + ' (' + d.weekday + ')',
     d.total, '원',
@@ -1582,8 +1767,16 @@ function dailyViewHTML(){
 
 /* ---------- weekly view ---------- */
 function weeklyViewHTML(){
-  var w = findWeekly(state.weekId);
-  var h = '';
+  var w = findWeeklyExact(state.weekId) || weeklyForDate(state.weekDate);
+  var navDate = state.weekDate || (w ? (w.start || '') : '') || todayISO();
+  var h = reportNavHTML('weekly', navDate);
+  if (!w){
+    var rngW = weekRangeOf(navDate);
+    var pvw = prevWeeklyBefore(state.weekDate || rngW.start);
+    return h + missingReportHTML('weekly', esc(navDate) + ' (' + weekdayOf(navDate) + ')이 속한 주 ' + esc(rngW.start) + ' ~ ' + esc(rngW.end) + '에 발행된 주간보고서가 없습니다.', '이전 발행 주간' + (pvw ? ' ' + pvw.range : ''), !!pvw);
+  }
+  state.weekId = w.id;
+  if (!state.weekDate) state.weekDate = w.start || '';
   var expRatio = w.totals.rev > 0 ? Math.round(w.totals.exp / w.totals.rev * 100) : 0;
   h += heroHTML('주간 매출 · ' + w.label + ' (' + w.range + ')',
     w.totals.rev, '원',
@@ -1672,9 +1865,16 @@ function weeklyViewHTML(){
 
 /* ---------- monthly view ---------- */
 function monthlyViewHTML(){
-  var m = findMonthly(state.monthId);
+  var m = findMonthlyExact(state.monthId) || monthlyForYM(state.monthYM);
+  var ym = state.monthYM || (m ? String(m.start || '').slice(0, 7) : '') || todayYM();
+  var h = reportNavHTML('monthly', ym);
+  if (!m){
+    var pvm = prevMonthlyBefore(ym);
+    return h + missingReportHTML('monthly', esc(ymLabel(ym)) + ' (' + esc(ym) + ') 발행된 월간보고서가 없습니다.', '이전 발행 월' + (pvm ? ' ' + ymLabel(String(pvm.start || '').slice(0, 7)) : ''), !!pvm);
+  }
+  state.monthId = m.id;
+  if (!state.monthYM) state.monthYM = ym;
   var pnl = m.pnl;
-  var h = '';
   h += heroHTML('월간 매출 · ' + m.label + ' (' + m.range + ')',
     pnl.rev, '원',
     '예상 순이익 ' + won(pnl.net) + ' · 마진율 ' + pct(pnl.rate) + ' · ' + m.status,
@@ -1804,36 +2004,8 @@ function tabsHTML(){
   return h;
 }
 function railHTML(){
-  var h = '';
-  var i;
-  if (state.tab === 'hr' || state.tab === 'orders') return '';
-  if (state.tab === 'daily') {
-    for (i = 0; i < DATA.daily.length; i++) {
-      var d = DATA.daily[i];
-      var on = d.date === state.dailyDate;
-      var hasAlert = false;
-      var ts = transfersOfDate(d.date);
-      for (var k = 0; k < ts.length; k++) if (!isTransferDone(ts[k])) hasAlert = true;
-      if (issuesOfDate(d.date).length) hasAlert = true;
-      h += '<button type="button" class="chip' + (on ? ' is-on' : '') + '" role="tab" data-act="dailyDate" data-date="' + esc(d.date) + '" aria-selected="' + (on ? 'true' : 'false') + '">' +
-           esc(d.label) + '<span class="wd">' + esc(d.weekday) + '</span>' + (hasAlert ? '<i class="dot"></i>' : '') + '</button>';
-    }
-  } else if (state.tab === 'weekly') {
-    for (i = 0; i < DATA.weekly.length; i++) {
-      var w = DATA.weekly[i];
-      var onw = w.id === state.weekId;
-      h += '<button type="button" class="chip' + (onw ? ' is-on' : '') + '" role="tab" data-act="week" data-id="' + esc(w.id) + '" aria-selected="' + (onw ? 'true' : 'false') + '">' +
-           esc(w.label) + '</button>';
-    }
-  } else if (state.tab === 'monthly') {
-    for (i = 0; i < DATA.monthly.length; i++) {
-      var m = DATA.monthly[i];
-      var onm = m.id === state.monthId;
-      h += '<button type="button" class="chip' + (onm ? ' is-on' : '') + '" role="tab" data-act="month" data-id="' + esc(m.id) + '" aria-selected="' + (onm ? 'true' : 'false') + '">' +
-           esc(m.label) + '</button>';
-    }
-  }
-  return h;
+  /* 일간·주간·월간 보고서는 ◀ 전일/전주/전월 버튼 + 날짜·월 선택으로 이동합니다 (아카이브 칩 레일 미사용). */
+  return '';
 }
 
 /* ---------- panel ---------- */
@@ -1979,12 +2151,18 @@ function setTab(tab){
   if (['daily','weekly','monthly','hr','orders'].indexOf(tab) < 0) return;
   collectDrafts();
   state.tab = tab;
+  /* 탭 진입 시 발행된 보고서 중 가장 최근 보고서를 기본값으로 */
+  if (tab === 'daily') setLatestDailySelection();
+  else if (tab === 'weekly') setLatestWeeklySelection();
+  else if (tab === 'monthly') setLatestMonthlySelection();
   state.highlightId = null;
   ssSet('meppers_portal_tab', tab);
   renderAll();
 }
 function selectDaily(date){
   if (!date) return;
+  date = String(date);
+  if (date > todayISO()){ toast('오늘 이후 날짜는 선택할 수 없습니다'); renderAll(); return; }
   collectDrafts();
   state.tab = 'daily';
   state.dailyDate = date;
@@ -1997,7 +2175,9 @@ function selectWeek(id){
   if (!id) return;
   collectDrafts();
   state.tab = 'weekly';
+  var w = findWeeklyExact(id);
   state.weekId = id;
+  if (w && w.start) state.weekDate = w.start;
   state.highlightId = null;
   ssSet('meppers_portal_tab', 'weekly');
   ssSet('meppers_portal_week', id);
@@ -2007,10 +2187,40 @@ function selectMonth(id){
   if (!id) return;
   collectDrafts();
   state.tab = 'monthly';
+  var m = findMonthlyExact(id);
   state.monthId = id;
+  if (m && m.start) state.monthYM = String(m.start).slice(0, 7);
   state.highlightId = null;
   ssSet('meppers_portal_tab', 'monthly');
   ssSet('meppers_portal_month', id);
+  renderAll();
+}
+function selectWeekDate(date){
+  if (!date) return;
+  date = String(date);
+  if (date > todayISO()){ toast('오늘 이후 날짜는 선택할 수 없습니다'); renderAll(); return; }
+  collectDrafts();
+  state.tab = 'weekly';
+  var w = weeklyForDate(date);
+  state.weekDate = date;
+  state.weekId = w ? w.id : '';
+  state.highlightId = null;
+  ssSet('meppers_portal_tab', 'weekly');
+  ssSet('meppers_portal_week', state.weekId);
+  renderAll();
+}
+function selectMonthYM(ym){
+  if (!ym) return;
+  ym = String(ym);
+  if (ym > todayYM()){ toast('이번 달 이후는 선택할 수 없습니다'); renderAll(); return; }
+  collectDrafts();
+  state.tab = 'monthly';
+  var m = monthlyForYM(ym);
+  state.monthYM = ym;
+  state.monthId = m ? m.id : '';
+  state.highlightId = null;
+  ssSet('meppers_portal_tab', 'monthly');
+  ssSet('meppers_portal_month', state.monthId);
   renderAll();
 }
 function scrollToId(id){
@@ -2049,8 +2259,8 @@ function gotoAlert(kind, id, code, date){
   } else if (kind === 'request') {
     var rq1 = reqById(id);
     if (rq1) {
-      if (DATA.monthly.length) { state.tab = 'monthly'; state.monthId = DATA.meta.latestMonthly; }
-      else if (DATA.weekly.length) { state.tab = 'weekly'; state.weekId = DATA.meta.latestWeekly; }
+      if (DATA.monthly.length) { state.tab = 'monthly'; setLatestMonthlySelection(); }
+      else if (DATA.weekly.length) { state.tab = 'weekly'; setLatestWeeklySelection(); }
       targetId = 'req-' + rq1.id;
     }
   }
@@ -2268,6 +2478,11 @@ function handleAct(act, el){
   if (act === 'dailyDate') { selectDaily(el.getAttribute('data-date')); return; }
   if (act === 'week') { selectWeek(el.getAttribute('data-id')); return; }
   if (act === 'month') { selectMonth(el.getAttribute('data-id')); return; }
+  if (act === 'dailyPrev') { dailyPrev(); return; }
+  if (act === 'weekPrev') { weekPrev(); return; }
+  if (act === 'monthPrev') { monthPrev(); return; }
+  if (act === 'latestReport') { goLatestReport(el.getAttribute('data-tab') || state.tab); return; }
+  if (act === 'prevPublished') { prevPublishedReport(); return; }
   if (act === 'bell') { togglePanel(); return; }
   if (act === 'closePanel') { closePanel(); return; }
   if (act === 'goto') { gotoAlert(el.getAttribute('data-kind'), id, code, el.getAttribute('data-date')); return; }
@@ -2306,6 +2521,13 @@ function onInput(e){
   if (!el || !el.getAttribute) return;
   var k = el.getAttribute('data-draft');
   if (k) state.drafts[k] = el.value;
+}
+function onChange(e){
+  var el = e && e.target;
+  if (!el || !el.getAttribute) return;
+  if (el.getAttribute('data-daily-pick')) selectDaily(String(el.value || ''));
+  else if (el.getAttribute('data-week-pick')) selectWeekDate(String(el.value || ''));
+  else if (el.getAttribute('data-month-pick')) selectMonthYM(String(el.value || ''));
 }
 function onKey(e){
   if (e && e.key === 'Escape' && state.panelOpen) closePanel();
@@ -2428,9 +2650,12 @@ function applyLive(reports, actions, requests){
   DATA.meta.latestDaily = daily.length ? daily[daily.length - 1].date : '';
   DATA.meta.latestWeekly = weekly.length ? weekly[0].id : '';
   DATA.meta.latestMonthly = monthly.length ? monthly[0].id : '';
-  if (daily.length) state.dailyDate = daily[daily.length - 1].date;
-  if (weekly.length) state.weekId = weekly[0].id;
-  if (monthly.length) state.monthId = monthly[0].id;
+  /* 선택값이 비어 있을 때만 가장 최근 발행 보고서를 기본값으로 (새로고침해도 보던 보고서 유지) */
+  if (daily.length && !state.dailyDate) state.dailyDate = daily[daily.length - 1].date;
+  if (weekly.length && !state.weekId && !state.weekDate){ state.weekId = weekly[0].id; state.weekDate = weekly[0].start || weekly[0].end || ''; }
+  if (monthly.length && !state.monthId && !state.monthYM){ state.monthId = monthly[0].id; state.monthYM = String(monthly[0].start || '').slice(0, 7); }
+  if (!state.weekDate && state.weekId){ var _w0 = findWeeklyExact(state.weekId); if (_w0) state.weekDate = _w0.start || ''; }
+  if (!state.monthYM && state.monthId){ var _m0 = findMonthlyExact(state.monthId); if (_m0) state.monthYM = String(_m0.start || '').slice(0, 7); }
   if (state.tab === 'daily' && !daily.length) state.tab = weekly.length ? 'weekly' : (monthly.length ? 'monthly' : 'daily');
   else if (state.tab === 'weekly' && !weekly.length) state.tab = daily.length ? 'daily' : (monthly.length ? 'monthly' : 'weekly');
   else if (state.tab === 'monthly' && !monthly.length) state.tab = daily.length ? 'daily' : (weekly.length ? 'weekly' : 'monthly');
@@ -2632,7 +2857,7 @@ function boot(){
   if (!LIVE.demo){
     DATA.daily = []; DATA.weekly = []; DATA.monthly = [];
     DATA.transfers = []; DATA.orders = []; DATA.issues = [];
-    state.dailyDate = ''; state.weekId = ''; state.monthId = '';
+    state.dailyDate = ''; state.weekId = ''; state.weekDate = ''; state.monthId = ''; state.monthYM = '';
   }
   var tab = ssGet('meppers_portal_tab');
   if (tab === 'daily' || tab === 'weekly' || tab === 'monthly' || tab === 'hr' || tab === 'orders') state.tab = tab;
@@ -2654,6 +2879,7 @@ function boot(){
   if (document.addEventListener) {
     document.addEventListener('click', onClick);
     document.addEventListener('input', onInput);
+    document.addEventListener('change', onChange);
     document.addEventListener('keydown', onKey);
   }
 
@@ -2672,6 +2898,8 @@ function boot(){
     selectDaily: selectDaily,
     selectWeek: selectWeek,
     selectMonth: selectMonth,
+    selectWeekDate: selectWeekDate,
+    selectMonthYM: selectMonthYM,
     completeTransfer: completeTransfer,
     undoTransfer: undoTransfer,
     saveComment: saveComment,
