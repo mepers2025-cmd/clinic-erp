@@ -1121,6 +1121,40 @@ body[data-role="nurse"] [data-act="del"],body[data-role="nurse"] [data-act="sale
 .ask-inline{display:inline-flex;align-items:center;gap:4px;flex-wrap:wrap;font-size:10.5px;color:var(--ink);background:var(--amber-soft,var(--field));border:1px dashed var(--amber,var(--line));border-radius:9px;padding:5px 7px}
 .sw-ro{display:flex;align-items:center;gap:6px;margin-top:8px}
 .mopt.ro{cursor:default}
+/* ===== 간호팀 시술 빠른선택 설정 ===== */
+.nqs-bar{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;margin:4px 0 6px}
+.nqs-bar .nqs-cnt{font-size:11px;font-weight:800;color:var(--sub);letter-spacing:-.01em}
+.nqs-empty{display:flex;flex-direction:column;align-items:center;gap:8px;padding:4px 0 2px}
+.nqs-empty .chipnone{margin:0}
+.nqs-open-btn{white-space:nowrap}
+.nqs-mask{position:fixed;inset:0;z-index:70;background:rgba(9,20,32,.55);display:flex;align-items:flex-end;justify-content:center;padding:0}
+.nqs-panel{width:100%;max-width:560px;max-height:88vh;display:flex;flex-direction:column;background:var(--card);color:var(--ink);border-radius:16px 16px 0 0;border:1px solid var(--line);box-shadow:0 -8px 32px rgba(8,20,32,.25);overflow:hidden}
+@media(min-width:700px){.nqs-mask{align-items:center;padding:16px}.nqs-panel{border-radius:16px;max-height:84vh}}
+.nqs-h{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 14px;border-bottom:1px solid var(--line)}
+.nqs-h b{font-size:13px}
+.nqs-h .x{font-size:17px;padding:4px 8px;background:none;border:0;color:var(--sub);cursor:pointer}
+.nqs-body{padding:10px 14px 4px;display:flex;flex-direction:column;gap:6px;min-height:0;overflow:hidden;flex:1}
+.nqs-body .note{margin:0}
+.nqs-body .psearch{margin:0}
+.nqs-meta{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:11px;font-weight:700;color:var(--sub);padding:2px 0}
+.nqs-meta b{color:var(--teal)}
+.nqs-list{overflow-y:auto;-webkit-overflow-scrolling:touch;border:1px solid var(--line);border-radius:11px;background:var(--field);padding:4px;min-height:120px;max-height:46vh}
+.nqs-row{display:flex;align-items:center;gap:8px;padding:8px 8px;border-radius:8px;cursor:pointer;font-size:12px}
+.nqs-row+.nqs-row{border-top:1px solid var(--line)}
+.nqs-row:active{background:var(--teal-soft)}
+.nqs-row input[type=checkbox]{width:17px;height:17px;min-width:17px;margin:0;accent-color:var(--teal);cursor:pointer}
+.nqs-row .nqs-nm{flex:1;min-width:0;font-weight:700;word-break:keep-all}
+.nqs-row .nqs-code{font-size:10px;color:var(--sub);font-weight:600}
+.nqs-foot{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:10px 14px calc(12px + env(safe-area-inset-bottom));border-top:1px solid var(--line);background:var(--card)}
+.nqs-foot .sp{flex:1}
+.nqs-none{font-size:11.5px;color:var(--sub);text-align:center;padding:16px 8px}
+/* ===== 기본설정 페이지 (상단 ⚙️ 아이콘 → 바로 이동) ===== */
+.settings.settings-page{position:fixed;inset:0;z-index:56;margin:0;border:0;border-radius:0;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;background:var(--bg);padding:calc(10px + env(safe-area-inset-top)) 12px calc(30px + env(safe-area-inset-bottom))}
+.settings.settings-page>*{max-width:820px;margin-left:auto;margin-right:auto}
+.settings.settings-page .set-h{position:sticky;top:calc(-10px - env(safe-area-inset-top));z-index:2;background:var(--bg);padding:8px 0 6px;border-bottom:1px solid var(--line)}
+body.settings-open{overflow:hidden}
+/* ===== 계정 관리: 짧은 아이디 · 원장 포털 전용 안내 ===== */
+.dir-note{font-size:11px;line-height:1.5;background:var(--teal-soft);border:1px dashed var(--teal);border-radius:9px;padding:8px 10px;font-weight:600;color:var(--ink)}
 </style>
 </head>
 <body class="auth-locked">
@@ -1128,12 +1162,12 @@ body[data-role="nurse"] [data-act="del"],body[data-role="nurse"] [data-act="sale
   <form class="auth-card" id="authForm" method="post" autocomplete="on">
     <h1>🔒 클리닉 ERP 로그인</h1>
     <p class="sub">허용된 구성원만 장부를 열람·입력할 수 있습니다.</p>
-    <label for="authEmail">이메일</label>
-    <input type="email" id="authEmail" name="email" autocomplete="username" required inputmode="email" placeholder="name@clinic.com">
+    <label for="authEmail">아이디 또는 이메일</label>
+    <input type="text" id="authEmail" name="email" autocomplete="username" required inputmode="text" autocapitalize="none" spellcheck="false" placeholder="아이디 또는 name@clinic.com">
     <label for="authPassword">비밀번호</label>
     <input type="password" id="authPassword" name="password" autocomplete="current-password" required placeholder="비밀번호">
     <label class="auth-opt" for="authRemember"><input type="checkbox" id="authRemember" name="remember" checked><span>로그인 유지 (자동 로그인)</span></label>
-    <label class="auth-opt" for="authSaveEmail"><input type="checkbox" id="authSaveEmail" name="save_email" checked><span>이메일 저장</span></label>
+    <label class="auth-opt" for="authSaveEmail"><input type="checkbox" id="authSaveEmail" name="save_email" checked><span>아이디 저장</span></label>
     <button type="submit" id="authSubmit">로그인</button>
     <div class="auth-err" id="authErr" role="alert"></div>
     <p class="auth-note">계정은 관리자가 초대·생성합니다. 공개 회원가입은 없습니다.<br><button type="button" class="auth-link" id="authReset">비밀번호 재설정 메일 받기</button></p>
@@ -1149,6 +1183,12 @@ body[data-role="nurse"] [data-act="del"],body[data-role="nurse"] [data-act="sale
     <div class="auth-err" id="authSetErr" role="alert"></div>
     <p class="auth-note">저장하면 바로 새 비밀번호로 로그인됩니다.<br><button type="button" class="auth-link" id="authSetCancel">취소하고 로그인 화면으로</button></p>
   </form>
+  <div class="auth-card" id="directorGate" hidden>
+    <h1>🧑‍⚕️ 원장님 전용 포털</h1>
+    <p class="sub">원장님 계정은 내부 ERP 대신 <b>원장님 포털</b>에서만 사용할 수 있습니다.</p>
+    <p class="auth-note">자동으로 원장님 포털로 이동합니다…<br><a href="./portal/" id="directorPortalLink"><b>원장님 포털로 이동 →</b></a></p>
+    <p class="auth-note"><button type="button" class="auth-link" id="directorGateLogout">다른 계정으로 로그인 (로그아웃)</button></p>
+  </div>
   <form class="auth-card" id="pwChangeForm" autocomplete="off" hidden>
     <h1>🔐 새 비밀번호 설정</h1>
     <p class="sub" id="pwChangeWho">첫 로그인입니다. 보안을 위해 새 비밀번호로 변경해 주세요. (8자 이상)</p>
@@ -1520,7 +1560,7 @@ var SEED_APPROVALS=[
    ⚙ 설정 [🏥 디아르 실데이터 불러오기]로 엑셀 업로드 없이 한 번에 채웁니다.
    결재·이체 요청은 실제 운영용이므로 넣지 않습니다(빈 상태로 시작). */
 
-var DEFAULT_SETTINGS={hospital:'우리 클리닉',cardFee:2.5,fixedCost:9500000,autoStock:true,otUnit:10,otMode:'수당',mealMode:'근무일',mealRate:10000,compLeaveMultiplier:1.5};
+var DEFAULT_SETTINGS={hospital:'우리 클리닉',cardFee:2.5,fixedCost:9500000,autoStock:true,otUnit:10,otMode:'수당',mealMode:'근무일',mealRate:10000,compLeaveMultiplier:1.5,nurseQuickProcs:[]};
 
 /* =========================================================================
    2. 공통 유틸
@@ -1812,7 +1852,7 @@ function matRep(m){
 var db={sales:[],expenses:[],materials:[],procedures:[],settings:clone(DEFAULT_SETTINGS),staff:[],attendance:[],leaves:[],lots:[],agencies:[],vendors:[],vendorTxns:[],reminders:[],approvals:[],trash:[],stockMoves:[],pendingSales:[],requests:[]};
 var view={
   tab:'sales',period:'day',cart:[],openLots:{},
-  nurse:{sub:'chart',name:'',chart:'',memo:'',procQ:'',cart:[],extras:[],extraCode:'',extraUnits:'',stockQ:'',stockF:'all',matMore:false,procListQ:''},
+  nurse:{sub:'chart',name:'',chart:'',memo:'',procQ:'',cart:[],extras:[],extraCode:'',extraUnits:'',stockQ:'',stockF:'all',matMore:false,procListQ:'',qsOpen:false,qsQ:'',qsSel:{}},
   confirmPendingId:'',pconfirm:null,pcancelAsk:'',mNew:null,mPwReset:null,
   salesMode:'single',daily:null,bulk:null,saleEdit:null,
   chipQ:'',stockView:'mats',matQ:'',matSel:{},matAsk:false,procQ2:'',procSel:{},procAsk:false,
@@ -2018,6 +2058,15 @@ function normalize(k,v){
             accrued:Math.round((Number(r.accrued)||0)*100)/100,used:Math.round((Number(r.used)||0)*100)/100};
         });
         if(Object.keys(osOut).length)s.otSettle=osOut;
+      }
+      /* 간호팀 시술 빠른선택 — 시술 코드(식별자) 배열. 중복·빈값 제거(삭제된 시술 코드는 조회 시 무시) */
+      if(Array.isArray(v.nurseQuickProcs)){
+        var nqp=[],nqSeen={};
+        v.nurseQuickProcs.forEach(function(x){
+          var c=String(x==null?'':x).trim().slice(0,40);
+          if(!c||nqSeen[c])return;nqSeen[c]=1;nqp.push(c);
+        });
+        s.nurseQuickProcs=nqp;
       }
     }
     return s;
@@ -3757,6 +3806,7 @@ function hrSummary(base){
    5. 공통 렌더
    ========================================================================= */
 function render(){
+  if(myRole()==='director'){var elD=document.getElementById('view');if(elD)elD.innerHTML=directorBlockHTML();renderNav();return;}
   var __allow=roleTabs();
   if(__allow.length&&__allow.indexOf(view.tab)<0)view.tab=__allow[0];
   if(view.tab==='report'&&__allow.indexOf('report')>=0)chartCache=bucketData(view.period);
@@ -3940,15 +3990,20 @@ function dangerZoneHTML(){
 function renderSettings(){
   var p=document.getElementById('settingsPanel');
   if(!p)return;
-  if(!view.settingsOpen||!isAdmin()){p.hidden=true;p.innerHTML='';return;}
-  p.hidden=false;
+  if(!view.settingsOpen||!isAdmin()){
+    p.hidden=true;p.innerHTML='';p.className='settings';
+    try{if(document.body&&document.body.classList)document.body.classList.remove('settings-open');}catch(e){}
+    return;
+  }
+  p.hidden=false;p.className='settings settings-page';
+  try{if(document.body&&document.body.classList)document.body.classList.add('settings-open');}catch(e){}
   var s=db.settings;
   var unitOpts=[1,5,10,15,30].map(function(u){
     return '<option value="'+u+'"'+(Number(s.otUnit)===u?' selected':'')+'>'+u+'분</option>';
   }).join('');
   var mealOpts='<option value="급여포함"'+(s.mealMode==='급여포함'?' selected':'')+'>급여 포함 (별도 지급 없음)</option>'
    +'<option value="근무일"'+(s.mealMode!=='급여포함'?' selected':'')+'>근무일 기준 (반차일 제외)</option>';
-  p.innerHTML='<div class="set-h"><b>기본 설정</b><button class="x" type="button" data-act="settings" aria-label="닫기">✕</button></div>'
+  p.innerHTML='<div class="set-h"><b>⚙️ 기본 설정</b><button class="x" type="button" data-act="settingsClose" aria-label="기본 설정 닫기">✕</button></div>'
    +'<button class="wz-entry" type="button" data-act="wizOpen"><span class="ico">📥</span><span class="t"><b>엑셀 초기세팅</b><em>관리하던 품목·수가·거래처·직원 엑셀을 올리면 자동으로 채웁니다</em></span><span class="go">›</span></button>'
    +setBasicHTML(s)
    +(Number(s.compLeaveMultiplier)===1?'<p class="warn-note" role="note">⚠️ 보상휴가 배율이 1.0배(1:1 대체)로 설정되어 있습니다. 근로기준법상 법정 기준은 1.5배 가산입니다. 직원 동의 등 별도 근거가 없다면 1.5배로 바꿔 주세요.</p>':'')
@@ -4025,18 +4080,18 @@ function memberRowHTML(m){
      +'<div class="grid2"><label class="fld"><span>역할</span><select data-medit="role" data-id="'+esc(m.user_id)+'">'+roleOpt+'</select></label>'
      +'<div class="fld"><span>계정 상태</span><label style="font-size:11px;display:flex;align-items:center;gap:5px;padding-top:7px"><input type="checkbox" data-medit="active" data-id="'+esc(m.user_id)+'"'+(d.active?' checked':'')+'> 활성 (로그인 허용)</label></div></div>'
      +'<div class="fld"><span>역할 프리셋 (권한 기본값 자동 채움)</span><div class="vchips" style="margin-top:3px">'+presetsE+'</div></div>'
-     +'<div class="fld"><span>세부 권한</span><div class="perm-grid">'+pboxes+'</div></div>'
+     +(d.role==='director'?'<p class="dir-note">🧑‍⚕️ 원장 (director) 계정은 <b>원장님 포털(./portal/) 전용</b>입니다 — 내부 ERP에는 접속할 수 없으며 세부 권한은 필요하지 않습니다.</p>':'<div class="fld"><span>세부 권한</span><div class="perm-grid">'+pboxes+'</div></div>')
      +editBar('memberEditDone',' data-id="'+esc(m.user_id)+'"','바꾼 뒤 [완료]를 눌러야 저장됩니다')
      +'</div>';
   }
   var pwBadge=m.must_change_pw?'<span class="pw-badge">초기 비번 변경 대기</span>':'<span class="pw-badge done">변경 완료</span>';
   var reset=view.mPwReset&&view.mPwReset.uid===m.user_id;
   return '<div class="sec-row" style="flex-wrap:wrap;align-items:flex-start" data-uid="'+esc(m.user_id)+'">'
-   +'<span class="grow"><b>'+esc(m.email)+'</b> <small>'+esc(m.display_name||'')+(self?' · 나':'')+(m.active?'':' · 비활성')+' · '+esc(ROLE_LABEL[m.role]||m.role)+'</small> '+pwBadge
+   +'<span class="grow"><b>'+esc(loginIdDisplay(m.email))+'</b> <small>'+esc(m.display_name||'')+(self?' · 나':'')+(m.active?'':' · 비활성')+' · '+esc(ROLE_LABEL[m.role]||m.role)+(m.role==='director'?' · 원장님 포털 전용':'')+'</small> '+pwBadge
    +permBadgesHTML(pm)+'</span>'
    +(self?'':'<button class="mini" type="button" data-act="memberEdit" data-id="'+esc(m.user_id)+'">✏️ 수정</button>')
    +(self?'':'<button class="mini" type="button" data-act="memberPwResetAsk" data-id="'+esc(m.user_id)+'">PW 초기화</button>')
-   +(self?'':'<button class="mini" type="button" data-act="memberReset" data-id="'+esc(m.user_id)+'">재설정 메일</button><button class="mini danger" type="button" data-act="memberDel" data-id="'+esc(m.user_id)+'">제거</button>')
+   +(self?'':((isVirtualLoginEmail(m.email)?'':'<button class="mini" type="button" data-act="memberReset" data-id="'+esc(m.user_id)+'">재설정 메일</button>')+'<button class="mini danger" type="button" data-act="memberDel" data-id="'+esc(m.user_id)+'">제거</button>'))
    +(self?'':'<span style="display:flex;gap:4px;flex-wrap:wrap">')
    +(view.memberDelAsk===m.user_id?'<span>정말 제거? <button class="mini danger" type="button" data-act="memberDelYes" data-id="'+esc(m.user_id)+'">제거</button><button class="mini" type="button" data-act="memberDelNo">취소</button></span>':'')
    +(self?'':'</span>')
@@ -4100,7 +4155,7 @@ function auditRowHTML(a){
 }
 function securitySettingsHTML(){
   var h='<div class="set-h" style="margin-top:15px;padding-top:11px;border-top:1px solid var(--line)"><b>🔐 내 계정 · 보안</b><span style="font-size:10px;color:var(--sub);font-weight:500">'+esc(ROLE_LABEL[myRole()]||myRole())+'</span></div>';
-  h+='<div class="sec-box"><div class="sec-row"><span class="grow"><b>'+esc(myEmail())+'</b><br><small>'+esc(myName())+' · '+(ROLE_LABEL[myRole()]||myRole())+' · '+(AUTH.persist!==false?'자동 로그인 유지 중':'세션 만료 시 자동 로그아웃')+'</small></span><button class="mini" type="button" data-act="pwOpen">비밀번호 변경</button><button class="mini danger" type="button" data-act="authLogout">로그아웃</button></div>';
+  h+='<div class="sec-box"><div class="sec-row"><span class="grow"><b>'+esc(loginIdDisplay(myEmail()))+'</b><br><small>'+esc(myName())+' · '+(ROLE_LABEL[myRole()]||myRole())+' · '+(AUTH.persist!==false?'자동 로그인 유지 중':'세션 만료 시 자동 로그아웃')+'</small></span><button class="mini" type="button" data-act="pwOpen">비밀번호 변경</button><button class="mini danger" type="button" data-act="authLogout">로그아웃</button></div>';
   if(view.pwOpen){
     h+='<div class="sec-row"><input type="password" id="pwNew" placeholder="새 비밀번호 (8자 이상)" autocomplete="new-password" style="flex:1;min-width:120px;padding:7px 8px;border:1px solid var(--line);border-radius:8px;background:var(--field);color:var(--ink)"><input type="password" id="pwNew2" placeholder="한 번 더" autocomplete="new-password" style="flex:1;min-width:100px;padding:7px 8px;border:1px solid var(--line);border-radius:8px;background:var(--field);color:var(--ink)"><button class="mini plus" type="button" data-act="pwSave">변경 저장</button><button class="mini" type="button" data-act="pwCancel">취소</button></div>';
   }
@@ -4116,13 +4171,15 @@ function securitySettingsHTML(){
   h+='<div class="sec-box"><h4>👥 계정·권한 관리 <span class="sec-tag">최고관리자 전용</span></h4><p class="note" style="margin:0 0 6px">전체 계정의 로그인 ID·권한·비밀번호 변경 상태를 볼 수 있고, 계정을 새로 만들거나 권한·비밀번호를 바꿀 수 있습니다. 이 화면은 최고관리자에게만 보입니다.</p>';
   h+='<div class="sec-list" id="secMemberList">'+(SEC.members?SEC.members.map(memberRowHTML).join(''):'<div class="sec-row"><small>불러오는 중…</small></div>')+'</div>';
   h+='<div class="sec-box" style="margin-top:8px"><h4>＋ 새 계정 만들기 <span class="sec-tag">ID · 초기 PW · 권한 선택</span></h4>'
-   +'<div class="grid2"><label class="fld"><span>로그인 ID (이메일)</span><input type="email" id="mEmail" data-mnew="email" value="'+esc(mf.email)+'" placeholder="예: nurse@clinic.com" autocomplete="off"></label>'
+   +'<div class="grid2"><label class="fld"><span>로그인 ID (아이디 또는 이메일)</span><input type="text" id="mEmail" data-mnew="email" value="'+esc(mf.email)+'" placeholder="예: nurse, desk, hong 또는 name@clinic.com" autocomplete="off" autocapitalize="none" spellcheck="false"></label>'
    +'<label class="fld"><span>표시 이름</span><input type="text" id="mName" data-mnew="name" maxlength="20" value="'+esc(mf.name)+'" placeholder="예: 간호팀 김지영"></label>'
    +'<label class="fld"><span>초기 비밀번호 (8자 이상)</span><input type="text" id="mPw" data-mnew="pw" value="'+esc(mf.pw)+'" placeholder="직접 입력 또는 🎲 자동 생성" autocomplete="off"></label>'
    +'<div class="fld"><span>초기 비밀번호 도구</span><button class="mini" type="button" data-act="mPwGen">🎲 자동 생성</button></div>'
    +'<label class="fld span2"><span>계정 방식</span><select id="mMode" data-mnew="mode"><option value="password"'+(mf.mode==='password'?' selected':'')+'>임시 비밀번호로 바로 로그인 (첫 로그인 때 비밀번호 변경 강제)</option><option value="invite"'+(mf.mode==='invite'?' selected':'')+'>초대 메일 발송</option></select></label></div>'
-   +'<div class="fld span2"><span>역할 프리셋</span><div class="vchips" style="margin-top:4px">'+mPbtns+'</div><p class="note" style="margin:4px 0 0">선택한 프리셋: <b>'+esc(mRoleLbl)+'</b> · 프리셋을 고르면 아래 권한 기본값이 자동으로 맞춰지고, 원하는 항목만 체크/해제할 수 있습니다. (설정·계정 관리·백업은 최고관리자 역할 전용입니다)</p></div>'
-   +'<div class="fld span2"><span>세부 권한 (이 계정에 허용할 기능)</span><div class="perm-grid">'+mPermBoxes+'</div></div>'
+   +'<div class="fld span2"><span>역할 프리셋</span><div class="vchips" style="margin-top:4px">'+mPbtns+'</div><p class="note" style="margin:4px 0 0">선택한 프리셋: <b>'+esc(mRoleLbl)+'</b> · 프리셋을 고르면 아래 권한 기본값이 자동으로 맞춰지고, 원하는 항목만 체크/해제할 수 있습니다. (설정·계정 관리·백업은 최고관리자 역할 전용입니다)</p><p class="note" style="margin:4px 0 0">짧은 아이디(<b>@ 없는 값</b>)는 내부 가상 주소로 자동 생성되며, 임시 비밀번호 방식으로만 만들 수 있습니다. 초대 메일은 실제 이메일을 입력할 때만 발송됩니다.</p></div>'
+   +(mf.role==='director'
+      ?'<div class="fld span2"><span>원장 계정 접근 범위</span><div class="dir-note">🧑‍⚕️ <b>원장님 포털(./portal/) 전용 접근 — 내부 ERP 접근 불가</b><br>원장(director) 계정은 세부 권한을 고를 필요 없이 바로 만들 수 있습니다. 계정 방식은 <b>임시 비밀번호</b>로 생성되며, 첫 로그인 때 원장님 포털에서 새 비밀번호로 변경합니다.</div></div>'
+      :'<div class="fld span2"><span>세부 권한 (이 계정에 허용할 기능)</span><div class="perm-grid">'+mPermBoxes+'</div></div>')
    +'<div class="sec-row"><button class="mini plus" type="button" data-act="memberCreate">＋ 계정 만들기</button><small id="secMemberMsg">'+esc(SEC.msg||'')+'</small></div></div>';
   h+='<div class="sec-box"><h4>💾 백업·복원 <span class="sec-tag">관리자 전용</span></h4><p class="note" style="margin:0 0 6px">매일 첫 접속 시 자동 백업(최근 30일 보관) · 파괴적 작업 직전 자동 백업 · 아래에서 시점 복원이 가능합니다.</p>';
   h+='<button class="mini plus" type="button" data-act="backupNow">💾 지금 백업</button>';
@@ -4201,18 +4258,21 @@ function secCall(payload){
 function memberCreate(){
   if(!isAdmin())return;
   var mf=mNewState();
-  var email=String(mf.email||'').trim().toLowerCase();
-  if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)){SEC.msg='로그인 ID(이메일)를 올바르게 입력해 주세요.';renderSettings();return;}
+  var v=loginIdInputToEmail(mf.email);
+  if(!v.ok){SEC.msg=v.msg;renderSettings();return;}
+  var email=v.email;
+  var role=mf.role||'staff';
   var mode=mf.mode==='invite'?'invite':'password';
+  if(role==='director')mode='password';
+  if(v.short&&mode==='invite'){SEC.msg='짧은 아이디 계정은 초대 메일을 보낼 수 없습니다. 계정 방식을 임시 비밀번호로 바꿔 주세요.';renderSettings();return;}
   var pw=String(mf.pw||'');
   if(mode==='password'&&pw.length<8){SEC.msg='초기 비밀번호는 8자 이상이어야 합니다.';renderSettings();return;}
-  var role=mf.role||'staff';
-  var perms=(role==='admin')?allPerms():normPerms(mf.perms);
+  var perms=(role==='admin')?allPerms():(role==='director'?normPerms(null):normPerms(mf.perms));
   var payload={action:'create',email:email,display_name:String(mf.name||'').trim(),role:role,mode:mode,perms:perms};
   if(mode==='password')payload.password=pw;
   SEC.msg='처리 중…';renderSettings();
   secCall(payload).then(function(r){
-    SEC.msg=(r.invited?'초대 메일을 보냈습니다: ':'계정을 만들었습니다: ')+email+(mode==='password'?' · 첫 로그인 때 비밀번호를 바꿔야 합니다':'');
+    SEC.msg=((r.invited?'초대 메일을 보냈습니다: ':'계정을 만들었습니다: ')+loginIdDisplay(email)+(role==='director'?' · 원장님 포털에서 첫 로그인 비밀번호 변경':(mode==='password'?' · 첫 로그인 때 비밀번호를 바꿔야 합니다':'')));
     view.mNew=null;view.edit=null;secLoad(true);renderSettings();
   })['catch'](function(e){SEC.msg='실패: '+String((e&&e.message)||e);renderSettings();});
 }
@@ -4220,7 +4280,7 @@ function memberEditSave(uid){
   if(!isAdmin())return;
   if(!view.edit||view.edit.kind!=='member'||String(view.edit.id)!==String(uid))return;
   var d=view.edit.d||{};
-  var perms=(d.role==='admin')?allPerms():normPerms(d.perms);
+  var perms=(d.role==='admin')?allPerms():(d.role==='director'?normPerms(null):normPerms(d.perms));
   secCall({action:'update',user_id:uid,role:d.role||'staff',active:!!d.active,perms:perms}).then(function(){
     SEC.msg='계정 권한을 저장했습니다.';view.edit=null;secLoad(true);renderSettings();
   })['catch'](function(e){SEC.msg='실패: '+String((e&&e.message)||e);renderSettings();});
@@ -6815,10 +6875,12 @@ function nurseSubAllowed(sub){
   return false;
 }
 function nurseState(){
-  if(!view.nurse)view.nurse={sub:'chart',name:'',chart:'',memo:'',procQ:'',cart:[],extras:[],extraCode:'',extraUnits:'',stockQ:'',stockF:'all',matMore:false,procListQ:''};
+  if(!view.nurse)view.nurse={sub:'chart',name:'',chart:'',memo:'',procQ:'',cart:[],extras:[],extraCode:'',extraUnits:'',stockQ:'',stockF:'all',matMore:false,procListQ:'',qsOpen:false,qsQ:'',qsSel:{}};
   var n=view.nurse;
   if(!Array.isArray(n.cart))n.cart=[];
   if(!Array.isArray(n.extras))n.extras=[];
+  if(!n.qsSel||typeof n.qsSel!=='object'||Array.isArray(n.qsSel))n.qsSel={};
+  if(n.qsQ==null)n.qsQ='';
   if(['chart','queue','stock','procs','req'].indexOf(n.sub)<0||!nurseSubAllowed(n.sub)){
     var pick='';
     ['chart','queue','stock','procs','req'].forEach(function(x){if(!pick&&nurseSubAllowed(x))pick=x;});
@@ -6863,11 +6925,99 @@ function nurseQueueHTML(){
 }
 function nurseProcMatches(){
   var n=nurseState(),q=String(n.procQ||'').trim();
-  return (db.procedures||[]).filter(function(p){return listQMatch(p.name+' '+p.code,q);});
+  return (db.procedures||[]).filter(function(p){return listQMatch(p.name+' '+p.code+' '+(p.cat||''),q);});
+}
+/* ---------- 간호팀 시술 빠른선택 (db.settings.nurseQuickProcs — 시술 코드 배열) ---------- */
+function nurseQuickProcs(){
+  var out=[],seen={};
+  var ids=(db.settings&&Array.isArray(db.settings.nurseQuickProcs))?db.settings.nurseQuickProcs:[];
+  ids.forEach(function(code){
+    var c=String(code==null?'':code).trim();
+    if(!c||seen[c])return;seen[c]=1;
+    var p=procOf(c);if(p)out.push(p);
+  });
+  return out;
+}
+function nurseQuicksetMatches(){
+  var n=nurseState(),q=String(n.qsQ||'').trim();
+  return (db.procedures||[]).filter(function(p){return listQMatch(p.name+' '+p.code+' '+(p.cat||''),q);});
+}
+function nurseQuicksetPickCount(){
+  var n=nurseState(),c=0;
+  (db.procedures||[]).forEach(function(p){if(n.qsSel&&n.qsSel[p.code])c++;});
+  return c;
+}
+function nurseQuicksetRowsHTML(){
+  var n=nurseState(),list=nurseQuicksetMatches();
+  if(!list.length)return '<div class="nqs-none">찾은 시술이 없습니다.<br>다른 이름·분류·코드로 검색해 주세요.</div>';
+  return list.map(function(p){
+    var on=!!(n.qsSel&&n.qsSel[p.code]);
+    return '<label class="nqs-row"><input type="checkbox" data-nqs-pick="'+esc(p.code)+'"'+(on?' checked':'')+'><span class="nqs-nm">'+esc(p.name)+'</span>'+(p.cat?'<span class="badge cat">'+esc(p.cat)+'</span>':'')+'<span class="nqs-code num">'+esc(p.code)+'</span></label>';
+  }).join('');
+}
+function nurseQuicksetMetaHTML(){
+  var n=nurseState(),q=String(n.qsQ||'').trim();
+  return '선택 <b id="nqsPickN">'+nurseQuicksetPickCount()+'</b>종 · 전체 '+(db.procedures||[]).length+'종'+(q?(' · 검색 '+nurseQuicksetMatches().length+'종'):'');
+}
+function refreshNurseQuickset(){
+  var n=nurseState();
+  var l=document.getElementById('nqsList');if(l)l.innerHTML=nurseQuicksetRowsHTML();
+  var m=document.getElementById('nqsMeta');if(m)m.innerHTML=nurseQuicksetMetaHTML();
+  var cl=document.getElementById('nqsQClear');if(cl)cl.hidden=!String(n.qsQ||'').trim();
+  var inp=document.getElementById('nqsQ');if(inp&&inp.value!==String(n.qsQ||''))inp.value=String(n.qsQ||'');
+}
+function nurseQuicksetModalHTML(){
+  var n=nurseState(),q=String(n.qsQ||'');
+  return '<div class="nqs-mask" id="nqsModal"><div class="nqs-panel" role="dialog" aria-modal="true" aria-label="빠른선택 설정">'
+   +'<div class="nqs-h"><b>⚙️ 빠른선택 설정</b><button class="x" type="button" data-act="nqsClose" aria-label="빠른선택 설정 닫기">✕</button></div>'
+   +'<div class="nqs-body">'
+   +'<p class="note">자주 쓰는 시술을 체크해 저장하면 [오늘 시행한 시술]에 <b>빠른선택</b> 버튼으로 먼저 보입니다. 여기 없는 시술은 시술명 검색으로 찾을 수 있습니다.</p>'
+   +'<div class="psearch"><input type="text" id="nqsQ" data-nqs="1" value="'+esc(q)+'" placeholder="시술명·분류·코드 검색 (예: 보톡스, 레이저, P001)" autocomplete="off" spellcheck="false" aria-label="빠른선택 시술 검색"><button class="x" type="button" id="nqsQClear" data-act="nqsQClear" aria-label="검색어 지우기"'+(q?'':' hidden')+'>✕</button></div>'
+   +'<div class="nqs-meta" id="nqsMeta">'+nurseQuicksetMetaHTML()+'</div>'
+   +'<div class="nqs-list" id="nqsList">'+nurseQuicksetRowsHTML()+'</div>'
+   +'</div>'
+   +'<div class="nqs-foot"><button class="mini" type="button" data-act="nqsClear">전체 해제</button><span class="sp"></span>'
+   +'<button class="mini" type="button" data-act="nqsClose">취소</button>'
+   +'<button class="btn-teal" type="button" data-act="nqsSave">저장</button></div>'
+   +'</div></div>';
+}
+function nurseQuicksetOpen(){
+  if(!nurseSubAllowed('chart')){toast('수납 대기(차트) 입력 권한이 없습니다','warn');return;}
+  var n=nurseState();
+  n.qsSel={};
+  nurseQuickProcs().forEach(function(p){n.qsSel[p.code]=true;});
+  n.qsQ='';n.qsOpen=true;
+  render();
+}
+function nurseQuicksetClose(){var n=nurseState();n.qsOpen=false;n.qsQ='';render();}
+function nurseQuicksetClear(){var n=nurseState();n.qsSel={};refreshNurseQuickset();}
+function nurseQuicksetQClear(){var n=nurseState();n.qsQ='';var i=document.getElementById('nqsQ');if(i)i.value='';refreshNurseQuickset();}
+function nurseQuicksetToggle(code,on){var n=nurseState();if(!n.qsSel)n.qsSel={};if(on)n.qsSel[code]=true;else delete n.qsSel[code];}
+function nurseQuicksetSave(){
+  var n=nurseState(),arr=[];
+  (db.procedures||[]).forEach(function(p){if(n.qsSel&&n.qsSel[p.code])arr.push(p.code);});
+  if(!db.settings)db.settings={};
+  db.settings.nurseQuickProcs=arr;
+  save('settings');
+  n.qsOpen=false;n.qsQ='';
+  render();
+  toast('빠른선택 '+arr.length+'종을 저장했습니다','ok');
+  return arr;
 }
 function nurseProcChipsHTML(){
-  var list=nurseProcMatches();
+  var n=nurseState(),q=String(n.procQ||'').trim();
   if(!(db.procedures||[]).length)return '<div class="empty"><b>등록된 시술이 없습니다.</b><span>[💉 시술·수가]에서 먼저 시술을 등록해 주세요.</span></div>';
+  if(!q){
+    var qp=nurseQuickProcs();
+    var setBtn='<button class="mini plus nqs-open-btn" type="button" data-act="nqsOpen">⚙️ 빠른선택 설정하기</button>';
+    if(!qp.length){
+      return '<div class="nqs-empty"><div class="chipnone"><b>등록된 빠른선택이 없습니다.</b><br>아래 \'⚙️ 빠른선택 설정하기\'로 자주 쓰는 시술을 추가해 주세요.</div><div class="nqs-empty-act">'+setBtn+'</div></div>';
+    }
+    return '<div class="nqs-bar"><span class="nqs-cnt">빠른선택 '+qp.length+'종</span>'+setBtn+'</div>'
+     +'<div class="chips">'+qp.map(function(p){return '<button class="chip" type="button" data-act="nAddProc" data-code="'+esc(p.code)+'"><span class="n">'+esc(p.name)+'</span></button>';}).join('')+'</div>'
+     +'<div class="chipmore">목록에 없는 시술은 위 <b>시술명 검색</b>에서 찾아 담으세요.</div>';
+  }
+  var list=nurseProcMatches();
   if(!list.length)return '<div class="chipnone"><b>찾은 시술이 없습니다</b><br>다른 이름으로 찾아보세요.</div>';
   var show=list.slice(0,60);
   return '<div class="chips">'+show.map(function(p){
@@ -6916,7 +7066,7 @@ function nurseChartHTML(){
    +'<label class="fld"><span>차트번호</span><input type="text" id="nChart" data-nf="chart" maxlength="16" value="'+esc(n.chart)+'" placeholder="2026-0412"></label>'
    +'</div></div>'
    +'<div class="card"><div class="card-h"><b>오늘 시행한 시술</b><span class="cnt">'+(n.cart.length?('담김 '+n.cart.length+'종'):'눌러서 담기')+'</span></div>'
-   +'<div class="psearch"><input type="text" id="nProcQ" data-nf="procQ" value="'+esc(n.procQ||'')+'" placeholder="시술명 검색 (예: 울쎄라, 리쥬란, 보톡스...)" autocomplete="off" aria-label="시술명 검색"><button class="x" type="button" id="nProcQClear" data-act="nProcQClear" aria-label="검색어 지우기"'+(n.procQ?'':' hidden')+'>✕</button></div>'
+   +'<div class="psearch"><input type="text" id="nProcQ" data-nf="procQ" value="'+esc(n.procQ||'')+'" placeholder="시술명·분류·코드 검색 (예: 울쎄라, 레이저, P001)" autocomplete="off" aria-label="시술명 검색"><button class="x" type="button" id="nProcQClear" data-act="nProcQClear" aria-label="검색어 지우기"'+(n.procQ?'':' hidden')+'>✕</button></div>'
    +'<div class="chipwrap" id="nProcChips">'+nurseProcChipsHTML()+'</div>'
    +'<p class="note">같은 시술을 다시 누르면 수량이 올라갑니다. 샷·용량 시술은 [실제] 칸에 시행한 용량을 적으면 재고가 비례 차감됩니다.</p></div>'
    +'<div class="card"><div class="card-h"><b>추가 소모 품목 (선택)</b><span class="cnt">시술에 연결되지 않은 약품·소모품</span></div>'
@@ -6934,7 +7084,7 @@ function nurseChartHTML(){
    +'<button class="btn-primary" type="button" data-act="nPushPending"'+(n.cart.length?'':' disabled')+'>수납 대기 올리기</button>'
    +'<p class="err" id="nPushErr"></p>'
    +'<p class="note">올리는 순간 시술에 연결된 재료와 추가 소모 품목이 간호팀 재고에서 바로 차감됩니다(부족분은 창고에서 대체 차감). 데스크팀이 방문경로·최종 결제금액을 입력해 매출을 확정합니다.</p>'
-   +'</div></div></div>';
+   +'</div></div></div>'+(n.qsOpen?nurseQuicksetModalHTML():'');
 }
 function nurseFieldSet(f,v){
   var n=nurseState();
@@ -6945,6 +7095,10 @@ function nurseFieldSet(f,v){
     n.procQ=String(v==null?'':v);
     var el=document.getElementById('nProcChips');if(el)el.innerHTML=nurseProcChipsHTML();
     var c=document.getElementById('nProcQClear');if(c)c.hidden=!n.procQ;
+  }
+  else if(f==='qsQ'){
+    n.qsQ=String(v==null?'':v);
+    refreshNurseQuickset();
   }
   else if(f==='extraCode'){n.extraCode=String(v==null?'':v);render();}
   else if(f==='extraUnits')n.extraUnits=String(v==null?'':v);
@@ -13310,7 +13464,7 @@ function isNurse(){return myRole()==='nurse';}
 function isDesk(){return myRole()==='desk';}
 function canEdit(){return myRole()==='admin'||myRole()==='staff'||myRole()==='nurse'||myRole()==='desk';}
 function roleCanSave(k){
-  if(isNurse())return ['materials','lots','procedures','stockMoves','pendingSales'].indexOf(k)>=0;
+  if(isNurse())return ['materials','lots','procedures','stockMoves','pendingSales','settings'].indexOf(k)>=0;
   if(isDesk())return ['sales','pendingSales','lots','materials'].indexOf(k)>=0;
   if(myRole()==='staff'){
     if(['expenses','staff','attendance','leaves','reminders','mealLedger'].indexOf(k)>=0&&!perm('hr_expense'))return false;
@@ -13368,7 +13522,7 @@ function permAllowAct(act){
   if(act==='saveBuy'||act==='matNewSave'||act==='matNewToggle'||act==='matNewCancel'||act==='matEdit'||act==='matEditDone'||act==='mvOpen'||act==='mvSave'||act==='mvClose'||act==='mvKind'||act==='mvSrc'||act==='cntApply'||act==='matPieceYes'||act==='matPiece'||act==='matPieceNo'||act==='poToggle'||act==='poIn'||act==='poOpen'||act==='buyQuickOpen'||act==='buyQuickClose'||act==='lotEdit'||act==='lotEditDone'||act==='costFixOpen'||act==='costAskYes'||act==='nStockFilter'||act==='nMatMore'||act==='nMatLess'||act==='stockPeriod'||act==='dspOpen'||act==='dspClose'||act==='dspLoc'||act==='dspSave'||act==='dspQClear'||act==='disposeUndo'||act==='disposeUndoBar')return P.stock_mgr;
   if(act==='lotToggle'||act==='stockView')return P.stock_mgr||P.proc_edit;
   if(act==='procNewToggle'||act==='procNewCancel'||act==='procNewSave'||act==='procEdit'||act==='procMatAdd'||act==='procMatDel'||act==='procDraftPiece'||act==='procMatQuickAdd'||act==='procMatQuickClear'||act==='procMatQClear'||act==='prbOpen'||act==='prbClose'||act==='prbDownload'||act==='prbAnalyze'||act==='prbClear'||act==='prbApply'||act==='prbDup'||act==='prbSkipUnmatched')return P.proc_edit;
-  if(act==='nPushPending'||act==='nAddProc'||act==='nQtyInc'||act==='nQtyDec'||act==='nLineDel'||act==='nExtraAdd'||act==='nExtraDel'||act==='nCartClear'||act==='nProcQClear')return P.pending_input;
+  if(act==='nPushPending'||act==='nAddProc'||act==='nQtyInc'||act==='nQtyDec'||act==='nLineDel'||act==='nExtraAdd'||act==='nExtraDel'||act==='nCartClear'||act==='nProcQClear'||act==='nqsOpen'||act==='nqsClose'||act==='nqsQClear'||act==='nqsClear'||act==='nqsSave')return P.pending_input;
   return true;
 }
 function mNewState(){
@@ -13434,11 +13588,62 @@ function authFailsSet(o){try{localStorage.setItem(AUTH_FAILS,JSON.stringify(o));
 function authErrText(e){
   var m=String((e&&e.message)||e||'');var st=e&&e.status;
   if(st===429)return '로그인 시도가 너무 많습니다. 잠시 후 다시 시도해 주세요.';
-  if(/invalid login credentials/i.test(m))return '이메일 또는 비밀번호가 올바르지 않습니다.';
+  if(/invalid login credentials/i.test(m))return '아이디(또는 이메일) 또는 비밀번호가 올바르지 않습니다.';
   if(/email not confirmed/i.test(m))return '이메일 인증이 아직 완료되지 않았습니다.';
-  if(/user not found/i.test(m))return '등록된 계정을 찾을 수 없습니다.';
+  if(/user not found/i.test(m))return '등록된 아이디(또는 이메일)를 찾을 수 없습니다.';
   if(/rate limit|too many/i.test(m))return '시도가 너무 많습니다. 잠시 후 다시 시도해 주세요.';
   return m||'로그인에 실패했습니다.';
+}
+/* ---------- 짧은 아이디 → 내부 가상 이메일 (실제 이메일은 그대로 사용) ---------- */
+var LOGIN_DOMAIN='diar-erp.com';
+var LOGIN_LEGACY_DOMAINS=['example.com'];
+function loginEmailCandidates(raw){
+  var v=String(raw==null?'':raw).trim().toLowerCase();
+  if(!v)return [];
+  if(v.indexOf('@')>=0)return [v];
+  var out=[v+'@'+LOGIN_DOMAIN];
+  LOGIN_LEGACY_DOMAINS.forEach(function(d){if(out.indexOf(v+'@'+d)<0)out.push(v+'@'+d);});
+  return out;
+}
+function loginIdInputToEmail(raw){
+  var v=String(raw==null?'':raw).trim().toLowerCase();
+  if(!v)return {ok:false,msg:'아이디(또는 이메일)를 입력해 주세요.'};
+  if(v.indexOf('@')>=0){
+    if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v))return {ok:false,msg:'이메일 형식이 올바르지 않습니다.'};
+    return {ok:true,email:v,short:false};
+  }
+  if(/\s/.test(v)||!/^[a-z0-9][a-z0-9._-]{0,28}[a-z0-9]$/.test(v))return {ok:false,msg:'아이디는 영문 소문자·숫자·._- 만 사용할 수 있습니다 (2~30자, 공백 불가).'};
+  return {ok:true,email:v+'@'+LOGIN_DOMAIN,short:true};
+}
+function isVirtualLoginEmail(e){
+  var d=String(e||'').trim().toLowerCase().split('@')[1]||'';
+  return d===LOGIN_DOMAIN||LOGIN_LEGACY_DOMAINS.indexOf(d)>=0;
+}
+function loginIdDisplay(e){
+  var s=String(e||'').trim(),i=s.indexOf('@');
+  if(i<0)return s;
+  var d=s.slice(i+1).toLowerCase();
+  if(d===LOGIN_DOMAIN||LOGIN_LEGACY_DOMAINS.indexOf(d)>=0)return s.slice(0,i);
+  return s;
+}
+/* ---------- 원장(director) 계정은 내부 ERP를 열지 않고 원장님 포털 전용 ---------- */
+var PORTAL_REL_PATH='./portal/';
+function directorPortalRedirect(){
+  try{window.__PORTAL_REDIRECT=PORTAL_REL_PATH;}catch(e){}
+  document.body.classList.add('auth-locked');
+  var g=document.getElementById('authGate');if(g)g.hidden=false;
+  var f=document.getElementById('authForm');if(f)f.hidden=true;
+  var sf=document.getElementById('authSetForm');if(sf)sf.hidden=true;
+  var pf=document.getElementById('pwChangeForm');if(pf)pf.hidden=true;
+  var chip=document.getElementById('authChip');if(chip)chip.hidden=true;
+  var dg=document.getElementById('directorGate');if(dg)dg.hidden=false;
+  var lg=document.getElementById('directorGateLogout');
+  if(lg&&lg.addEventListener)lg.addEventListener('click',function(){authSignOut(true);});
+  try{ if(typeof location!=='undefined'&&location){ if(typeof location.replace==='function')location.replace(PORTAL_REL_PATH); else location.href=PORTAL_REL_PATH; } }catch(e){}
+  try{ if(typeof setTimeout==='function')setTimeout(function(){ try{ if(typeof location!=='undefined'&&location){ if(typeof location.replace==='function')location.replace(PORTAL_REL_PATH); else location.href=PORTAL_REL_PATH; } }catch(e){} },30); }catch(e){}
+}
+function directorBlockHTML(){
+  return '<section class="pane"><div class="card"><div class="empty"><b>원장님 계정은 내부 ERP를 사용할 수 없습니다</b><span>원장님 포털에서만 열람할 수 있습니다.</span><div class="guide-act"><a class="mini plus" href="'+PORTAL_REL_PATH+'">원장님 포털로 이동 →</a></div></div></div></section>';
 }
 function authGateShow(msg){
   document.body.classList.add('auth-locked');
@@ -13473,27 +13678,38 @@ function authSignInSubmit(e){
   if(e&&e.preventDefault)e.preventDefault();
   var em=document.getElementById('authEmail'),pw=document.getElementById('authPassword');
   var errEl=document.getElementById('authErr'),btn=document.getElementById('authSubmit');
-  var email=String((em&&em.value)||'').trim().toLowerCase();
+  var raw=String((em&&em.value)||'').trim().toLowerCase();
   var password=String((pw&&pw.value)||'');
   var keepIn=authRememberGet(),saveEmail=authSaveEmailGet();
   function fail(msg){if(errEl)errEl.textContent=msg;if(btn){btn.disabled=false;btn.textContent='로그인';}}
-  if(!email||!password){fail('이메일과 비밀번호를 입력해 주세요.');return;}
+  if(!raw||!password){fail('아이디(또는 이메일)와 비밀번호를 입력해 주세요.');return;}
   var f=authFailsGet(),now=Date.now();
   if(f.lockUntil&&f.lockUntil>now){fail('로그인 시도가 너무 많습니다. '+Math.ceil((f.lockUntil-now)/1000)+'초 후 다시 시도해 주세요.');return;}
   if(btn){btn.disabled=true;btn.textContent='확인 중…';}
   if(errEl)errEl.textContent='';
-  authApiFetch('/token?grant_type=password',{method:'POST',body:{email:email,password:password}}).then(function(d){
-    if(!d||!d.access_token)throw new Error('로그인 응답이 올바르지 않습니다');
+  var cands=loginEmailCandidates(raw),eml='',ci=0;
+  function tryToken(){
+    eml=cands[ci];
+    return authApiFetch('/token?grant_type=password',{method:'POST',body:{email:eml,password:password}}).then(function(d){
+      if(!d||!d.access_token)throw new Error('로그인 응답이 올바르지 않습니다');
+      return d;
+    })['catch'](function(err){
+      var m=String((err&&err.message)||'');
+      if(ci+1<cands.length&&/invalid login credentials|user not found|invalid_grant/i.test(m)){ci++;return tryToken();}
+      throw err;
+    });
+  }
+  tryToken().then(function(d){
     var ns={access_token:d.access_token,refresh_token:d.refresh_token,expires_at:d.expires_at||(Math.floor(Date.now()/1000)+Number(d.expires_in||3600)),user:d.user||null};
     AUTH.session=ns;authSessionSet(ns,keepIn);
-    try{if(saveEmail)localStorage.setItem(AUTH_LAST_EMAIL,email);else localStorage.removeItem(AUTH_LAST_EMAIL);}catch(e){}
+    try{if(saveEmail)localStorage.setItem(AUTH_LAST_EMAIL,raw);else localStorage.removeItem(AUTH_LAST_EMAIL);}catch(e){}
     authFailsSet({});
     return authLoadMember().then(function(ok){
       if(!ok){var ne=new Error('이 계정은 이 병원 ERP에 등록되어 있지 않거나 비활성 상태입니다. 관리자에게 문의해 주세요.');ne.noMember=true;throw ne;}
       return ok;
     });
   }).then(function(){
-    return auditLog('login','auth','','로그인 · '+email+' ('+(ROLE_LABEL[myRole()]||myRole())+')',{email:email});
+    return auditLog('login','auth','','로그인 · '+loginIdDisplay(eml)+' ('+(ROLE_LABEL[myRole()]||myRole())+')',{email:eml});
   }).then(function(){
     authOnAuthenticated();
   })['catch'](function(err){
@@ -13517,11 +13733,12 @@ function authResetRedirect(){
   return 'https://mepers2025-cmd.github.io/clinic-erp/';
 }
 function authResetMail(){
-  var em=document.getElementById('authEmail');var email=String((em&&em.value)||'').trim().toLowerCase();
+  var em=document.getElementById('authEmail');var raw=String((em&&em.value)||'').trim().toLowerCase();
   var errEl=document.getElementById('authErr');
-  if(!email){if(errEl)errEl.textContent='이메일을 입력한 뒤 다시 눌러 주세요.';return;}
+  if(!raw){if(errEl)errEl.textContent='아이디 또는 이메일을 입력한 뒤 다시 눌러 주세요.';return;}
+  if(raw.indexOf('@')<0){if(errEl)errEl.textContent='짧은 아이디 계정은 비밀번호 재설정 메일을 받을 수 없습니다. 관리자에게 PW 초기화를 요청해 주세요.';return;}
   var red=authResetRedirect();
-  authApiFetch('/recover?redirect_to='+encodeURIComponent(red),{method:'POST',body:{email:email}}).then(function(){
+  authApiFetch('/recover?redirect_to='+encodeURIComponent(red),{method:'POST',body:{email:raw}}).then(function(){
     if(errEl)errEl.textContent='';
     toast('비밀번호 재설정 메일을 보냈습니다. 메일함을 확인해 주세요.','ok');
   })['catch'](function(e){if(errEl)errEl.textContent='재설정 메일 요청 실패: '+String((e&&e.message)||e);});
@@ -13692,6 +13909,7 @@ function authOnAuthenticated(){
   AUTH.ready=true;
   document.body.setAttribute('data-role',myRole());
   renderAuthChip();
+  if(myRole()==='director'){directorPortalRedirect();return;}
   if(AUTH.member&&AUTH.member.must_change_pw){pwGateShow();return;}
   authAfterGate();
 }
@@ -13714,7 +13932,7 @@ function pwGateShow(){
   var chip=document.getElementById('authChip');if(chip)chip.hidden=true;
   var a=document.getElementById('pwGateNew');if(a)a.value='';
   var b=document.getElementById('pwGateNew2');if(b)b.value='';
-  var w=document.getElementById('pwChangeWho');if(w)w.textContent='첫 로그인입니다. 보안을 위해 새 비밀번호로 변경해 주세요. — '+myName()+' ('+myEmail()+') · 8자 이상';
+  var w=document.getElementById('pwChangeWho');if(w)w.textContent='첫 로그인입니다. 보안을 위해 새 비밀번호로 변경해 주세요. — '+myName()+' ('+loginIdDisplay(myEmail())+') · 8자 이상';
   pwGateErrShow('');
   var btn=document.getElementById('pwGateSubmit');if(btn){btn.disabled=false;btn.textContent='새 비밀번호로 변경하고 시작하기';}
 }
@@ -13915,7 +14133,7 @@ var READ_ACTS={tab:1,period:1,salePeriod:1,expPeriod:1,salePrevDay:1,expPrevDay:
   matFilter:1,matMore:1,matLess:1,costFixOpen:1,costAskNo:1,
   vendFilter:1,vendMore:1,vendLess:1,vendQClear:1,vendMgMore:1,
   leaveNegNo:1,undoDismiss:1};
-var ADMIN_ACTS={settings:1,resetAsk:1,resetYes:1,resetYes2:1,clearAllAsk:1,clearAllYes:1,clearAllFinal:1,
+var ADMIN_ACTS={settings:1,settingsClose:1,resetAsk:1,resetYes:1,resetYes2:1,clearAllAsk:1,clearAllYes:1,clearAllFinal:1,
   cloudSave:1,cloudSaveCancel:1,cloudLoad:1,publishReport:1,portalSync:1,
   setEdit:1,setEditDone:1,hrMealEdit:1,hrMealDone:1,hrMealPick:1,hrCompEdit:1,hrCompDone:1,hrCompPick:1,autoStockEdit:1,autoStockDone:1,agEdit:1,agEditDone:1,staffEdit:1,staffEditDone:1,addAgency:1,openAgencies:1,wizOpen:1,wizApply:1,wizUndo:1,
   apprDone:1,apprUndo:1,dangerToggle:1,undoDelete:1,undoOpenTrash:1,
@@ -13923,7 +14141,7 @@ var ADMIN_ACTS={settings:1,resetAsk:1,resetYes:1,resetYes2:1,clearAllAsk:1,clear
   trashRestore:1,trashPurge:1,trashEmptyAsk:1,trashEmptyYes:1,trashEmptyNo:1,
   mPreset:1,mPwGen:1,memberEdit:1,memberEditDone:1,memberPresetEdit:1,memberPwResetAsk:1,memberPwResetGen:1,memberPwResetYes:1,memberPwResetNo:1};
 var DELETE_ACTS={del:1,delYes:1,confirmLot:1,confirmAg:1,confirmRem:1,matBulkAsk:1,matBulkYes:1,procBulkAsk:1,procBulkYes:1};
-var NURSE_ACTS={tab:1,nurseSub:1,authLogout:1,nProcQClear:1,nAddProc:1,nQtyInc:1,nQtyDec:1,nLineDel:1,nExtraAdd:1,nExtraDel:1,nPushPending:1,nCartClear:1,
+var NURSE_ACTS={tab:1,nurseSub:1,authLogout:1,nProcQClear:1,nAddProc:1,nQtyInc:1,nQtyDec:1,nLineDel:1,nExtraAdd:1,nExtraDel:1,nPushPending:1,nCartClear:1,nqsOpen:1,nqsClose:1,nqsQClear:1,nqsClear:1,nqsSave:1,
   nMatMore:1,nMatLess:1,nStockFilter:1,
   mvOpen:1,mvClose:1,mvKind:1,mvSrc:1,mvSave:1,cntApply:1,stockPeriod:1,lotToggle:1,
   dspOpen:1,dspClose:1,dspLoc:1,dspSave:1,dspQClear:1,disposeUndo:1,disposeUndoBar:1,
@@ -13939,8 +14157,8 @@ function roleInputAllowed(t){
   if(!t)return true;
   var id=t.id||'';
   if(isNurse()){
-    if(t.hasAttribute&&(t.hasAttribute('data-nf')||t.hasAttribute('data-nvol')||t.hasAttribute('data-prmatqty')||t.hasAttribute('data-prmat')||t.hasAttribute('data-prmsearch')||t.hasAttribute('data-prmq')))return true;
-    return id==='prName'||id==='prCat'||id==='prNoMat'||id==='prDefVol'||id==='prmQuickQ'||id==='prbFile'||id==='prbPaste'||id==='dspQ'||id==='dspQty'||id==='dspNote'||id==='dspDate'||id==='dspItem'||id==='dspReason'||id==='stockFStart'||id==='stockFEnd'||id==='reqTitle'||id==='reqContent';
+    if(t.hasAttribute&&(t.hasAttribute('data-nf')||t.hasAttribute('data-nqs')||t.hasAttribute('data-nqs-pick')||t.hasAttribute('data-nvol')||t.hasAttribute('data-prmatqty')||t.hasAttribute('data-prmat')||t.hasAttribute('data-prmsearch')||t.hasAttribute('data-prmq')))return true;
+    return id==='prName'||id==='prCat'||id==='prNoMat'||id==='prDefVol'||id==='prmQuickQ'||id==='nqsQ'||id==='prbFile'||id==='prbPaste'||id==='dspQ'||id==='dspQty'||id==='dspNote'||id==='dspDate'||id==='dspItem'||id==='dspReason'||id==='stockFStart'||id==='stockFEnd'||id==='reqTitle'||id==='reqContent';
   }
   if(isDesk()){
     if(t.hasAttribute&&(t.hasAttribute('data-se')||t.hasAttribute('data-amt')||t.hasAttribute('data-vol')||t.hasAttribute('data-pf')))return true;
@@ -14898,12 +15116,24 @@ function setTab(t){
   render();
   window.scrollTo(0,0);
 }
-function toggleSettings(){
-  view.settingsOpen=!view.settingsOpen;
-  if(view.settingsOpen){view.clearAsk=false;view.cloudSaveAsk=false;view.resetAsk=false;view.resetStage2=false;view.dangerOpen=false;view.bell.open=false;try{secLoad();}catch(e){}}
+function openSettingsPage(){
+  view.settingsOpen=true;
+  view.clearAsk=false;view.cloudSaveAsk=false;view.resetAsk=false;view.resetStage2=false;view.dangerOpen=false;view.bell.open=false;
+  try{secLoad();}catch(e){}
   renderSettings();
   renderBell();
   renderNav();
+  try{window.scrollTo(0,0);}catch(e){}
+}
+function closeSettingsPage(){
+  if(!view.settingsOpen)return;
+  view.settingsOpen=false;
+  renderSettings();
+  renderNav();
+}
+function toggleSettings(){
+  if(view.settingsOpen){closeSettingsPage();return;}
+  openSettingsPage();
 }
 /* ---------- 알림 센터 · 발주 담당 · 고정지출 ---------- */
 function toggleBell(){
@@ -17368,7 +17598,8 @@ function onClick(e){
   if(!permAllowAct(act)){toast('이 계정에 허용되지 않은 기능입니다 (관리자에게 권한 요청)','warn');return;}
   switch(act){
     case 'tab': setTab(el.getAttribute('data-tab')); break;
-    case 'settings': toggleSettings(); break;
+    case 'settings': openSettingsPage(); break;
+    case 'settingsClose': closeSettingsPage(); break;
     case 'editCancel': view.edit=null; render(); if(view.settingsOpen)renderSettings(); break;
     /* ---- 기본 설정·에이전시·식대/보상휴가 기준·재고 자동 차감 (✏️ 수정 → 완료/취소) ---- */
     case 'setEdit': if(!isAdmin())break; editSet('set','basic',{hospital:db.settings.hospital,fee:String(db.settings.cardFee),fixed:String(db.settings.fixedCost),otUnit:String(db.settings.otUnit),otMode:db.settings.otMode,mealMode:db.settings.mealMode,mealRate:String(db.settings.mealRate),compMul:String(db.settings.compLeaveMultiplier)}); renderSettings(); break;
@@ -17693,16 +17924,21 @@ function onClick(e){
         view.nurse.sub=nsv;view.newProcOpen=false;view.pcancelAsk='';render();
         if(nsv==='req'&&sbOk()&&AUTH.session)reqSync(false);
       } break;
-    case 'mPreset': {var mpv=el.getAttribute('data-v')||'nurse';var mfP=mNewState();mfP.preset=mpv;mfP.role=(mpv==='custom')?'staff':mpv;mfP.perms=clone(normPerms(mpv==='admin'?allPerms():(PERM_PRESETS[mpv]||PERM_PRESETS.custom)));renderSettings();break;}
+    case 'mPreset': {var mpv=el.getAttribute('data-v')||'nurse';var mfP=mNewState();mfP.preset=mpv;mfP.role=(mpv==='custom')?'staff':mpv;mfP.perms=clone(normPerms(mpv==='admin'?allPerms():(mpv==='director'?null:(PERM_PRESETS[mpv]||PERM_PRESETS.custom))));if(mpv==='director'){mfP.mode='password';}renderSettings();break;}
     case 'mPwGen': {var mfG=mNewState();mfG.pw=genTempPw();renderSettings();break;}
     case 'memberEdit': {var mmE=null;(SEC.members||[]).forEach(function(x){if(x.user_id===id)mmE=x;});if(!mmE||String(mmE.user_id)===String(myUid()))break;editSet('member',id,{role:mmE.role,active:!!mmE.active,perms:normPerms(mmE.role==='admin'?allPerms():(mmE.perms&&Object.keys(mmE.perms).length?mmE.perms:(PERM_PRESETS[mmE.role]||PERM_PRESETS.staff)))});renderSettings();break;}
     case 'memberEditDone': memberEditSave(id); break;
-    case 'memberPresetEdit': {if(view.edit&&view.edit.kind==='member'){var mpE=el.getAttribute('data-v')||'custom';view.edit.d.role=(mpE==='custom')?'staff':mpE;view.edit.d.perms=clone(normPerms(mpE==='admin'?allPerms():(PERM_PRESETS[mpE]||PERM_PRESETS.custom)));renderSettings();}break;}
+    case 'memberPresetEdit': {if(view.edit&&view.edit.kind==='member'){var mpE=el.getAttribute('data-v')||'custom';view.edit.d.role=(mpE==='custom')?'staff':mpE;view.edit.d.perms=clone(normPerms(mpE==='admin'?allPerms():(mpE==='director'?null:(PERM_PRESETS[mpE]||PERM_PRESETS.custom))));renderSettings();}break;}
     case 'memberPwResetAsk': {view.mPwReset={uid:id,pw:'',msg:''};renderSettings();break;}
     case 'memberPwResetGen': if(view.mPwReset){view.mPwReset.pw=genTempPw();renderSettings();} break;
     case 'memberPwResetNo': view.mPwReset=null; renderSettings(); break;
     case 'memberPwResetYes': memberPwResetExec(id); break;
     case 'nProcQClear': if(view.nurse){view.nurse.procQ='';render();} break;
+    case 'nqsOpen': nurseQuicksetOpen(); break;
+    case 'nqsClose': nurseQuicksetClose(); break;
+    case 'nqsQClear': nurseQuicksetQClear(); break;
+    case 'nqsClear': nurseQuicksetClear(); break;
+    case 'nqsSave': nurseQuicksetSave(); break;
     case 'nAddProc': nurseAddProc(code); break;
     case 'nQtyInc': nurseQty(Number(el.getAttribute('data-i')),1); break;
     case 'nQtyDec': nurseQty(Number(el.getAttribute('data-i')),-1); break;
@@ -17733,6 +17969,7 @@ function onInput(e){
   if(t.id==='mResetPw'){if(view.mPwReset)view.mPwReset.pw=String(t.value||'');return;}
   if(t.id==='reqTitle'){if(view.req)view.req.title=String(t.value||'');return;}
   if(t.id==='reqContent'){if(view.req)view.req.content=String(t.value||'');return;}
+  if(t.hasAttribute&&t.hasAttribute('data-nqs')){nurseFieldSet('qsQ',t.value);return;}
   if(t.hasAttribute&&t.hasAttribute('data-nf')){nurseFieldSet(t.getAttribute('data-nf'),t.value);return;}
   if(t.hasAttribute&&t.hasAttribute('data-mnew')){var mnk=t.getAttribute('data-mnew'),mfI=mNewState();if(mnk==='email')mfI.email=String(t.value||'').trim();else if(mnk==='name')mfI.name=String(t.value||'');else if(mnk==='pw')mfI.pw=String(t.value||'');return;}
   if(t.hasAttribute&&t.hasAttribute('data-nvol')){nurseVolume(Number(t.getAttribute('data-nvol')),t.value);return;}
@@ -18103,12 +18340,13 @@ function onChange(e){
     if(cpd&&cpf==='agency'){cpd.agencyId=String(t.value||'');var cpa=agencyOf(cpd.agencyId);cpd.commRate=String(clamp(Number(cpa&&cpa.rate)||0,0,30));render();}
     return;
   }
+  if(t.hasAttribute&&t.hasAttribute('data-nqs-pick')){nurseQuicksetToggle(t.getAttribute('data-nqs-pick'),!!t.checked);refreshNurseQuickset();return;}
   if(t.hasAttribute&&t.hasAttribute('data-nf')){nurseFieldSet(t.getAttribute('data-nf'),t.value);return;}
   if(t.hasAttribute&&t.hasAttribute('data-mnew')){var mnc=t.getAttribute('data-mnew');if(mnc==='mode'){mNewState().mode=String(t.value||'password');}return;}
   if(t.hasAttribute&&t.hasAttribute('data-mnewperm')){var mpk=t.getAttribute('data-mnewperm');mNewState().perms[mpk]=!!t.checked;return;}
   if(t.hasAttribute&&t.hasAttribute('data-medit')){
     var mde=t.getAttribute('data-medit');if(view.edit&&view.edit.kind==='member'&&view.edit.d){
-      if(mde==='role'){view.edit.d.role=String(t.value||'staff');}
+      if(mde==='role'){view.edit.d.role=String(t.value||'staff');if(view.edit.d.role==='director')view.edit.d.perms=normPerms(null);renderSettings();}
       else if(mde==='active'){view.edit.d.active=!!t.checked;}
     }
     return;

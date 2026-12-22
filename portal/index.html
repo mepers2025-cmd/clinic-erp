@@ -355,6 +355,7 @@ body.auth-locked .wrap,body.auth-locked .panel,body.auth-locked .overlay,body.au
 .btn-s:active{transform:scale(.98)}
 .btn-s.is-on{background:var(--key);color:var(--on-key)}
 .hr-pill{display:inline-flex;align-items:center;min-height:22px;padding:0 8px;border-radius:999px;background:var(--fill);font-size:11.5px;font-weight:700;color:var(--quiet)}
+.pa-link{background:none;border:0;color:#0d9488;font-weight:700;font-size:11px;cursor:pointer;text-decoration:underline;padding:0}
 </style>
 </head>
 <body class="auth-locked">
@@ -362,15 +363,26 @@ body.auth-locked .wrap,body.auth-locked .panel,body.auth-locked .overlay,body.au
   <form class="pa-card" id="paForm" method="post" autocomplete="on">
     <h1>🔒 원장님 포털 로그인</h1>
     <p class="pa-sub">원장님·관리자 계정으로 로그인하면 발행된 경영지원 리포트가 표시됩니다.</p>
-    <label for="paEmail">이메일</label>
-    <input type="email" id="paEmail" name="email" required autocomplete="username" inputmode="email" placeholder="name@clinic.com">
+    <label for="paEmail">아이디 또는 이메일</label>
+    <input type="text" id="paEmail" name="email" required autocomplete="username" inputmode="text" autocapitalize="none" spellcheck="false" placeholder="아이디 또는 name@clinic.com">
     <label for="paPass">비밀번호</label>
     <input type="password" id="paPass" name="password" required autocomplete="current-password" placeholder="비밀번호">
     <label class="pa-opt" for="paRemember"><input type="checkbox" id="paRemember" name="remember" checked><span>로그인 유지 (자동 로그인)</span></label>
-    <label class="pa-opt" for="paSaveEmail"><input type="checkbox" id="paSaveEmail" name="save_email" checked><span>이메일 저장</span></label>
+    <label class="pa-opt" for="paSaveEmail"><input type="checkbox" id="paSaveEmail" name="save_email" checked><span>아이디 저장</span></label>
     <button type="submit" id="paSubmit">로그인</button>
     <div class="pa-err" id="paErr" role="alert"></div>
     <p class="pa-note">계정은 관리자가 클리닉 ERP에서 초대·생성합니다. 비밀번호를 잊으셨다면 클리닉 ERP 로그인 화면의 [비밀번호 재설정 메일 받기]를 이용해 주세요.</p>
+  </form>
+  <form class="pa-card" id="paPwForm" autocomplete="off" hidden>
+    <h1>🔐 새 비밀번호 설정</h1>
+    <p class="pa-sub" id="paPwWho">첫 로그인입니다. 보안을 위해 새 비밀번호로 변경해 주세요. (8자 이상)</p>
+    <label for="paPwNew">새 비밀번호</label>
+    <input type="password" id="paPwNew" autocomplete="new-password" required minlength="8" placeholder="새 비밀번호 (8자 이상)">
+    <label for="paPwNew2">새 비밀번호 확인</label>
+    <input type="password" id="paPwNew2" autocomplete="new-password" required minlength="8" placeholder="한 번 더">
+    <button type="submit" id="paPwSubmit">새 비밀번호로 변경하고 시작하기</button>
+    <div class="pa-err" id="paPwErr" role="alert"></div>
+    <p class="pa-note">첫 로그인 비밀번호를 변경해야 원장님 포털을 사용할 수 있습니다.<br><button type="button" class="pa-link" id="paPwLogout">다른 계정으로 로그인 (로그아웃)</button></p>
   </form>
 </div>
 <div class="wrap" id="app">
@@ -484,6 +496,8 @@ function paRest(method,path,body,prefer,retry){
 function paGateShow(msg){
   document.body.classList.add('auth-locked');
   var g=document.getElementById('paGate'); if(g) g.hidden=false;
+  var pf=document.getElementById('paPwForm'); if(pf) pf.hidden=true;
+  var f=document.getElementById('paForm'); if(f) f.hidden=false;
   var err=document.getElementById('paErr'); if(err) err.textContent=msg||'';
   var pw=document.getElementById('paPass'); if(pw) pw.value='';
   var em=document.getElementById('paEmail'); if(em&&!em.value){ try{ em.value=localStorage.getItem(PA_LAST_EMAIL)||''; }catch(e){} }
@@ -496,14 +510,28 @@ function paGateHide(){
 function paErrText(e){
   var m=String((e&&e.message)||e||''); var st=e&&e.status;
   if(st===429) return '로그인 시도가 너무 많습니다. 잠시 후 다시 시도해 주세요.';
-  if(/invalid login credentials/i.test(m)) return '이메일 또는 비밀번호가 올바르지 않습니다.';
+  if(/invalid login credentials/i.test(m)) return '아이디(또는 이메일) 또는 비밀번호가 올바르지 않습니다.';
   if(/email not confirmed/i.test(m)) return '이메일 인증이 아직 완료되지 않았습니다.';
   return m||'로그인에 실패했습니다.';
+}
+/* ---------- 짧은 아이디 → 내부 가상 이메일 (실제 이메일은 그대로 사용) ---------- */
+function paLoginCandidates(raw){
+  var v=String(raw==null?'':raw).trim().toLowerCase();
+  if(!v) return [];
+  if(v.indexOf('@')>=0) return [v];
+  return [v+'@diar-erp.com', v+'@example.com'];
+}
+function paLoginIdDisplay(e){
+  var s=String(e||'').trim(), i=s.indexOf('@');
+  if(i<0) return s;
+  var d=s.slice(i+1).toLowerCase();
+  if(d==='diar-erp.com'||d==='example.com') return s.slice(0,i);
+  return s;
 }
 function paLoadMember(){
   var uid=PA.session&&PA.session.user&&PA.session.user.id;
   if(!uid) return Promise.resolve(false);
-  return paRest('GET','clinic_members?user_id=eq.'+encodeURIComponent(uid)+'&select=user_id,clinic_id,role,display_name,email,active&limit=1').then(function(rows){
+  return paRest('GET','clinic_members?user_id=eq.'+encodeURIComponent(uid)+'&select=user_id,clinic_id,role,display_name,email,active,must_change_pw&limit=1').then(function(rows){
     var m=(rows&&rows[0])||null;
     if(!m||!m.active) return false;
     if(m.role!=='director'&&m.role!=='admin') return 'role';
@@ -520,27 +548,83 @@ function paSignIn(e){
   if(e&&e.preventDefault) e.preventDefault();
   var em=document.getElementById('paEmail'), pw=document.getElementById('paPass');
   var errEl=document.getElementById('paErr'), btn=document.getElementById('paSubmit');
-  var email=String((em&&em.value)||'').trim().toLowerCase(), password=String((pw&&pw.value)||'');
+  var raw=String((em&&em.value)||'').trim().toLowerCase(), password=String((pw&&pw.value)||'');
   var keepIn=paRememberGet(), saveEmail=paSaveEmailGet();
   function fail(msg){ if(errEl) errEl.textContent=msg; if(btn){ btn.disabled=false; btn.textContent='로그인'; } }
-  if(!email||!password){ fail('이메일과 비밀번호를 입력해 주세요.'); return; }
+  if(!raw||!password){ fail('아이디(또는 이메일)와 비밀번호를 입력해 주세요.'); return; }
   if(btn){ btn.disabled=true; btn.textContent='확인 중…'; }
   if(errEl) errEl.textContent='';
-  paApi('/token?grant_type=password',{method:'POST',body:{email:email,password:password}}).then(function(d){
-    if(!d||!d.access_token) throw new Error('로그인 응답이 올바르지 않습니다');
+  var cands=paLoginCandidates(raw), eml='', ci=0;
+  function tryToken(){
+    eml=cands[ci];
+    return paApi('/token?grant_type=password',{method:'POST',body:{email:eml,password:password}}).then(function(d){
+      if(!d||!d.access_token) throw new Error('로그인 응답이 올바르지 않습니다');
+      return d;
+    })['catch'](function(err){
+      var m=String((err&&err.message)||'');
+      if(ci+1<cands.length&&/invalid login credentials|user not found|invalid_grant/i.test(m)){ ci++; return tryToken(); }
+      throw err;
+    });
+  }
+  tryToken().then(function(d){
     var ns={access_token:d.access_token,refresh_token:d.refresh_token,expires_at:d.expires_at||(Math.floor(Date.now()/1000)+Number(d.expires_in||3600)),user:d.user||null};
     PA.session=ns; paSessionSet(ns, keepIn);
-    try{ if(saveEmail) localStorage.setItem(PA_LAST_EMAIL, email); else localStorage.removeItem(PA_LAST_EMAIL); }catch(e){}
+    try{ if(saveEmail) localStorage.setItem(PA_LAST_EMAIL, raw); else localStorage.removeItem(PA_LAST_EMAIL); }catch(e){}
     return paLoadMember();
   }).then(function(ok){
     if(ok==='role'){ var e2=new Error('원장님·관리자 계정만 원장님 포털을 사용할 수 있습니다.'); e2.roleBad=true; throw e2; }
     if(!ok){ var e3=new Error('이 계정은 이 병원 포털에 등록되어 있지 않거나 비활성 상태입니다.'); e3.noMember=true; throw e3; }
-    paAudit('login','portal','','원장님 포털 로그인 · '+email);
+    paAudit('login','portal','','원장님 포털 로그인 · '+paLoginIdDisplay(eml));
+    if(PA.member&&PA.member.must_change_pw){ paPwGateShow(); return; }
     paReady();
   })['catch'](function(err){
     PA.session=null; PA.member=null; paSessionClear();
     fail(paErrText(err));
   });
+}
+/* ---------- 첫 로그인 비밀번호 변경 강제 (원장님 포털) ---------- */
+function paPwGateErr(msg){ var e=document.getElementById('paPwErr'); if(e) e.textContent=msg||''; }
+function paPwGateShow(){
+  document.body.classList.add('auth-locked');
+  var g=document.getElementById('paGate'); if(g) g.hidden=false;
+  var f=document.getElementById('paForm'); if(f) f.hidden=true;
+  var pf=document.getElementById('paPwForm'); if(pf) pf.hidden=false;
+  var who=document.getElementById('paPwWho');
+  if(who) who.textContent='첫 로그인입니다. 보안을 위해 새 비밀번호로 변경해 주세요. — '+((PA.member&&PA.member.display_name)||paLoginIdDisplay(PA.member&&PA.member.email))+' · 8자 이상';
+  var a=document.getElementById('paPwNew'); if(a) a.value='';
+  var b=document.getElementById('paPwNew2'); if(b) b.value='';
+  paPwGateErr('');
+  var btn=document.getElementById('paPwSubmit'); if(btn){ btn.disabled=false; btn.textContent='새 비밀번호로 변경하고 시작하기'; }
+}
+function paFunc(payload){
+  return paEnsure().then(function(token){
+    return fetch(SB_URL+'/functions/v1/admin-clinic-members',{method:'POST',headers:{'apikey':SB_KEY,'Authorization':'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(payload)});
+  }).then(function(res){
+    return res.text().then(function(t){ var j=null; try{ j=JSON.parse(t); }catch(e){} if(!res.ok||!j||j.error){ throw new Error((j&&(j.message||j.error))||('HTTP '+res.status)); } return j; });
+  });
+}
+function paPwGateSubmit(e){
+  if(e&&e.preventDefault) e.preventDefault();
+  var a=document.getElementById('paPwNew'), b=document.getElementById('paPwNew2'), btn=document.getElementById('paPwSubmit');
+  var p1=String((a&&a.value)||''), p2=String((b&&b.value)||'');
+  function fail(m){ paPwGateErr(m); if(btn){ btn.disabled=false; btn.textContent='새 비밀번호로 변경하고 시작하기'; } }
+  if(p1.length<8){ fail('새 비밀번호는 8자 이상이어야 합니다.'); return; }
+  if(p1!==p2){ fail('새 비밀번호가 서로 다릅니다.'); return; }
+  if(!PA.session||!PA.session.access_token){ fail('로그인 세션이 없습니다. 다시 로그인해 주세요.'); return; }
+  if(btn){ btn.disabled=true; btn.textContent='변경 중…'; }
+  paPwGateErr('');
+  paEnsure().then(function(token){
+    return fetch(paBase()+'/user',{method:'PUT',headers:{'apikey':SB_KEY,'Authorization':'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({password:p1})});
+  }).then(function(res){
+    if(!res.ok) return res.text().then(function(t){ var j=null; try{ j=JSON.parse(t); }catch(e){} var m=(j&&(j.msg||j.message||j.error_description||j.error))||''; throw new Error(m||('HTTP '+res.status)); });
+    return paFunc({action:'complete_pw_change'});
+  }).then(function(){
+    if(PA.member) PA.member.must_change_pw=false;
+    var pf=document.getElementById('paPwForm'); if(pf) pf.hidden=true;
+    var f=document.getElementById('paForm'); if(f) f.hidden=false;
+    paAudit('password_change','portal','','첫 로그인 비밀번호 변경 완료');
+    paReady();
+  })['catch'](function(err){ fail('비밀번호 변경 실패: '+String((err&&err.message)||err||'')); });
 }
 function paReady(){
   paGateHide();
@@ -549,7 +633,7 @@ function paReady(){
   var el=document.getElementById('portalUser');
   if(el){
     el.hidden=false;
-    el.innerHTML='<span class="pu-who">'+esc(PA.member.display_name||PA.member.email)+' · '+(PA.member.role==='admin'?'관리자':'원장')+'</span><button type="button" class="pa-out" id="paLogout" aria-label="로그아웃">로그아웃</button>';
+    el.innerHTML='<span class="pu-who">'+esc(PA.member.display_name||paLoginIdDisplay(PA.member.email))+' · '+(PA.member.role==='admin'?'관리자':'원장')+'</span><button type="button" class="pa-out" id="paLogout" aria-label="로그아웃">로그아웃</button>';
     var lb=document.getElementById('paLogout'); if(lb) lb.addEventListener('click', function(){ paSignOut(true); });
   }
   if(!window.__portalBooted){ window.__portalBooted=true; boot(); }
@@ -566,12 +650,15 @@ function paSignOut(manual){
 function paStart(){
   document.body.classList.add('auth-locked');
   var form=document.getElementById('paForm'); if(form) form.addEventListener('submit', paSignIn);
+  var pform=document.getElementById('paPwForm'); if(pform&&pform.addEventListener) pform.addEventListener('submit', paPwGateSubmit);
+  var plog=document.getElementById('paPwLogout'); if(plog&&plog.addEventListener) plog.addEventListener('click', function(){ paSignOut(true); });
   var s=paSessionGet();
   if(!s){ paGateShow(''); return; }
   PA.session=s;
   paEnsure().then(function(){ return paLoadMember(); }).then(function(ok){
     if(ok==='role'){ PA.session=null; paSessionClear(); paGateShow('원장님·관리자 계정만 원장님 포털을 사용할 수 있습니다.'); return; }
     if(!ok){ PA.session=null; paSessionClear(); paGateShow('이 계정은 이 병원 포털에 등록되어 있지 않거나 비활성 상태입니다.'); return; }
+    if(PA.member&&PA.member.must_change_pw){ paPwGateShow(); return; }
     paReady();
   })['catch'](function(){
     PA.session=null; PA.member=null; paSessionClear();
