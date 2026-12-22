@@ -740,6 +740,7 @@ function issuesOfDate(date){
    원장님께 요청사항 · 인사/근태 · 재고발주요청 탭 helpers
    ============================================================ */
 function num1(v){ var n=Math.round((Number(v)||0)*10)/10; return String(n); }
+function num2(v){ var n=Math.round((Number(v)||0)*100)/100; return String(n); }
 function mapRequestRow(row){
   row = row || {};
   return {
@@ -984,7 +985,8 @@ function mapReportToHr(rep){
   return {
     label: rep.title || '', asOf: (p.range && p.range.end) || rep.period_key || '', headline: hh.headline || '',
     staff: staff, leaves: month.leaves || [], attendance: month.attendance || [], total: month.total || {},
-    range: month.start ? {start: month.start, end: month.end} : null
+    range: month.start ? {start: month.start, end: month.end} : null,
+    otUnsettled: hh.otUnsettled || null
   };
 }
 function hrViewHTML(){
@@ -997,12 +999,18 @@ function hrViewHTML(){
   var sumUsed = 0, sumLeft = 0;
   for (var i = 0; i < st.length; i++) { sumUsed += Number(st[i].annualUsed) || 0; sumLeft += Number(st[i].annualLeft) || 0; }
   var t = hr.total || {};
+  var ots = hr.otUnsettled || null;
+  var otStatLabel = '이번 달 OT', otStatVal = num1(t.otHours) + '시간';
+  if (ots && ots.total) {
+    otStatLabel = '미정산 OT · ' + (ots.hasSettle ? ('최종 정산 ' + esc(ots.lastSettledMonth || '') + ' 이후') : '전체 누적');
+    otStatVal = num2(ots.total.otHours) + '시간';
+  }
   var h = '<section class="hero"><div class="hero-k">인사·근태 관리현황 · ' + esc(hr.label || '') + '</div>' +
     '<div class="hero-v">' + st.length + '<span class="unit">명</span></div>' +
     '<div class="hero-sub">기준일 ' + esc(hr.asOf || '') + (hr.headline ? ' · ' + esc(hr.headline) : '') + '</div>' +
     '<div class="hero-stats"><div class="hs"><span>연차 사용 합계</span><b>' + num1(sumUsed) + '일</b></div>' +
     '<div class="hs"><span>연차 잔여 합계</span><b>' + num1(sumLeft) + '일</b></div>' +
-    '<div class="hs"><span>이번 달 OT</span><b>' + num1(t.otHours) + '시간</b></div></div></section>';
+    '<div class="hs"><span>' + otStatLabel + '</span><b>' + otStatVal + '</b></div></div></section>';
 
   h += '<section class="card" id="sec-hrstaff"><div class="card-h"><h2>직원별 연차 현황</h2><span class="cnt">' + st.length + '명 · 부여/이월/사용/잔여</span></div><div class="list">';
   for (i = 0; i < st.length; i++) {
@@ -1014,15 +1022,47 @@ function hrViewHTML(){
   }
   h += '</div></section>';
 
-  h += '<section class="card" id="sec-hrot"><div class="card-h"><h2>직원별 OT(보상휴가) 현황</h2><span class="cnt">이번 달 기준</span></div><div class="list">';
-  for (i = 0; i < st.length; i++) {
-    var y = st[i] || {};
-    var acc = Number(y.compAccrued) || 0, cused = Number(y.compUsed) || 0, cleft = Number(y.compLeft) || 0, otm = Number(y.otMin) || 0, otd = Number(y.otDays) || 0;
-    h += '<div class="lrow"><div class="lr-main"><span class="lr-name">' + esc(y.name || '') + '</span>' +
-         '<span class="lr-sub">OT ' + num1(otm / 60) + 'h · ' + otd + '일 · 적립 ' + num1(acc) + 'h · 사용 ' + num1(cused) + 'h</span></div>' +
-         '<div class="lr-side"><span class="lr-amt">' + num1(cleft) + 'h</span><span class="lr-mini">보상휴가 잔여</span></div></div>';
+  if (ots && ots.staff) {
+    /* 미정산 OT(보상휴가) 현황 — 최종 정산 완료월 다음 날 ~ 기준일 (정산 이력 없으면 전체 누적) */
+    var otTot = ots.total || {};
+    var otLeft = Number(otTot.left) || 0;
+    var otRange = ots.rangeLabel || ((ots.periodStart || ots.start || ots.dataStart || '') + ' ~ ' + (ots.end || ''));
+    h += '<section class="card" id="sec-hrot"><div class="card-h"><h2>직원별 미정산 OT(보상휴가) 현황</h2><span class="cnt">' + esc(ots.label || '') + (ots.rangeLabel ? (' · ' + esc(ots.rangeLabel)) : '') + '</span></div>';
+    h += '<p class="card-note" style="margin-top:2px">' + esc(ots.basisNote || ('기준 기간 ' + otRange + '의 미정산 OT 적립·사용입니다.')) + '</p>';
+    h += '<div class="cols two" style="margin-top:8px"><div>' +
+         '<div class="kv"><span>총 적립</span><b>+' + num2(otTot.accrued) + 'h</b></div>' +
+         '<div class="kv"><span>총 사용</span><b>−' + num2(otTot.used) + 'h</b></div>' +
+         '</div><div>' +
+         '<div class="kv"><span>미정산 잔여 (적립−사용)</span><b>' + (otLeft < 0 ? '−' : '+') + num2(Math.abs(otLeft)) + 'h</b></div>' +
+         '<div class="kv"><span>OT 근무시간</span><b>' + num2(otTot.otHours) + '시간</b></div>' +
+         '</div></div>';
+    if (!(ots.staff || []).length) {
+      h += '<p class="empty-line">기준 기간(' + esc(otRange) + ')에 미정산 OT 기록이 없습니다.</p>';
+    } else {
+      h += '<div class="sub-h">직원별 적립·사용·잔여 · ' + (Number(otTot.staffCnt) || ots.staff.length) + '명</div><div class="list">';
+      for (i = 0; i < ots.staff.length; i++) {
+        var o = ots.staff[i] || {};
+        var oLeft = Number(o.left) || 0;
+        h += '<div class="lrow"><div class="lr-main"><span class="lr-name">' + esc(o.name || '') + (o.role ? ' <span class="hr-pill">' + esc(o.role) + '</span>' : '') + '</span>' +
+             '<span class="lr-sub">OT ' + num2(o.otHours) + 'h · ' + (Number(o.otDays) || 0) + '일 · 적립 ' + num2(o.accrued) + 'h · 사용 ' + num2(o.used) + 'h</span></div>' +
+             '<div class="lr-side"><span class="lr-amt">' + (oLeft < 0 ? '−' : '+') + num2(Math.abs(oLeft)) + 'h</span><span class="lr-mini">미정산 잔여</span></div></div>';
+      }
+      h += '</div>';
+    }
+    h += '<p class="card-note">미정산 잔여 = 기준 기간의 적립 − 사용입니다. 기존 전체 보상휴가 잔여(기초 포함)와는 별도로, 최종 정산 이후 새로 쌓인 적립·사용만 집계합니다.</p>';
+    h += '</section>';
+  } else {
+    /* 구버전 payload(otUnsettled 없음) fallback — 이번 달 기준 */
+    h += '<section class="card" id="sec-hrot"><div class="card-h"><h2>직원별 OT(보상휴가) 현황</h2><span class="cnt">이번 달 기준</span></div><div class="list">';
+    for (i = 0; i < st.length; i++) {
+      var y = st[i] || {};
+      var acc = Number(y.compAccrued) || 0, cused = Number(y.compUsed) || 0, cleft = Number(y.compLeft) || 0, otm = Number(y.otMin) || 0, otd = Number(y.otDays) || 0;
+      h += '<div class="lrow"><div class="lr-main"><span class="lr-name">' + esc(y.name || '') + '</span>' +
+           '<span class="lr-sub">OT ' + num1(otm / 60) + 'h · ' + otd + '일 · 적립 ' + num1(acc) + 'h · 사용 ' + num1(cused) + 'h</span></div>' +
+           '<div class="lr-side"><span class="lr-amt">' + num1(cleft) + 'h</span><span class="lr-mini">보상휴가 잔여</span></div></div>';
+    }
+    h += '</div></section>';
   }
-  h += '</div></section>';
 
   var lv = hr.leaves || [];
   h += '<section class="card" id="sec-hrleaves"><div class="card-h"><h2>최근 휴가·연차 내역</h2><span class="cnt">' + lv.length + '건</span></div>';

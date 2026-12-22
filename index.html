@@ -12888,6 +12888,7 @@ function reportPublishCardHTML(where){
   var d=portalPeriod('daily'),w=portalPeriod('weekly'),mo=portalPeriod('monthly');
   var code=portalCode();
   var fx=fixedReportSummary();
+  var otp=otUnsettledSummary();
   var h='<div class="card" style="margin-bottom:12px" id="'+where+'PublishCard">'
    +'<div class="card-h"><b>📤 일간·주간·월간 리포트 발행</b><span class="cnt">원장님 포털 · 병원 코드 '+esc(code)+'</span></div>'
    +'<div class="appr-a" style="margin-top:0">'
@@ -12909,6 +12910,8 @@ function reportPublishCardHTML(where){
       }).join('')+'</div>'
      :'<p class="note" style="margin-top:4px">지금은 지출일 3일 전(D-3) ~ 당일(D-Day) 범위에 들어온 미지급 고정지출이 없습니다. 매월 납부일 기준 D-3이 되면 자동으로 포함됩니다.</p>')
    +'<p class="note">위 고정지출(활성·기간 미종료·미지급, 지출일 D-3 ~ D-Day)은 리포트를 발행하면 원장님 포털의 [결재·이체 대기]에 D-3 / D-2 / D-1 / D-Day 라벨로 자동으로 넘어갑니다. 금액이 확정된 항목은 원장님이 [이체 완료 체크]로 처리할 수 있고, 체크하면 ERP 지출·고정지출 반영에 연결됩니다. 금액 0원(변동금액 미확정) 항목은 금액 확정 전까지 보고서 예정 목록에만 표시됩니다.</p>'
+   +'<div class="sec-h" style="margin-top:11px"><b>📉 미정산 OT 현황</b><span class="cnt">'+esc(otp.label)+' · '+esc(otp.rangeLabel)+'</span></div>'
+   +'<p class="note" style="margin-top:4px">'+esc(otp.basisNote)+' 총 적립 <b>+'+num(otp.total.accrued,2)+'h</b> · 총 사용 <b>−'+num(otp.total.used,2)+'h</b> · 미정산 잔여 <b>'+(otp.total.left<0?'−':'+')+num(Math.abs(otp.total.left),2)+'h</b> · '+otp.total.staffCnt+'명</p>'
    +'<p class="note">발행하면 이 기간의 매출·결제수단·에이전시·주요 시술·지출·재료원가·순이익·거래처 미지급금·근태/식대 요약과 결재 대기·발주 필요 품목이 원장님 포털에 실시간으로 표시됩니다.</p>'
    +'<p class="note">'+esc(portalStatusText())+'</p>'
    +'</div>';
@@ -13096,6 +13099,84 @@ function reqSectionHTML(where){
   h+='</div>';
   return h;
 }
+/* ---------- 📉 미정산 OT(보상휴가) 현황 — 최종 정산 완료월 다음 날 ~ 기준일 ----------
+   · settings.otSettle 에서 가장 최근 '정산 완료'(settled:true) 월(YYYY-MM)을 찾는다.
+   · 정산 완료월이 있으면 그 달 말일 다음 날(예: 2026-11 정산 → 2026-12-01)부터 기준일까지,
+     없으면 전체 기간의 미정산 OT 적립·사용·잔여를 직원별로 집계한다.
+   · 원장님 포털 인사·근태 탭(payload.hr.otUnsettled) · 리포트 발행 · publish_due.py 가 같은 값을 쓴다. */
+function otSettleInfo(){
+  var os=(db.settings&&db.settings.otSettle&&typeof db.settings.otSettle==='object')?db.settings.otSettle:{};
+  var last='',ts=0,by='',cnt=0;
+  Object.keys(os).forEach(function(k){
+    var r=os[k];
+    if(!/^\d{4}-\d{2}$/.test(k)||!r||!r.settled)return;
+    cnt++;
+    if(k>last){last=k;ts=Number(r.ts)||0;by=String(r.by||'');}
+  });
+  return {lastSettledMonth:last,lastSettledEnd:last?commMonthEnd(last):'',lastSettledTs:ts,lastSettledBy:by,
+    settledCount:cnt,nextStart:last?(commYMShift(last,1)+'-01'):''};
+}
+function otUnsettledSummary(baseDate){
+  var end=(baseDate&&/^\d{4}-\d{2}-\d{2}$/.test(baseDate))?baseDate:todayStr();
+  var info=otSettleInfo(),start=info.nextStart||''; /* '' = 전체 기간 */
+  function inPeriod(d){
+    d=String(d||'').slice(0,10);
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(d)||d>end)return false;
+    return !start||d>=start;
+  }
+  var by={},order=[],dataStart='';
+  function mark(d){if(d&&(!dataStart||d<dataStart))dataStart=d;}
+  function rowOf(sid){
+    if(!by[sid]){var s=staffOf(sid);by[sid]={staffId:sid,name:s?s.name:'(직원 없음)',role:s?(s.role||''):'',accrued:0,used:0,otMin:0,otDays:0,_days:{}};order.push(sid);}
+    return by[sid];
+  }
+  (db.attendance||[]).forEach(function(a){
+    if(!a||!inPeriod(a.date))return;
+    var acc=(a.mode==='휴가')?attAccruedHours(a):0,use=attUsedHours(a),m=otMinutes(a);
+    if(!acc&&!(use>0)&&!m)return;
+    var r=rowOf(a.staffId),d=String(a.date).slice(0,10);mark(d);
+    if(acc)r.accrued+=acc;
+    if(use>0)r.used+=use;
+    if(m){r.otMin+=m;if(m>0&&!r._days[d]){r._days[d]=1;r.otDays++;}}
+  });
+  (db.leaves||[]).forEach(function(l){
+    if(!l||l.type!=='보상휴가'||!inPeriod(l.date))return;
+    var h=Number(l.hours)||0;if(!(h>0))return;
+    var r=rowOf(l.staffId);mark(String(l.date).slice(0,10));r.used+=h;
+  });
+  (db.staff||[]).forEach(function(s){
+    (s.leaveAdj||[]).forEach(function(aj){
+      if(!aj||aj.kind!=='comp'||!inPeriod(aj.date))return;
+      var h=Number(aj.hours)||0;if(!h)return;
+      var r=rowOf(s.id);mark(String(aj.date).slice(0,10));
+      if(h>0)r.used+=h;else r.accrued+=-h;
+    });
+  });
+  var rows=order.map(function(k){
+    var r=by[k];
+    r.accrued=Math.round(r.accrued*100)/100;r.used=Math.round(r.used*100)/100;
+    r.left=Math.round((r.accrued-r.used)*100)/100;r.otHours=Math.round(r.otMin/60*100)/100;
+    delete r._days;
+    return r;
+  }).filter(function(r){return r.accrued||r.used||r.otMin;});
+  rows.sort(function(a,b){if(b.left!==a.left)return b.left-a.left;if(b.accrued!==a.accrued)return b.accrued-a.accrued;return a.name<b.name?-1:(a.name>b.name?1:0);});
+  var tot={accrued:0,used:0,otMin:0,otDays:0};
+  rows.forEach(function(r){tot.accrued+=r.accrued;tot.used+=r.used;tot.otMin+=r.otMin;tot.otDays+=r.otDays;});
+  tot.accrued=Math.round(tot.accrued*100)/100;tot.used=Math.round(tot.used*100)/100;
+  tot.left=Math.round((tot.accrued-tot.used)*100)/100;tot.otHours=Math.round(tot.otMin/60*100)/100;tot.staffCnt=rows.length;
+  var hasSettle=!!info.lastSettledMonth,periodStart=start||dataStart||end;
+  var rangeLabel=hasSettle?((start<=end)?(start+' ~ '+end):(start+' 이후')):(periodStart+' ~ '+end);
+  return {mode:hasSettle?'since-settle':'all',hasSettle:hasSettle,settledCount:info.settledCount,
+    lastSettledMonth:info.lastSettledMonth,lastSettledEnd:info.lastSettledEnd,lastSettledTs:info.lastSettledTs,lastSettledBy:info.lastSettledBy,
+    start:start,end:end,dataStart:dataStart||periodStart,periodStart:periodStart,rangeLabel:rangeLabel,
+    label:hasSettle?('최종 정산 '+info.lastSettledMonth+' 이후 누적'):'정산 이력 없음 · 전체 누적',
+    basisNote:hasSettle
+      ?(start>end
+        ?('최종 정산 '+info.lastSettledMonth+' 완료분('+info.lastSettledEnd+'까지) 이후인 '+start+'부터의 미정산 OT 기록이 아직 없습니다.')
+        :('최종 정산 '+info.lastSettledMonth+' 완료분('+info.lastSettledEnd+'까지) 다음 날인 '+start+'부터 기준일 '+end+'까지의 미정산 OT 적립·사용입니다.'))
+      :('아직 정산 완료된 월이 없어 전체 기록('+rangeLabel+')의 미정산 OT 적립·사용을 누적한 값입니다.'),
+    staff:rows,total:tot};
+}
 /* 기간(주간 월~일 / 월간) 의 연차·OT(추가근무) 현황 — payload.hrPeriod */
 function hrPeriodSummary(r){
   var by={},staffs=[],leaves=[],atts=[];
@@ -13221,7 +13302,7 @@ function buildPortalPayload(type,per){
     requests:reqs,requestsPending:reqsPend,hrPeriod:hrPeriod,
     expenses:{total:expTotal,count:expCount,byCat:expCatsArr,items:expItems.slice(0,20)},
     series:series,vendors:{openTotal:vTotalOpen(),items:vItems,unconfirmed:vUnconfirmedCount()},
-    hr:{headline:'근태·식대 요약 ('+db.staff.length+'명)',rows:hrRows,staff:hrStaff,staffDetail:hrDetail,month:hrMonth,totalMin:hrMin,mealTotal:hrMeal,mealRate:db.settings.mealRate},
+    hr:{headline:'근태·식대 요약 ('+db.staff.length+'명)',rows:hrRows,staff:hrStaff,staffDetail:hrDetail,month:hrMonth,totalMin:hrMin,mealTotal:hrMeal,mealRate:db.settings.mealRate,otUnsettled:otUnsettledSummary()},
     approvals:{pending:pend.length,pendingAmount:pTot,done:apprList('done').length},
     orders:{count:low.length,items:low},
     fixedDue:fxd,
