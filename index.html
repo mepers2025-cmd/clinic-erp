@@ -975,6 +975,11 @@ body.wz-open{overflow:hidden}
 .prm-total{margin-top:8px;border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:var(--chip);font-size:11px;color:var(--sub);line-height:1.6;word-break:keep-all}
 .prm-total b{color:var(--ink)}
 .prm-total .tot{font-size:13px;font-weight:800;color:var(--teal-ink)}
+/* 시술 엑셀 일괄 업로드 미리보기 — 재료 매칭 상태 */
+.prb-mat{display:inline-block;margin:0 5px 2px 0;white-space:nowrap}
+.prb-mat b{color:var(--ink)}
+.prb-un{display:inline-block;margin:0 5px 2px 0;color:var(--red);font-weight:700}
+.prb-ok{color:var(--teal-ink);font-weight:800}
 .dsp-card{margin-top:10px}
 .dsp-card .grid2{margin-top:8px}
 .dsp-card .fld>input,.dsp-card .fld>select{padding:8px 9px;font-size:13.5px}
@@ -1812,7 +1817,7 @@ var view={
   salesMode:'single',daily:null,bulk:null,saleEdit:null,
   chipQ:'',stockView:'mats',matQ:'',matSel:{},matAsk:false,procQ2:'',procSel:{},procAsk:false,
   newMatOpen:false,newMatErr:'',newProcOpen:false,newProcErr:'',newProcEditCode:'',buyOpen:false,dangerOpen:false,leaveNegAsk:null,leaveNegReason:'',costAsk:null,
-  move:null,splitOpen:false,splitTxt:'',dsp:null,dspErr:'',prmQuick:'',
+  move:null,splitOpen:false,splitTxt:'',dsp:null,dspErr:'',prmQuick:'',prb:null,
   matFilter:'all',matCatF:'',matSort:'default',matMore:false,
   vendQ:'',vendFilter:'all',vendSort:'default',vendMore:false,vendMgMore:false,
   crm:{open:false,text:'',status:null},
@@ -7246,12 +7251,14 @@ function procCardNurse(p){
 function nurseProcsHTML(){
   var n=nurseState();
   var bar='<div class="proc-addbar"><button class="mini plus" type="button" id="procNewBtn" data-act="procNewToggle" aria-expanded="'+(view.newProcOpen?'true':'false')+'">'+(view.newProcOpen?'✕ 새 시술 등록 닫기':'＋ 새 시술 추가')+'</button>'
-   +'<span class="cnt">시술명·분류·재료만 입력해 등록 · 수가는 관리자가 설정합니다</span></div>';
+   +'<span class="cnt">시술명·분류·재료만 입력해 등록 · 수가는 관리자가 설정합니다</span></div>'
+   +prbBarHTML();
   var form=view.newProcOpen?procNewCard():'';
+  var prb=(view.prb&&view.prb.open)?prbCard():'';
   var h='<div class="sec-h"><b>💉 시술·수가</b><span class="cnt">'+db.procedures.length+'종 · 재료 연결·1회 소모량 수정</span></div>'
    +'<div class="ltools"><div class="psearch"><input type="text" id="nProcListQ" data-nf="procListQ" value="'+esc(n.procListQ||'')+'" placeholder="시술명 검색" autocomplete="off" aria-label="시술명 검색"></div></div>'
    +'<div class="procs" id="nProcList">'+nurseProcCardsHTML()+'</div>';
-  return bar+form+h;
+  return bar+form+prb+h;
 }
 
 /* ---------- 데스크팀: 매출 화면 (금액·원가·마진 숨김) ---------- */
@@ -8916,10 +8923,12 @@ function matStockSection(){
 }
 function procStockSection(){
   var bar='<div class="proc-addbar"><button class="mini plus" type="button" id="procNewBtn" data-act="procNewToggle" aria-expanded="'+(view.newProcOpen?'true':'false')+'">'+(view.newProcOpen?'✕ 새 시술 등록 닫기':'＋ 새 시술 추가')+'</button>'
-   +'<span class="cnt">시술명·분류·수가만 입력해도 바로 등록 · 재료는 여러 개 연결하거나 재료 없이(재고·원가 미관리) 등록</span></div>';
+   +'<span class="cnt">시술명·분류·수가만 입력해도 바로 등록 · 재료는 여러 개 연결하거나 재료 없이(재고·원가 미관리) 등록</span></div>'
+   +prbBarHTML();
   var form=view.newProcOpen?procNewCard():'';
-  if(!db.procedures.length)return bar+form+'<div class="card" style="margin-top:12px">'+emptyGuideHTML('procedures',true)+'</div>';
-  return bar+form
+  var prb=(view.prb&&view.prb.open)?prbCard():'';
+  if(!db.procedures.length)return bar+form+prb+'<div class="card" style="margin-top:12px">'+emptyGuideHTML('procedures',true)+'</div>';
+  return bar+form+prb
    +'<div class="sec-h"><b>💉 시술별 수가 · 재료원가</b><span class="cnt">'+db.procedures.length+'종 · FIFO 적용 · 단가·소모량 수정 가능 · 미관리 배지 표시</span></div>'
    +procToolsHTML()
    +'<div class="procs" id="procList">'+procCardsHTML()+'</div>'
@@ -9270,6 +9279,733 @@ function saveNewProc(){
   toast(msg,'ok');
   return true;
 }
+/* =========================================================================
+   7b. 📥 시술 엑셀·CSV 일괄 업로드 + 양식(.xlsx) 다운로드
+   — 머리글 20칸: 시술명 · 분류 · 수가 · 1회 기타원가(주재료 외) + 재료명 1~8 · 사용량(8쌍)
+   — 첫 시트만 읽음 · 재료 쌍이 8쌍보다 적거나(4쌍 등) 많아도(재료명 9…) 유연하게 파싱
+   — 같은 이름의 「사용량」 머리글이 반복돼도 왼쪽 재료명 순서대로 짝지어 읽음
+   — 재료 자동 매칭(이름 공백·대소문자·_ 무시 / 품목코드 / id) · 미등록 재료 경고
+   — 재료 0개 행 → 재고·원가 미관리(noMat) 시술 · 중복 시술명 건너뛰기/덮어쓰기 선택
+   ========================================================================= */
+var PRB_BASE_HEADERS=['시술명','분류','수가','1회 기타원가(주재료 외)'];
+var PRB_PAIR_COUNT=8;
+var PRB_TEMPLATE_NAME='시술_일괄등록_양식.xlsx';
+function prbHeaderRow(){
+  var h=PRB_BASE_HEADERS.slice();
+  for(var i=1;i<=PRB_PAIR_COUNT;i++){h.push('재료명 '+i);h.push('사용량');}
+  return h;
+}
+function blankPrb(){
+  return {open:false,text:'',fileName:'',enc:'',sourceLabel:'',rows:null,headerRow:-1,map:null,parsed:null,
+    status:null,dupMode:'skip',skipUnmatched:false};
+}
+function prbState(){
+  if(!view.prb)view.prb=blankPrb();
+  if(view.prb.dupMode!=='overwrite')view.prb.dupMode='skip';
+  return view.prb;
+}
+function prbToggle(){
+  var b=prbState();
+  if(b.open){view.prb=blankPrb();render();return;}
+  b.open=true;
+  view.stockView='procs';
+  if(isNurse())nurseState().sub='procs';
+  render();
+}
+function prbClose(){view.prb=blankPrb();render();}
+function prbClear(){
+  var b=prbState(),open=!!b.open;
+  view.prb=blankPrb();
+  view.prb.open=open;
+  render();
+}
+
+/* ---------- 머리글 인식 · 쌍 구성 (반복 머리글 · 번호 머리글 모두) ---------- */
+function prbNormKey(s){
+  return String(s==null?'':s).toLowerCase()
+    .replace(/[\s_\-\(\)\[\]\{\}<>·.,:;'"`~!?@#$%^&*+=|\\\/]/g,'');
+}
+function prbHeaderInfo(cell){
+  var raw=String(cell==null?'':cell).trim();
+  if(!raw)return null;
+  var k=prbNormKey(raw);
+  if(!k)return null;
+  if(/^시술명$|^시술$|^진료항목$|^처치명$|^시술항목$|^상품명$|^항목명$|^name$/i.test(k))return {k:'name'};
+  if(/^분류$|^카테고리$|^구분$|^시술분류$|^category$/i.test(k))return {k:'cat'};
+  if(/^(1회)?기타원가/.test(k)||k==='기타원가'||k==='부대비용'||k==='기타비용'||k==='추가비용'||k==='sub')return {k:'sub'};
+  if(/^수가$|^판매가$|^가격$|^정가$|^금액$|^단가$|^시술가$|^price$/i.test(k))return {k:'price'};
+  var mm=/^(?:재료명|재료|연결품목|사용재료|소모품목|품목)(\d*)$/.exec(k);
+  if(mm)return {k:'mat',n:mm[1]?Number(mm[1]):null};
+  var qm=/^(?:사용량|소모량|사용수량|소모수량|qty)(\d*)$/.exec(k);
+  if(qm)return {k:'qty',n:qm[1]?Number(qm[1]):null};
+  return null;
+}
+function prbBuildPairs(entries){
+  var mats=[],qtys=[];
+  (entries||[]).forEach(function(e){if(e.kind==='mat')mats.push(e);else qtys.push(e);});
+  var pairs=mats.map(function(e){return {m:e.c,q:-1,n:e.n};});
+  var used={};
+  qtys.forEach(function(qe,qi){
+    if(qe.n==null)return;
+    for(var i=0;i<pairs.length;i++){
+      if(pairs[i].n===qe.n&&pairs[i].q<0){pairs[i].q=qe.c;used[qi]=1;break;}
+    }
+  });
+  qtys.forEach(function(qe,qi){
+    if(used[qi])return;
+    var pick=null,i;
+    if(qe.n!=null){
+      for(i=0;i<pairs.length;i++){if(pairs[i].n===qe.n&&pairs[i].q<0){pick=pairs[i];break;}}
+    }
+    if(!pick){
+      for(i=0;i<pairs.length;i++){if(pairs[i].q<0){pick=pairs[i];break;}}
+    }
+    if(pick)pick.q=qe.c;
+  });
+  return pairs.sort(function(a,b){
+    var ca=(a.m>=0?a.m:(a.q>=0?a.q:9999)),cb=(b.m>=0?b.m:(b.q>=0?b.q:9999));
+    return ca-cb;
+  });
+}
+function prbMapHeader(hdr){
+  var map={name:-1,cat:-1,price:-1,sub:-1,pairs:[]};
+  var entries=[],cols=(hdr||[]).length,c,info;
+  for(c=0;c<cols;c++){
+    info=prbHeaderInfo(hdr[c]);
+    if(!info)continue;
+    if(info.k==='mat'){entries.push({kind:'mat',c:c,n:info.n});continue;}
+    if(info.k==='qty'){entries.push({kind:'qty',c:c,n:info.n});continue;}
+    if(map[info.k]<0)map[info.k]=c;
+  }
+  map.pairs=prbBuildPairs(entries);
+  return map;
+}
+function prbDetectHeader(rows){
+  var best=-1,bestScore=0,lim=Math.min((rows||[]).length,15),i,c;
+  for(i=0;i<lim;i++){
+    var r=rows[i]||[],nameCol=-1,cnt=0,inf;
+    for(c=0;c<r.length;c++){
+      inf=prbHeaderInfo(r[c]);
+      if(!inf)continue;
+      cnt++;
+      if(inf.k==='name'&&nameCol<0)nameCol=c;
+    }
+    if(nameCol>=0){
+      var sc=cnt*10+prbMapHeader(r).pairs.length;
+      if(sc>bestScore){bestScore=sc;best=i;}
+    }
+  }
+  return best;
+}
+function prbCellOf(r,c){
+  if(c==null||c<0||!r)return '';
+  return String(r[c]==null?'':r[c]).trim();
+}
+
+/* ---------- 재료 자동 매칭 (이름 정규화 · 품목코드 · id) ---------- */
+function prbNormMatName(s){return String(s==null?'':s).replace(/\s+/g,'').toLowerCase();}
+function prbLooseMatName(s){return String(s==null?'':s).toLowerCase().replace(/[\s_\-·.,]/g,'');}
+function prbMatLookup(raw){
+  var q=String(raw==null?'':raw).trim();
+  if(!q)return {m:null,why:'empty'};
+  var n1=prbNormMatName(q),l1=prbLooseMatName(q),mats=db.materials||[],i,m;
+  for(i=0;i<mats.length;i++){
+    m=mats[i];
+    if(prbNormMatName(m.code)===n1||(m.id&&prbNormMatName(m.id)===n1)||prbNormMatName(m.name)===n1)return {m:m,how:'exact'};
+  }
+  var hits=[];
+  for(i=0;i<mats.length;i++){
+    m=mats[i];
+    if(prbLooseMatName(m.code)===l1||(m.id&&prbLooseMatName(m.id)===l1)||prbLooseMatName(m.name)===l1)hits.push(m);
+  }
+  if(hits.length===1)return {m:hits[0],how:'loose'};
+  if(hits.length>1)return {m:null,why:'ambiguous'};
+  return {m:null,why:'missing'};
+}
+function prbMatUnitCost(m){
+  if(!m||matNoCost(m))return 0;
+  var ls=lotsFor(m.code);
+  return ls.length?fifoUnitCost(m.code):unitCost(m);
+}
+
+/* ---------- 행 → 레코드 ---------- */
+function prbParseRows(rows,hr,map){
+  var recs=[],sum={total:0,ok:0,dup:0,unmatched:0,errors:0,noMat:0,errorSamples:[],unmatchedNames:[]};
+  if(!map||map.name<0)return {records:recs,sum:sum};
+  var hdr=rows[hr]||[];
+  var existing={};
+  (db.procedures||[]).forEach(function(p){
+    var k=String(p&&p.name||'').trim().toLowerCase();
+    if(k&&!existing[k])existing[k]=p;
+  });
+  var seenName={};
+  for(var i=(hr||0)+1;i<rows.length;i++){
+    var r=rows[i]||[],any=false,j;
+    for(j=0;j<r.length;j++){if(String(r[j]==null?'':r[j]).trim()!==''){any=true;break;}}
+    if(!any)continue;
+    var hName=String(hdr[map.name]==null?'':hdr[map.name]).trim().toLowerCase();
+    if(String(prbCellOf(r,map.name)).toLowerCase()===hName)continue;
+    sum.total++;
+    var line=i+1;
+    var name=prbCellOf(r,map.name).slice(0,60);
+    var cat=prbCellOf(r,map.cat).slice(0,20);
+    var price=Math.max(0,Math.round(wzNum(prbCellOf(r,map.price))));
+    var sub=Math.max(0,Math.round(wzNum(prbCellOf(r,map.sub))));
+    var errs=[],unmatched=[],mats=[],seen={},matCost=0;
+    (map.pairs||[]).forEach(function(p){
+      var mn=p.m>=0?prbCellOf(r,p.m):'';
+      var qraw=p.q>=0?prbCellOf(r,p.q):'';
+      if(!mn&&!qraw)return;
+      if(!mn&&qraw){errs.push('재료명 없음 (사용량 '+qraw+')');return;}
+      var qty=wzNum(qraw);
+      if(!(qty>0)){errs.push('사용량 없음·'+mn);return;}
+      var lk=prbMatLookup(mn);
+      if(!lk.m){unmatched.push(mn);return;}
+      if(seen[lk.m.code]){errs.push('재료 중복·'+mn);return;}
+      seen[lk.m.code]=1;
+      var uc=prbMatUnitCost(lk.m),cost=uc*qty;
+      matCost+=cost;
+      mats.push({item:lk.m.code,qty:round4(qty),rawName:mn,name:lk.m.name,unit:String(lk.m.unit||'개'),cost:Math.round(cost)});
+    });
+    var rec={line:line,name:name,cat:cat,price:price,sub:sub,mats:mats,unmatched:unmatched,errs:errs,
+      matCost:Math.round(matCost),totalCost:Math.round(matCost+sub),status:'ok',why:'',dupCode:'',dupName:''};
+    var lname=name.toLowerCase();
+    if(!name){rec.status='error';rec.why='시술명 없음';}
+    else if(seenName[lname]){rec.status='error';rec.why='파일 내 중복 시술명';}
+    else if(errs.length){rec.status='error';rec.why=errs[0];}
+    else if(unmatched.length){rec.status='unmatched';rec.why='미등록 재료: '+unmatched.join(', ');}
+    else if(existing[lname]){rec.status='dup';rec.dupCode=existing[lname].code||'';rec.dupName=existing[lname].name||existing[lname].code||'';rec.why='이미 등록된 시술 · '+rec.dupName+' ('+rec.dupCode+')';}
+    if(name&&!seenName[lname])seenName[lname]=1;
+    if(rec.status==='ok'){sum.ok++;if(!mats.length)sum.noMat++;}
+    else if(rec.status==='dup')sum.dup++;
+    else if(rec.status==='unmatched'){
+      sum.unmatched++;
+      unmatched.forEach(function(u){if(sum.unmatchedNames.indexOf(u)<0)sum.unmatchedNames.push(u);});
+    }else{
+      sum.errors++;
+      if(sum.errorSamples.length<5&&sum.errorSamples.indexOf(rec.why)<0)sum.errorSamples.push(rec.why);
+    }
+    recs.push(rec);
+  }
+  return {records:recs,sum:sum};
+}
+function prbCounts(b){
+  var p=b&&b.parsed;
+  if(!p)return null;
+  var s=p.sum||{},mode=(b.dupMode==='overwrite')?'overwrite':'skip',skip=!!b.skipUnmatched;
+  var blocked=(s.unmatched>0&&!skip);
+  var add=s.ok||0,upd=(mode==='overwrite')?(s.dup||0):0,skipDup=(mode==='overwrite')?0:(s.dup||0);
+  var excluded=(s.unmatched||0)+(s.errors||0);
+  return {add:add,update:upd,skipDup:skipDup,unmatched:s.unmatched||0,errors:s.errors||0,excluded:excluded,
+    blocked:blocked,apply:blocked?0:(add+upd)};
+}
+function prbRefresh(){
+  var b=prbState();
+  if(!b.rows||!b.rows.length||!b.map){b.parsed=null;return null;}
+  b.parsed=prbParseRows(b.rows,b.headerRow,b.map);
+  return b.parsed;
+}
+function prbSetRows(rows,label){
+  var b=prbState();
+  b.rows=rows||[];b.sourceLabel=label||'';b.parsed=null;b.status=null;b.headerRow=-1;b.skipUnmatched=false;
+  if(!b.rows.length){b.status={msg:'읽을 수 있는 표가 없습니다. 머리글과 행이 있는 표인지 확인해 주세요.',warn:true};return;}
+  var hr=prbDetectHeader(b.rows);
+  if(hr<0){
+    b.map=prbMapHeader(b.rows[0]||[]);b.headerRow=0;
+    b.status={msg:'머리글에서 「시술명」 열을 찾지 못했습니다. 첫 줄에 시술명·분류·수가·기타원가·재료명 1·사용량 … 머리글이 있는지 확인해 주세요.',warn:true};
+    return;
+  }
+  b.headerRow=hr;b.map=prbMapHeader(b.rows[hr]||[]);
+  prbRefresh();
+  var np=(b.map.pairs||[]).filter(function(p){return p.m>=0;}).length;
+  b.status={msg:b.rows.length+'행을 읽었습니다 · 머리글 '+(hr+1)+'행 · 재료 '+np+'쌍',warn:false};
+}
+function prbAnalyzeText(text,label){
+  var b=prbState();
+  var txt=String(text==null?b.text:text);
+  b.text=txt;
+  if(!txt.replace(/\s/g,'')){
+    b.status={msg:'붙여넣은 내용이 없습니다. 엑셀에서 표를 복사해 붙여넣거나 파일을 선택해 주세요.',warn:true};
+    b.rows=null;b.parsed=null;b.map=null;b.sourceLabel='';
+    return;
+  }
+  b.fileName='';b.enc='';
+  var rows=parseDelimitedText(txt);
+  prbSetRows(rows,label||'붙여넣은 표');
+}
+function prbAnalyzeClick(){
+  var b=prbState();
+  var el=document.getElementById('prbPaste');
+  if(el&&typeof el.value==='string'&&el.value!=='')b.text=el.value;
+  prbAnalyzeText(b.text,'붙여넣은 표');
+  render();
+  if(!b.parsed)toast('읽을 수 있는 표가 없습니다. 머리글과 형식을 확인해 주세요.','warn');
+}
+function prbSetDup(v){
+  var b=prbState();
+  b.dupMode=(v==='overwrite')?'overwrite':'skip';
+  render();
+}
+function prbToggleSkip(){
+  var b=prbState();
+  b.skipUnmatched=!b.skipUnmatched;
+  render();
+}
+function prbParseHtmlTable(text){
+  var src=String(text||'');
+  if(!/<table[\s>]/i.test(src)&&!/<tr[\s>]/i.test(src))return [];
+  var rows=[],trRe=/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi,m;
+  while((m=trRe.exec(src))){
+    var cells=[],tdRe=/<(?:t[dh])\b[^>]*>([\s\S]*?)<\/(?:td|th)>/gi,cm;
+    while((cm=tdRe.exec(m[1]))){
+      var v=cm[1].replace(/<br\s*\/?>/gi,' ').replace(/<[^>]+>/g,'');
+      v=xmlUnescape(v).replace(/\u00a0/g,' ').trim();
+      cells.push(v);
+    }
+    if(cells.length)rows.push(cells);
+  }
+  return rows;
+}
+function prbHandleFile(file){
+  var b=prbState();
+  if(!file)return;
+  var name=String(file.name||'');
+  b.fileName=name;b.rows=null;b.parsed=null;b.map=null;b.text='';b.sourceLabel='';b.enc='';b.skipUnmatched=false;
+  b.status={msg:'읽는 중…',warn:false};
+  var reader=new FileReader();
+  reader.onerror=function(){b.status={msg:'파일을 읽지 못했습니다.',warn:true};render();};
+  reader.onload=function(){
+    var buf=reader.result;
+    var u8=new Uint8Array(buf);
+    var isZip=u8.length>4&&u8[0]===0x50&&u8[1]===0x4B;
+    if(isZip){
+      parseXlsx(buf).then(function(sheets){
+        if(!sheets||!sheets.length){b.status={msg:'시트를 찾지 못했습니다.',warn:true};render();return;}
+        var s=sheets[0];
+        b.sourceLabel=name+' · '+s.name+' (첫 시트)';
+        prbSetRows(s.rows||[],b.sourceLabel);
+        render();
+      },function(err){
+        var code=err&&err.code;
+        var msg=code==='nodss'
+          ?'이 브라우저에서는 .xlsx 압축 해제를 지원하지 않습니다. 엑셀에서 CSV로 저장하거나 표를 복사해 붙여넣어 주세요.'
+          :(code==='notzip'
+            ?'.xlsx 파일 구조를 읽지 못했습니다. 엑셀에서 새 .xlsx로 저장한 뒤 다시 시도해 주세요.'
+            :'.xlsx 내용을 해석하지 못했습니다. CSV로 저장해 올려 주세요.');
+        b.rows=null;b.parsed=null;b.status={msg:msg,warn:true};render();
+      });
+      return;
+    }
+    if(/\.xlsx$/i.test(name)||/\.xls$/i.test(name)){
+      var dec0=wzDecode(buf),t0=String(dec0.text||'');
+      var hrows=prbParseHtmlTable(t0);
+      if(hrows.length){
+        b.enc=dec0.enc;b.sourceLabel=name+' · HTML 표';
+        prbSetRows(hrows,b.sourceLabel);render();return;
+      }
+      var rows0=parseDelimitedText(t0);
+      if(/\t|,/.test(t0)&&prbDetectHeader(rows0)>=0){
+        b.enc=dec0.enc;b.sourceLabel=name+' · 텍스트 표';
+        prbSetRows(rows0,b.sourceLabel);render();return;
+      }
+      b.status={msg:/\.xls$/i.test(name)
+        ?'.xls(구형 엑셀)은 지원하지 않습니다. 엑셀에서 .xlsx 또는 CSV로 저장해 주세요.'
+        :'.xlsx 파일 구조를 읽지 못했습니다. 엑셀에서 새 .xlsx로 저장한 뒤 다시 시도해 주세요.',warn:true};
+      render();return;
+    }
+    var dec=wzDecode(buf);
+    b.enc=dec.enc;
+    var rows=parseDelimitedText(dec.text);
+    prbSetRows(rows,name+' · '+dec.enc);
+    render();
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+/* ---------- 양식 .xlsx 생성 (ZIP 저장 방식 + XML · 외부 라이브러리 없음) ---------- */
+var PRB_CRC_TABLE=null;
+function prbCrcTable(){
+  if(PRB_CRC_TABLE)return PRB_CRC_TABLE;
+  var t=[],n,c,k;
+  for(n=0;n<256;n++){
+    c=n;
+    for(k=0;k<8;k++)c=(c&1)?(0xEDB88320^(c>>>1)):(c>>>1);
+    t[n]=c>>>0;
+  }
+  PRB_CRC_TABLE=t;
+  return t;
+}
+function prbCrc32(u8){
+  var t=prbCrcTable(),c=0xFFFFFFFF,i;
+  for(i=0;i<u8.length;i++)c=(t[(c^u8[i])&0xFF]^(c>>>8))>>>0;
+  return (c^0xFFFFFFFF)>>>0;
+}
+function prbUtf8(s){
+  s=String(s==null?'':s);
+  var out=[],i,c,c2;
+  for(i=0;i<s.length;i++){
+    c=s.charCodeAt(i);
+    if(c>=0xD800&&c<=0xDBFF&&i+1<s.length){
+      c2=s.charCodeAt(i+1);
+      if(c2>=0xDC00&&c2<=0xDFFF){c=0x10000+((c-0xD800)<<10)+(c2-0xDC00);i++;}
+    }
+    if(c<0x80)out.push(c);
+    else if(c<0x800)out.push(0xC0|(c>>6),0x80|(c&0x3F));
+    else if(c<0x10000)out.push(0xE0|(c>>12),0x80|((c>>6)&0x3F),0x80|(c&0x3F));
+    else out.push(0xF0|(c>>18),0x80|((c>>12)&0x3F),0x80|((c>>6)&0x3F),0x80|(c&0x3F));
+  }
+  return new Uint8Array(out);
+}
+function prbZipStore(files){
+  var parts=[],central=[],offset=0;
+  var now=new Date();
+  var dd=(((now.getFullYear()-1980)&0x7F)<<9)|(((now.getMonth()+1)&0x0F)<<5)|(now.getDate()&0x1F);
+  var dt=((now.getHours()&0x1F)<<11)|((now.getMinutes()&0x3F)<<5)|((now.getSeconds()>>1)&0x1F);
+  function w16(a,p,v){a[p]=v&0xFF;a[p+1]=(v>>>8)&0xFF;}
+  function w32(a,p,v){a[p]=v&0xFF;a[p+1]=(v>>>8)&0xFF;a[p+2]=(v>>>16)&0xFF;a[p+3]=(v>>>24)&0xFF;}
+  files.forEach(function(f){
+    var nb=prbUtf8(f.name),data=f.data,crc=prbCrc32(data);
+    var lh=new Uint8Array(30+nb.length);
+    w32(lh,0,0x04034b50);w16(lh,4,20);w16(lh,6,0x0800);w16(lh,8,0);w16(lh,10,dt);w16(lh,12,dd);
+    w32(lh,14,crc);w32(lh,18,data.length);w32(lh,22,data.length);w16(lh,26,nb.length);w16(lh,28,0);
+    lh.set(nb,30);
+    parts.push(lh);parts.push(data);
+    var ch=new Uint8Array(46+nb.length);
+    w32(ch,0,0x02014b50);w16(ch,4,20);w16(ch,6,20);w16(ch,8,0x0800);w16(ch,10,0);w16(ch,12,dt);w16(ch,14,dd);
+    w32(ch,16,crc);w32(ch,20,data.length);w32(ch,24,data.length);w16(ch,28,nb.length);w16(ch,30,0);w16(ch,32,0);
+    w16(ch,34,0);w16(ch,36,0);w32(ch,38,0);w32(ch,42,offset);
+    ch.set(nb,46);
+    central.push(ch);
+    offset+=lh.length+data.length;
+  });
+  var cdSize=0;
+  central.forEach(function(c){cdSize+=c.length;});
+  var eo=new Uint8Array(22);
+  w32(eo,0,0x06054b50);w16(eo,4,0);w16(eo,6,0);w16(eo,8,files.length);w16(eo,10,files.length);
+  w32(eo,12,cdSize);w32(eo,16,offset);w16(eo,20,0);
+  var out=new Uint8Array(offset+cdSize+22),pos=0;
+  parts.forEach(function(p){out.set(p,pos);pos+=p.length;});
+  central.forEach(function(c){out.set(c,pos);pos+=c.length;});
+  out.set(eo,pos);
+  return out;
+}
+function prbXmlEsc(s){
+  return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+function prbSheetXml(rows,widths){
+  var x='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+   +'<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">';
+  if(widths&&widths.length){
+    x+='<cols>';
+    widths.forEach(function(w,i){if(w>0)x+='<col min="'+(i+1)+'" max="'+(i+1)+'" width="'+w+'" customWidth="1"/>';});
+    x+='</cols>';
+  }
+  x+='<sheetData>';
+  (rows||[]).forEach(function(r,ri){
+    var cells='';
+    (r||[]).forEach(function(v,ci){
+      if(v===null||v===undefined||v==='')return;
+      var ref=wzColLetter(ci)+(ri+1);
+      var st=ri===0?' s="1"':'';
+      if(typeof v==='number'&&isFinite(v))cells+='<c r="'+ref+'"'+st+'><v>'+v+'</v></c>';
+      else cells+='<c r="'+ref+'"'+st+' t="inlineStr"><is><t xml:space="preserve">'+prbXmlEsc(v)+'</t></is></c>';
+    });
+    x+='<row r="'+(ri+1)+'">'+cells+'</row>';
+  });
+  x+='</sheetData></worksheet>';
+  return x;
+}
+function prbBuildXlsxU8(sheets){
+  sheets=sheets||[];
+  var files=[];
+  var ct='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+   +'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+   +'<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+   +'<Default Extension="xml" ContentType="application/xml"/>'
+   +'<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
+   +'<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>';
+  sheets.forEach(function(s,i){
+    ct+='<Override PartName="/xl/worksheets/sheet'+(i+1)+'.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>';
+  });
+  ct+='</Types>';
+  files.push({name:'[Content_Types].xml',data:prbUtf8(ct)});
+  files.push({name:'_rels/.rels',data:prbUtf8('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+   +'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+   +'<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>'
+   +'</Relationships>')});
+  var wb='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+   +'<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>';
+  var rel='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+   +'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">';
+  sheets.forEach(function(s,i){
+    var nm=String(s.name||('Sheet'+(i+1))).slice(0,31);
+    wb+='<sheet name="'+prbXmlEsc(nm)+'" sheetId="'+(i+1)+'" r:id="rId'+(i+1)+'"/>';
+    rel+='<Relationship Id="rId'+(i+1)+'" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet'+(i+1)+'.xml"/>';
+  });
+  wb+='</sheets></workbook>';
+  rel+='<Relationship Id="rId'+(sheets.length+1)+'" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>'
+   +'</Relationships>';
+  files.push({name:'xl/workbook.xml',data:prbUtf8(wb)});
+  files.push({name:'xl/_rels/workbook.xml.rels',data:prbUtf8(rel)});
+  var styles='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+   +'<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+   +'<fonts count="2"><font><sz val="10"/><name val="맑은 고딕"/></font><font><b/><sz val="10"/><name val="맑은 고딕"/></font></fonts>'
+   +'<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFE6F2EF"/><bgColor indexed="64"/></patternFill></fill></fills>'
+   +'<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>'
+   +'<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
+   +'<cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/></cellXfs>'
+   +'<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>'
+   +'</styleSheet>';
+  files.push({name:'xl/styles.xml',data:prbUtf8(styles)});
+  sheets.forEach(function(s,i){
+    files.push({name:'xl/worksheets/sheet'+(i+1)+'.xml',data:prbUtf8(prbSheetXml(s.rows||[],s.widths||[]))});
+  });
+  return prbZipStore(files);
+}
+function prbTemplateRows(){
+  var hdr=prbHeaderRow();
+  function pad(base){var r=base.slice();while(r.length<hdr.length)r.push('');return r.slice(0,hdr.length);}
+  var r1=pad(['예시) 울쎄라피 600샷','레이저',2800000,20000,'울쎄라피 4.5',600]);
+  var r2=pad(['예시) 쥬비덤 3부위 + 리쥬란힐러 패키지','스킨부스터',1900000,30000,
+    '쥬비덤_볼류마(2)',1,'쥬비덤_볼벨라(2)',1,'쥬비덤_볼룩스(2)',1,'리쥬란힐러',2]);
+  return [hdr,r1,r2];
+}
+function prbMaterialRefRows(){
+  var rows=[['재료명','품목코드','사용단위','분류','매입단위','1매입단위당 용량']];
+  (db.materials||[]).forEach(function(m){
+    rows.push([m.name||'',m.code||'',m.unit||'개',m.cat||'',m.buy||'',(Number(m.cap)>0?Number(m.cap):'')]);
+  });
+  return rows;
+}
+function prbGuideRows(){
+  return [
+    ['항목','안내'],
+    ['1. 시트','첫 번째 시트 「시술 일괄등록」만 읽습니다. 「등록된 재료 목록」 시트는 재료명을 적을 때 참고용입니다.'],
+    ['2. 머리글','1행 머리글(20칸: 시술명 · 분류 · 수가 · 1회 기타원가(주재료 외) + 재료명 1~8 · 사용량)은 그대로 두고, 2~3행 예시를 지운 뒤 그 자리(2행)부터 적습니다.'],
+    ['3. 시술명','필수입니다. 이미 등록된 시술과 이름이 같으면 업로드 화면에서 「기존 시술 건너뛰기」 또는 「기존 시술 덮어쓰기(수정)」를 고릅니다.'],
+    ['4. 수가 · 기타원가','숫자로 적습니다. 쉼표(300,000)나 「원」이 붙어도 읽습니다. 비워 두면 0원입니다.'],
+    ['5. 재료명 1~8','「등록된 재료 목록」 시트의 재료명 또는 품목코드를 적습니다. 공백 · 대소문자 · 밑줄(_)이 달라도 자동으로 맞춰줍니다. 등록되지 않은 이름은 「미등록 재료」로 빨간 경고가 뜨고 그 행은 등록되지 않습니다.'],
+    ['6. 사용량','그 재료의 사용단위 기준 1회 소모량입니다. 예: 울쎄라피 4.5(사용단위 샷) 600샷 → 600 / 리쥬란힐러(사용단위 cc) 2cc → 2 / 보툴렉스(사용단위 U) 50U → 50.'],
+    ['7. 재료 쌍','재료명 1~8 / 사용량 8쌍이 기본이고 덜 써도 됩니다. 더 필요하면 오른쪽에 「재료명 9」「사용량」처럼 이어 붙여도 인식됩니다. 사용량 머리글이 「사용량」으로 똑같이 반복돼도 왼쪽 재료명 순서대로 짝지어 읽습니다.'],
+    ['8. 재료 없는 시술','재료명 · 사용량을 모두 비워 두면 「재고·원가 미관리」 시술로 등록됩니다.'],
+    ['9. 미리보기','등록 전에 시술별 재료 매칭 · 1회 재료원가 · 중복 여부를 표로 보여줍니다. 미등록 재료가 있으면 이름을 고쳐 다시 올리거나 「미매칭 행 제외하고 등록」을 켭니다.'],
+    ['10. 저장 위치','등록된 시술은 [📦 원가·재고 → 💉 시술·수가] 목록에 바로 나타나고, 매출 입력 · 재고 차감 · 손익리포트에 함께 반영됩니다.']
+  ];
+}
+function prbTemplateSheets(){
+  return [
+    {name:'시술 일괄등록',rows:prbTemplateRows(),widths:[30,14,12,18,18,9,18,9,18,9,18,9,18,9,18,9,18,9,18,9]},
+    {name:'등록된 재료 목록',rows:prbMaterialRefRows(),widths:[28,10,10,12,10,14]},
+    {name:'작성 안내',rows:prbGuideRows(),widths:[18,120]}
+  ];
+}
+function prbTemplateU8(){return prbBuildXlsxU8(prbTemplateSheets());}
+function prbDownloadTemplate(){
+  try{
+    var u8=prbTemplateU8();
+    var blob=new Blob([u8],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+    var url=URL.createObjectURL(blob);
+    var a=document.createElement('a');
+    a.href=url;a.download=PRB_TEMPLATE_NAME;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(function(){URL.revokeObjectURL(url);},5000);
+    toast('시술 일괄등록 양식(.xlsx)을 내려받았습니다','ok');
+  }catch(e){
+    toast('이 환경에서는 파일 내려받기를 쓸 수 없습니다','warn');
+  }
+}
+
+/* ---------- 미리보기 · 옵션 · 버튼 ---------- */
+function prbBarHTML(){
+  var open=!!(view.prb&&view.prb.open);
+  return '<div class="proc-addbar" id="prbBar">'
+   +'<button class="mini plus" type="button" id="prbOpenBtn" data-act="prbOpen" aria-expanded="'+(open?'true':'false')+'">'+(open?'✕ 시술 엑셀 업로드 닫기':'📥 시술 엑셀 업로드')+'</button>'
+   +'<button class="mini" type="button" id="prbDownloadBtn" data-act="prbDownload">📄 양식 다운로드</button>'
+   +'<span class="cnt">.xlsx · .csv · 표 붙여넣기로 시술을 한 번에 등록 · 재료명 1~8 자동 매칭</span></div>';
+}
+function prbStatusHTML(b){
+  if(!b.status)return '';
+  return '<p class="wz-status'+(b.status.warn?' warn':'')+(b.status.msg?' on':'')+'" id="prbStatus">'+esc(b.status.msg||'')+'</p>';
+}
+function prbDupOptionsHTML(b){
+  var mode=b.dupMode==='overwrite'?'overwrite':'skip',s=b.parsed?b.parsed.sum:null,nurse=isNurse();
+  return '<div class="card" id="prbOpts" style="margin-top:10px">'
+   +'<div class="card-h"><b>중복 시술명 처리</b><span class="cnt">'+(s?('이미 등록된 이름 '+num(s.dup||0,0)+'건'):'파일을 분석하면 중복 건수가 표시됩니다')+'</span></div>'
+   +'<div class="vchips">'
+   +'<button class="vchip" type="button" data-act="prbDup" data-v="skip" aria-pressed="'+(mode==='skip'?'true':'false')+'">기존 시술 건너뛰기</button>'
+   +'<button class="vchip" type="button" data-act="prbDup" data-v="overwrite" aria-pressed="'+(mode==='overwrite'?'true':'false')+'">기존 시술 덮어쓰기(수정)</button>'
+   +'</div>'
+   +'<p class="note" style="margin-top:6px">'+(mode==='skip'
+      ?'이미 등록된 이름과 같은 행은 그대로 두고 새 시술만 등록합니다.'
+      :(nurse?'이미 등록된 이름과 같은 행은 이름·분류·재료 연결을 이 엑셀 내용으로 바꿉니다. 수가·기타원가와 시술 코드, 과거 매출 기록은 그대로 남습니다.':'이미 등록된 이름과 같은 행은 이름·분류·수가·기타원가·재료 연결을 이 엑셀 내용으로 바꿉니다. 시술 코드와 과거 매출 기록은 그대로 남습니다.'))+'</p>'
+   +'</div>';
+}
+function prbMatCellHTML(rec){
+  var out=[];
+  (rec.mats||[]).forEach(function(r){
+    var raw=(r.rawName&&prbNormMatName(r.rawName)!==prbNormMatName(r.name))?(' <small>('+esc(r.rawName)+')</small>'):'';
+    out.push('<span class="prb-mat"><b>'+esc(r.name)+'</b> '+esc(num(r.qty,2))+esc(r.unit)+raw+' <span class="prb-ok">✓</span></span>');
+  });
+  (rec.unmatched||[]).forEach(function(u){
+    out.push('<span class="prb-un">미등록 재료: '+esc(u)+'</span>');
+  });
+  if(!out.length)return '<span class="bulk-t">재료 0개 · 재고·원가 미관리</span>';
+  return out.join(' ');
+}
+function prbStatusBadge(b,rec){
+  if(rec.status==='ok')return '<span class="badge ok">등록</span>'+(rec.mats&&rec.mats.length?'':' <span class="badge">재료 0개</span>');
+  if(rec.status==='dup'){
+    return b.dupMode==='overwrite'
+      ?'<span class="badge ok">덮어쓰기(수정)</span> <span class="bulk-t">'+esc(rec.dupCode)+'</span>'
+      :'<span class="badge warn">중복 · 건너뜀</span>';
+  }
+  if(rec.status==='unmatched')return '<span class="badge warn">미등록 재료</span>';
+  return '<span class="badge warn">'+esc(rec.why||'오류')+'</span>';
+}
+function prbPreviewHTML(b){
+  if(!b.parsed)return '';
+  var p=b.parsed,s=p.sum||{},cnt=prbCounts(b),recs=p.records||[],show=recs.slice(0,80),nurse=isNurse();
+  var h='<div class="card" id="prbPreview" style="margin-top:10px"><div class="card-h"><b>미리보기</b><span class="cnt">'+esc(b.sourceLabel||'')+'</span></div>';
+  h+='<div class="bulk-sum">'
+   +'<div><span>새로 등록</span><b>'+num(s.ok||0,0)+'건</b></div>'
+   +'<div><span>중복 시술명</span><b>'+num(s.dup||0,0)+'건</b></div>'
+   +'<div><span>미등록 재료</span><b'+(s.unmatched?' class="bad"':'')+'>'+num(s.unmatched||0,0)+'건</b></div>'
+   +'<div><span>오류</span><b'+(s.errors?' class="bad"':'')+'>'+num(s.errors||0,0)+'건</b></div>'
+   +'</div>';
+  if(s.dup)h+='<div class="wz-warn">중복 시술명 '+num(s.dup,0)+'건 — '+(b.dupMode==='overwrite'?'덮어쓰기(수정)로 처리합니다.':'건너뜁니다.')+'</div>';
+  if(s.unmatched){
+    h+='<div class="wz-errs" id="prbUnmatchedWarn">미등록 재료 '+num(s.unmatched,0)+'건'+(s.unmatchedNames&&s.unmatchedNames.length?' ('+esc(s.unmatchedNames.slice(0,6).join(', '))+(s.unmatchedNames.length>6?' 외':'')+')':'')+' — 재료명을 고치거나 「미매칭 행 제외하고 등록」을 켜야 등록됩니다.</div>';
+    h+='<div class="wz-file" style="margin-top:7px"><button class="vchip" type="button" id="prbSkipBtn" data-act="prbSkipUnmatched" aria-pressed="'+(b.skipUnmatched?'true':'false')+'">'+(b.skipUnmatched?'✓ 미매칭 행 제외하고 등록':'미매칭 행 제외하고 등록')+'</button></div>';
+  }
+  if(s.errors)h+='<div class="wz-errs">오류 '+num(s.errors,0)+'건: '+esc((s.errorSamples||[]).join(' / '))+'</div>';
+  h+='<div class="wz-scroll" style="margin-top:9px"><table class="wz-t" id="prbTable"><thead><tr><th>#</th><th>시술명</th><th>분류</th><th>수가</th><th>기타원가</th><th>재료 (매칭 상태)</th><th>총 재료원가</th><th>상태</th></tr></thead><tbody>';
+  if(!show.length)h+='<tr><td colspan="8" class="wz-none">인식된 행이 없습니다</td></tr>';
+  show.forEach(function(r){
+    h+='<tr><td class="num">'+num(r.line,0)+'</td><td><b>'+esc(r.name||'(시술명 없음)')+'</b></td><td>'+esc(r.cat||'')+'</td>'
+     +'<td class="num">'+(nurse?'':won(r.price))+'</td><td class="num">'+(nurse?'':won(r.sub))+'</td>'
+     +'<td>'+prbMatCellHTML(r)+'</td>'
+     +'<td class="num">'+(nurse?(r.mats&&r.mats.length?num(r.mats.length,0)+'개':'—'):won(r.matCost))+'</td>'
+     +'<td>'+prbStatusBadge(b,r)+'</td></tr>';
+  });
+  h+='</tbody></table></div>';
+  if(recs.length>show.length)h+='<p class="note">상위 '+show.length+'행만 표시합니다 (전체 '+num(recs.length,0)+'행)</p>';
+  var label='';
+  if(cnt.blocked)label='미등록 재료 '+num(cnt.unmatched,0)+'건 확인 필요';
+  else{
+    label='시술 '+num(cnt.add,0)+'건 등록';
+    if(cnt.update)label+=' · '+num(cnt.update,0)+'건 덮어쓰기(수정)';
+    if(cnt.skipDup)label+=' · 중복 '+num(cnt.skipDup,0)+'건 건너뜀';
+    if(cnt.unmatched)label+=' · 미매칭 '+num(cnt.unmatched,0)+'건 제외';
+    if(cnt.errors)label+=' · 오류 '+num(cnt.errors,0)+'건 제외';
+  }
+  h+='<button class="btn-primary" type="button" id="prbApplyBtn" data-act="prbApply" style="margin-top:10px"'+(cnt.apply?'':' disabled')+'>'+esc(label)+'</button>';
+  h+='<p class="err" id="prbErr"></p>';
+  h+='</div>';
+  return h;
+}
+function prbCard(){
+  var b=prbState();
+  var h='<div class="card" id="prbCard" role="dialog" aria-label="시술 엑셀 일괄 업로드" style="margin-top:10px">'
+   +'<div class="card-h"><b>📥 시술 엑셀·CSV 일괄 업로드</b><span class="cnt">.xlsx · .csv · 표 붙여넣기</span>'
+   +'<button class="np-close" type="button" data-act="prbClose" aria-label="시술 엑셀 업로드 닫기">✕ 닫기</button></div>'
+   +'<div class="wz-file" style="margin-top:4px"><button class="btn-line" type="button" data-act="prbDownload">📄 양식 다운로드 (.xlsx)</button>'
+   +'<span class="cnt">머리글 20칸(재료명 1~8 · 사용량) + 작성 예시 2줄 · 「등록된 재료 목록」 참고 시트</span></div>'
+   +'<label class="fld span2"><span>엑셀(.xlsx) · CSV 파일 (.xls는 HTML·CSV 형식이면 자동 인식)</span><input type="file" id="prbFile" accept=".xlsx,.xls,.csv,.tsv,.txt"></label>'
+   +'<label class="fld span2" style="margin-top:8px"><span>또는 엑셀 표를 그대로 붙여넣기 (탭 구분)</span><textarea class="paste" id="prbPaste" rows="4" spellcheck="false" placeholder="시술명 · 분류 · 수가 · 1회 기타원가 · 재료명 1 · 사용량 · 재료명 2 · 사용량 ... (탭 또는 쉼표 구분)">'+esc(b.text||'')+'</textarea></label>'
+   +'<div class="wz-file" style="margin-top:6px"><button class="btn-teal" type="button" data-act="prbAnalyze">표 분석하기</button>'
+   +'<button class="btn-line" type="button" data-act="prbClear">비우기</button>'
+   +(b.fileName?'<span class="badge">'+esc(b.fileName)+(b.enc?' · '+esc(b.enc):'')+'</span>':'')
+   +'</div>'
+   +prbStatusHTML(b)
+   +'<p class="note">첫 번째 시트(시술 일괄등록)만 읽습니다. 재료명은 등록된 품목 이름(공백·대소문자·_ 무시) 또는 품목코드로 자동 매칭되고, 재료명이 모두 비어 있으면 「재고·원가 미관리」 시술로 등록됩니다. 새 시술 코드(P0xx…)는 자동으로 붙습니다.</p>'
+   +'</div>';
+  return h+prbDupOptionsHTML(b)+prbPreviewHTML(b);
+}
+
+/* ---------- 반영 ---------- */
+function prbAssignProc(p,rec,nurse){
+  p.name=rec.name;
+  if(!nurse){p.price=rec.price;p.sub=rec.sub;}
+  if(rec.cat)p.cat=rec.cat;else delete p.cat;
+  var mats=(rec.mats||[]).map(function(x){return {item:x.item,qty:x.qty};});
+  p.item=mats.length?mats[0].item:'';
+  p.qty=mats.length?mats[0].qty:0;
+  if(mats.length)p.mats=mats;else delete p.mats;
+  if(mats.length)delete p.noMat;else p.noMat=true;
+  if(mats.length&&procHasVol(p))p.defVol=Number(p.defVol)||0;
+  else p.defVol=0;
+}
+function prbApply(){
+  var b=prbState(),parsed=b.parsed;
+  if(!parsed||!parsed.records){toast('먼저 엑셀·CSV 파일이나 표를 분석해 주세요','warn');return;}
+  if(!canEdit()||!perm('proc_edit')){toast('이 계정에 허용되지 않은 기능입니다 (관리자에게 권한 요청)','warn');return;}
+  var errEl=document.getElementById('prbErr');
+  var cnt=prbCounts(b);
+  if(cnt.blocked){
+    var msg='미등록 재료가 있는 '+cnt.unmatched+'건 때문에 등록할 수 없습니다. 재료명을 고치거나 「미매칭 행 제외하고 등록」을 켜 주세요.';
+    if(errEl)errEl.textContent=msg;
+    toast(msg,'warn');
+    return;
+  }
+  if(!cnt.apply){
+    var m2='등록하거나 수정할 시술이 없습니다';
+    if(errEl)errEl.textContent=m2;
+    toast(m2,'warn');
+    return;
+  }
+  var nurse=isNurse(),ts=Date.now();
+  var added=0,updated=0,skipped=0,excluded=0,addedCodes=[];
+  var dupMode=(b.dupMode==='overwrite')?'overwrite':'skip';
+  parsed.records.forEach(function(r){
+    if(r.status==='ok'){
+      var code=nextProcCode();
+      var np={code:code,name:r.name,price:(nurse?0:r.price),item:r.mats.length?r.mats[0].item:'',qty:r.mats.length?r.mats[0].qty:0,sub:(nurse?0:r.sub),defVol:0,ts:ts+added};
+      if(r.cat)np.cat=r.cat;
+      if(r.mats.length)np.mats=r.mats.map(function(x){return {item:x.item,qty:x.qty};});
+      else np.noMat=true;
+      db.procedures.unshift(np);
+      added++;addedCodes.push(code);
+    }else if(r.status==='dup'){
+      if(dupMode!=='overwrite'){skipped++;return;}
+      var p=null,lname=r.name.toLowerCase();
+      for(var i=0;i<db.procedures.length;i++){
+        if(db.procedures[i]&&String(db.procedures[i].name||'').trim().toLowerCase()===lname){p=db.procedures[i];break;}
+      }
+      if(!p){skipped++;return;}
+      prbAssignProc(p,r,nurse);
+      updated++;
+    }else{
+      excluded++;
+    }
+  });
+  if(!added&&!updated){
+    var m3='반영된 시술이 없습니다'+(skipped?' · 중복 '+skipped+'건 건너뜀':'');
+    if(errEl)errEl.textContent=m3;
+    toast(m3,'warn');
+    return;
+  }
+  save('procedures');
+  try{
+    auditLog('procedure_bulk_upload','procedure',(addedCodes[0]||''),
+      '시술 일괄 업로드 · 등록 '+added+'건 · 수정 '+updated+'건 · 건너뜀 '+skipped+'건 · 제외 '+excluded+'건',
+      {added:added,updated:updated,skipped:skipped,excluded:excluded,codes:addedCodes.slice(0,30),source:b.sourceLabel||'',dupMode:dupMode});
+  }catch(e){}
+  var smsg='시술 일괄 업로드 — 등록 '+added+'건'+(updated?' · 수정 '+updated+'건':'')+(skipped?' · 중복 건너뜀 '+skipped+'건':'');
+  var exParts=[];
+  if(cnt.unmatched)exParts.push('미매칭 '+cnt.unmatched+'건');
+  if(cnt.errors)exParts.push('오류 '+cnt.errors+'건');
+  if(excluded) smsg+=' · 제외 '+excluded+'건'+(exParts.length?'('+exParts.join(' · ')+')':'');
+  view.prb=blankPrb();
+  view.prb.open=true;
+  view.prb.status={msg:smsg,warn:false};
+  view.procQ2='';view.procSel={};
+  if(isNurse()){nurseState().sub='procs';nurseState().procListQ='';}
+  render();
+  toast(smsg,(excluded||skipped)?'warn':'ok');
+}
+
 /* ---------- 새 상품 건별 등록 (매입단위 · 사용단위 · 3단 구성 · 단위당 원가 미리보기) ---------- */
 function blankNewMat(){
   return {name:'',cat:'',buy:'',unit:'',pieceCount:'1',pieceSize:'',pieceUnit:'',
@@ -12631,7 +13367,7 @@ function permAllowAct(act){
   if(act==='saveExp'||act==='expEdit'||act==='expEditPay'||act==='expEditDone'||act==='expPeriod'||act==='expPrevDay'||act==='expHistMore'||act==='expHistLess'||act==='expbAnalyze'||act==='expbClear'||act==='expbApply'||act==='expbSample')return P.hr_expense;
   if(act==='saveBuy'||act==='matNewSave'||act==='matNewToggle'||act==='matNewCancel'||act==='matEdit'||act==='matEditDone'||act==='mvOpen'||act==='mvSave'||act==='mvClose'||act==='mvKind'||act==='mvSrc'||act==='cntApply'||act==='matPieceYes'||act==='matPiece'||act==='matPieceNo'||act==='poToggle'||act==='poIn'||act==='poOpen'||act==='buyQuickOpen'||act==='buyQuickClose'||act==='lotEdit'||act==='lotEditDone'||act==='costFixOpen'||act==='costAskYes'||act==='nStockFilter'||act==='nMatMore'||act==='nMatLess'||act==='stockPeriod'||act==='dspOpen'||act==='dspClose'||act==='dspLoc'||act==='dspSave'||act==='dspQClear'||act==='disposeUndo'||act==='disposeUndoBar')return P.stock_mgr;
   if(act==='lotToggle'||act==='stockView')return P.stock_mgr||P.proc_edit;
-  if(act==='procNewToggle'||act==='procNewCancel'||act==='procNewSave'||act==='procEdit'||act==='procMatAdd'||act==='procMatDel'||act==='procDraftPiece'||act==='procMatQuickAdd'||act==='procMatQuickClear'||act==='procMatQClear')return P.proc_edit;
+  if(act==='procNewToggle'||act==='procNewCancel'||act==='procNewSave'||act==='procEdit'||act==='procMatAdd'||act==='procMatDel'||act==='procDraftPiece'||act==='procMatQuickAdd'||act==='procMatQuickClear'||act==='procMatQClear'||act==='prbOpen'||act==='prbClose'||act==='prbDownload'||act==='prbAnalyze'||act==='prbClear'||act==='prbApply'||act==='prbDup'||act==='prbSkipUnmatched')return P.proc_edit;
   if(act==='nPushPending'||act==='nAddProc'||act==='nQtyInc'||act==='nQtyDec'||act==='nLineDel'||act==='nExtraAdd'||act==='nExtraDel'||act==='nCartClear'||act==='nProcQClear')return P.pending_input;
   return true;
 }
@@ -13192,6 +13928,7 @@ var NURSE_ACTS={tab:1,nurseSub:1,authLogout:1,nProcQClear:1,nAddProc:1,nQtyInc:1
   mvOpen:1,mvClose:1,mvKind:1,mvSrc:1,mvSave:1,cntApply:1,stockPeriod:1,lotToggle:1,
   dspOpen:1,dspClose:1,dspLoc:1,dspSave:1,dspQClear:1,disposeUndo:1,disposeUndoBar:1,
   procNewToggle:1,procNewCancel:1,procNewSave:1,procEdit:1,procMatAdd:1,procMatDel:1,procDraftPiece:1,procMatQuickAdd:1,procMatQuickClear:1,procMatQClear:1,
+  prbOpen:1,prbClose:1,prbDownload:1,prbAnalyze:1,prbClear:1,prbApply:1,prbDup:1,prbSkipUnmatched:1,
   pcancelAsk:1,pcancelYes:1,pcancelNo:1,editCancel:1,undoDismiss:1,
   reqNew:1,reqCancel:1,reqCat:1,reqSubmit:1};
 var DESK_ACTS={tab:1,authLogout:1,pay:1,addProc:1,qtyInc:1,qtyDec:1,lineDel:1,saveSale:1,saleTotalMode:1,saleCommReset:1,procQClear:1,
@@ -13203,7 +13940,7 @@ function roleInputAllowed(t){
   var id=t.id||'';
   if(isNurse()){
     if(t.hasAttribute&&(t.hasAttribute('data-nf')||t.hasAttribute('data-nvol')||t.hasAttribute('data-prmatqty')||t.hasAttribute('data-prmat')||t.hasAttribute('data-prmsearch')||t.hasAttribute('data-prmq')))return true;
-    return id==='prName'||id==='prCat'||id==='prNoMat'||id==='prDefVol'||id==='prmQuickQ'||id==='dspQ'||id==='dspQty'||id==='dspNote'||id==='dspDate'||id==='dspItem'||id==='dspReason'||id==='stockFStart'||id==='stockFEnd'||id==='reqTitle'||id==='reqContent';
+    return id==='prName'||id==='prCat'||id==='prNoMat'||id==='prDefVol'||id==='prmQuickQ'||id==='prbFile'||id==='prbPaste'||id==='dspQ'||id==='dspQty'||id==='dspNote'||id==='dspDate'||id==='dspItem'||id==='dspReason'||id==='stockFStart'||id==='stockFEnd'||id==='reqTitle'||id==='reqContent';
   }
   if(isDesk()){
     if(t.hasAttribute&&(t.hasAttribute('data-se')||t.hasAttribute('data-amt')||t.hasAttribute('data-vol')||t.hasAttribute('data-pf')))return true;
@@ -16786,6 +17523,15 @@ function onClick(e){
     case 'procMatQuickAdd': procMatQuickAdd(code); break;
     case 'procMatQuickClear': procMatQuickClear(); break;
     case 'procMatQClear': procMatQClear(Number(el.getAttribute('data-i'))); break;
+    /* ---- 📥 시술 엑셀·CSV 일괄 업로드 + 양식 다운로드 ---- */
+    case 'prbOpen': prbToggle(); break;
+    case 'prbClose': prbClose(); break;
+    case 'prbDownload': prbDownloadTemplate(); break;
+    case 'prbAnalyze': prbAnalyzeClick(); break;
+    case 'prbClear': prbClear(); break;
+    case 'prbApply': prbApply(); break;
+    case 'prbDup': prbSetDup(el.getAttribute('data-v')); break;
+    case 'prbSkipUnmatched': prbToggleSkip(); break;
     case 'bellClose': closeBell(); break;
     case 'procQClear': clearChipQ(); break;
     case 'saleTotalMode': setSaleTotalMode(el.getAttribute('data-v')); break;
@@ -17295,6 +18041,7 @@ function onInput(e){
     return;
   }
   if(id==='expbPaste'){expBulkState().text=t.value;return;}
+  if(id==='prbPaste'){prbState().text=String(t.value||'');return;}
   if(id==='lvMemo'){view.form.leave.memo=t.value;return;}
   if(id==='lvHours'){view.form.leave.hours=t.value;lvBonusPrevUpd();return;}
   if(id==='secomPaste'){view.form.paste=t.value;return;}
@@ -17484,6 +18231,7 @@ function onChange(e){
   if(t.hasAttribute&&t.hasAttribute('data-bulkmap')){var bmv=(t.value===''||Number(t.value)<0)?null:Number(t.value);bulkSetMap(t.getAttribute('data-bulkmap'),bmv);return;}
   if(id==='bulkDate'){var bds=bulkState();bds.date=t.value;bulkRefresh();render();return;}
   if(id==='expbFile'){if(t.files&&t.files[0])expbHandleFile(t.files[0]);return;}
+  if(id==='prbFile'){if(t.files&&t.files[0])prbHandleFile(t.files[0]);return;}
   if(id==='expbSheet'){expbPickSheet(Number(t.value)||0);return;}
   if(id==='expbHeaderRow'){expbSetHeaderRow(Number(t.value)||0);return;}
   if(t.hasAttribute&&t.hasAttribute('data-expbmap')){var embv=(t.value===''||Number(t.value)<0)?null:Number(t.value);expbSetMap(t.getAttribute('data-expbmap'),embv);return;}
