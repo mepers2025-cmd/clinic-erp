@@ -947,6 +947,11 @@ body.wz-open{overflow:hidden}
 .npchk label.on{border-color:var(--teal);background:var(--teal-soft);color:var(--teal-ink)}
 .npchk input{width:18px;height:18px;margin:0;flex:0 0 18px;accent-color:var(--teal)}
 .npchk.one{grid-template-columns:1fr}
+.np-adv{margin-top:8px;border:1px solid var(--line);border-radius:10px;padding:7px 10px;background:var(--card)}
+.np-adv>summary{cursor:pointer;font-size:11px;font-weight:700;color:var(--sub);user-select:none;line-height:1.45}
+.np-adv[open]>summary{margin-bottom:6px}
+.np-adv .note{margin:6px 0 0}
+.mgrid .span2{grid-column:1/-1}
 .mat.flag{border-style:dashed}
 /* ---------- 새 시술 추가 폼 · 재료 구성 ---------- */
 .proc-addbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:10px}
@@ -2483,12 +2488,23 @@ function pieceSizeOf(m){
   var cap=Number(m.cap)||0,p=pieceCountOf(m);
   return (cap>0&&p>0)?(cap/p):0;
 }
-function pieceUnitOf(m){var v=String((m&&m.pieceUnit)||'').trim();return v||unitNameOf(m);}
+/* 낱개 이름(소단위명)은 글자만 인정 — 숫자가 섞인 입력(예: '1')은 무시하고 기본 '개'로 둔다 */
+function cleanPieceUnit(v){
+  var s=String(v==null?'':v).trim();
+  if(!s)return '';
+  if(/[0-9]/.test(s))return '';
+  return s.slice(0,6);
+}
+function pieceUnitOf(m){var v=cleanPieceUnit(m&&m.pieceUnit);return v||'개';}
 function unitNameOf(m){return String((m&&m.unit)||'개');}
 function buyNameOf(m){return String((m&&m.buy)||'개');}
 /* 표시용 매입단위 — '박스(25개)' → '박스' (괄호 안 입수는 용량으로 따로 보여줌) */
 function buyShort(m){var b=buyNameOf(m),t=b.replace(/\([^)]*\)/g,'').trim();return t||b;}
-function hasPieceDef(m){return !!(m&&Number(m.pieceSize)>0);}
+function hasPieceDef(m){
+  if(!m||!(Number(m.pieceSize)>0))return false;
+  /* 기본값(1개=1개: 구성수 1 · 개당 용량 1 · 포함 용량 1)은 낱개 정의로 치지 않는다 */
+  return !(buyShort(m)===unitNameOf(m)&&Math.abs((Number(m.cap)||0)-1)<1e-9&&pieceCountOf(m)===1);
+}
 function packSizeOf(m,n,size){var c=Number(n)||0,s=Number(size)||0;return (c>0&&s>0)?roundQty(c*s):0;}
 /* 잔량(재고 쪽): 개수(매입단위)가 1순위, 용량은 괄호 안 보조.
    4.375팁 (10,500샷) / 1.5팁 (1,350샷) / 3박스 1시린지 (14cc) / 0.702병 (35.1u) */
@@ -2717,11 +2733,11 @@ function packDesc(m){
   var buy=buyShort(m),cap=Number(m.cap)||0,unit=unitNameOf(m),pcs=pieceCountOf(m),vol=pieceSizeOf(m);
   if(!(cap>0))return '';
   if(buy===unit&&Math.abs(cap-1)<1e-9)return '';
-  if(Number(m.pieceCount)>1&&vol>0)return '1'+buy+' = '+num(pcs,0)+pieceUnitOf(m)+' × '+num(vol,2)+unit+' (총 '+num(cap,2)+unit+')';
+  if(Number(m.pieceCount)>1&&vol>0)return '1'+buy+' = '+num(pcs,0)+' '+pieceUnitOf(m)+' × '+num(vol,2)+unit+' (총 '+num(cap,2)+unit+')';
   if(hasPieceDef(m)){
     var pu=pieceUnitOf(m);
     if(pu===buy)return '1'+buy+' = '+num(cap,2)+unit;
-    return '1'+buy+' = '+num(cap,2)+unit+' ('+num(pcs,0)+pu+')';
+    return '1'+buy+' = '+num(cap,2)+unit+' ('+num(pcs,0)+' '+pu+')';
   }
   return '1'+buy+' = '+num(cap,2)+unit;
 }
@@ -2943,6 +2959,26 @@ function makeLot(m,packs,packCost,date,note,loc,origin){
     qtyUnits:q,remainingUnits:q,packCount:round4(Number(packs)||0),packCost:pc,
     unitCost:round4(pc/cap),note:String(note||'').trim(),
     loc:(loc==='nurse'?'nurse':'wh'),origin:(origin||'in')};
+}
+/* 낱개 수량으로 로트 생성 — qtyUnits = 낱개 × 개당 용량(사용단위), packCount = 낱개 ÷ 구성수 */
+function makeLotPieces(m,pieces,packCost,date,note,loc,origin){
+  var cap=(m&&m.cap>0)?m.cap:1;
+  var pc=pieceCountOf(m); if(!(pc>=1))pc=1;
+  var ps=pieceSizeOf(m); if(!(ps>0))ps=cap/pc;
+  var n=Number(pieces)||0;
+  var q=round4(n*ps);
+  var packs=pc>0?(n/pc):0;
+  var cost=Math.max(0,Math.round(Number(packCost)||0));
+  return {id:uid(),ts:Date.now(),materialId:m.code,date:String(date||iso(today())).slice(0,10),
+    qtyUnits:q,remainingUnits:q,packCount:round4(packs),packCost:cost,
+    unitCost:round4(cost/cap),note:String(note||'').trim(),
+    loc:(loc==='nurse'?'nurse':'wh'),origin:(origin||'in')};
+}
+/* 입고 수량 입력 기준 — 매입단위(pack) / 낱개(piece). 구성수 1이면 둘이 같아 매입단위 기준 */
+function buyUnitMode(m){
+  if(!m||pieceCountOf(m)<=1)return 'pack';
+  var f=view.form&&view.form.buy;
+  return (f&&f.unitMode==='pack')?'pack':'piece';
 }
 function addAdjustLot(m,packs,date,note,loc){
   if(!m||!(Number(packs)>0))return null;
@@ -10439,7 +10475,7 @@ function prbApply(){
 
 /* ---------- 새 상품 건별 등록 (매입단위 · 사용단위 · 3단 구성 · 단위당 원가 미리보기) ---------- */
 function blankNewMat(){
-  return {name:'',cat:'',buy:'',unit:'',pieceCount:'1',pieceSize:'',pieceUnit:'',
+  return {name:'',cat:'',buy:'개',unit:'개',pieceCount:'1',pieceSize:'',pieceUnit:'',stockMode:'',
     price:'',safe:'',stock0:'',vendorId:'',noStock:false,noCost:false};
 }
 function nextMatCode(){
@@ -10461,13 +10497,22 @@ function matPickList(base,vals){
   });
   return arr;
 }
+/* 초기 재고 입력 기준 — 구성수 1이면 매입단위=낱개(개). 구성수>1 기본은 낱개 */
+function matNewStockMode(f){
+  var pc=Math.round(Number(f&&f.pieceCount)||0); if(!(pc>=1))pc=1;
+  if(pc<=1)return 'pack';
+  return (f&&f.stockMode==='pack')?'pack':'piece';
+}
 function matNewDraft(){
   var f=view.form.newMat||blankNewMat();
-  var buy=String(f.buy||'').trim()||'개';
+  var buy='개';
   var unit=String(f.unit||'').trim()||'개';
+  if(unit==='u')unit='U';
+  var isVol=(unit==='샷'||unit==='U');
   var pc=Math.round(Number(f.pieceCount)||0); if(!(pc>=1))pc=1;
-  var ps=Number(f.pieceSize)||0; if(!(ps>0))ps=1;
-  var pu=String(f.pieceUnit||'').trim()||buy.replace(/\([^)]*\)/g,'').trim()||'개';
+  /* 사용단위 개 → 1개당 용량은 항상 1(자동). 샷·U만 입력값 사용 */
+  var ps=isVol?(Number(f.pieceSize)||0):1;
+  var pu=cleanPieceUnit(f.pieceUnit)||'개';
   var price=Math.max(0,Number(f.price)||0);
   var cap=round4(pc*ps);
   return {name:String(f.name||'').trim(),cat:String(f.cat||'').trim(),buy:buy,unit:unit,
@@ -10488,7 +10533,9 @@ function matNewPreviewHTML(){
   }
   var m=matNewDraft();
   if(!(m.pieceCount>0)||!(m.pieceSize>0)){
-    var hint='<span>1매입단위당 구성수와 개당 용량을 입력하면 1매입단위 구성(총 용량)과 단위당 원가가 자동 계산됩니다.</span>';
+    var hint=(m.unit==='샷'||m.unit==='U')
+      ?'<span>1개당 용량 ('+esc(m.unit)+')을 입력하면 단위당 원가가 자동 계산됩니다.</span>'
+      :'<span>단위당 원가가 자동 계산됩니다.</span>';
     if(m.price>0)hint+='<span>· 매입 단가</span><b>'+won(m.price)+'</b><span>원</span>';
     return hint;
   }
@@ -10499,6 +10546,15 @@ function matNewPreviewHTML(){
     if(threeTier(m))out+='<span>· '+esc(pieceUnitOf(m))+'당</span><b>'+won(pieceCost(m,m.price))+'</b><span>원</span>';
   }else{
     out+=(out?'<span>· </span>':'')+'<span>매입 단가를 입력하면 단위당 원가가 표시됩니다</span>';
+  }
+  /* 구성수>1 초기 재고는 낱개/매입단위 입력을 환산해 미리 보여준다 */
+  var stRaw=Number(f.stock0)||0;
+  if(stRaw>0&&m.pieceCount>1&&!f.noStock){
+    var stMode=matNewStockMode(f);
+    var stPacks=(stMode==='piece')?(stRaw/m.pieceCount):stRaw;
+    var stUnits=roundQty(stPacks*m.cap,4);
+    out+='<span>· </span><span>초기 재고</span><b>'+esc(stMode==='piece'?('낱개 '+num(stRaw,4)):('매입단위 '+num(stRaw,4)))+'</b>'
+     +'<span> → '+num(stPacks,2)+'매입단위 · 총 '+num(stUnits,4)+esc(m.unit)+'</span>';
   }
   return out;
 }
@@ -10511,16 +10567,27 @@ function matNewCard(){
   var ms=db.materials||[];
   var cats=matPickList(MAT_CATS,ms.map(function(m){return m.cat;}));
   var buys=matPickList(MAT_BUYS,ms.map(function(m){return m.buy;}));
-  var units=matPickList(MAT_UNITS,ms.map(function(m){return m.unit;}));
+  var curUnit=String(f.unit||'').trim()||'개';
+  if(curUnit==='u')curUnit='U';
+  var units=matPickList(MAT_UNITS,ms.map(function(m){return m.unit;}).concat([curUnit]));
   function dl(list){return list.map(function(x){return '<option value="'+esc(x)+'"></option>';}).join('');}
+  var unitOpts=units.map(function(x){return '<option value="'+esc(x)+'"'+(x===curUnit?' selected':'')+'>'+esc(x)+'</option>';}).join('');
   var vendorOpts='<option value=""'+(f.vendorId?'':' selected')+'>거래처 선택 안 함 (선택)</option>'
    +db.vendors.map(function(x){return '<option value="'+esc(x.id)+'"'+(x.id===f.vendorId?' selected':'')+'>'+esc(x.name)+'</option>';}).join('');
   var ns=!!f.noStock, nc=!!f.noCost;
+  var isVol=(curUnit==='샷'||curUnit==='U');
+  var pcN=Math.round(Number(f.pieceCount)||0); if(!(pcN>=1))pcN=1;
+  var bundle=(pcN>1);
+  var stockMode=matNewStockMode(f);
+  var advOpen=bundle;
+  var priceLabel=(!ns&&bundle)?'매입 단가 (1매입단위 가격, 원) *':(ns?'1회 원가 (원) *':'매입 단가 (1개 가격, 원) *');
+  var stockLab=bundle?('초기 재고 ('+(stockMode==='piece'?'낱개':'매입단위')+')'):'초기 재고 (개)';
+  var safeLab=bundle?'안전재고 (매입단위)':'안전재고 (개)';
   return '<div class="card mat-new" id="matNewCard" style="margin-top:10px">'
-   +'<div class="card-h"><b>＋ 새 상품 등록</b><span class="cnt">건별 직접 등록'+(ns||nc?' · 체크한 항목은 입력 생략':' · 초기 재고는 매입단위 기준')+'</span>'
+   +'<div class="card-h"><b>＋ 새 상품 등록</b><span class="cnt">건별 직접 등록'+(ns||nc?' · 체크한 항목은 입력 생략':' · 매입단위는 개 고정')+'</span>'
    +'<button class="np-close" type="button" data-act="matNewCancel" aria-label="새 상품 등록 닫기">✕ 닫기</button></div>'
    +'<div class="grid2">'
-   +'<label class="fld span2"><span>상품명 *</span><input type="text" id="npName" maxlength="40" value="'+esc(f.name)+'" placeholder="예: 울쎄라피 4.5" autocomplete="off"></label>'
+   +'<label class="fld span2"><span>상품명 *</span><input type="text" id="npName" maxlength="40" value="'+esc(f.name)+'" placeholder="예: 울쎄라 4.5 100s" autocomplete="off"></label>'
    +'<label class="fld'+(ns?' span2':'')+'"><span>분류 (선택 · 직접 입력 가능)</span><input type="text" id="npCat" list="npCatList" maxlength="20" value="'+esc(f.cat)+'" placeholder="예: 스킨부스터"></label>'
    +(!ns?'<label class="fld"><span>주 거래처 (선택)</span><select id="npVendor">'+vendorOpts+'</select></label>':'')
    +'</div>'
@@ -10528,31 +10595,40 @@ function matNewCard(){
    +'<label class="'+(ns?'on':'')+'"><input type="checkbox" id="npNoStock"'+(ns?' checked':'')+'><span>재고 관리안함</span></label>'
    +'<label class="'+(nc?'on':'')+'"><input type="checkbox" id="npNoCost"'+(nc?' checked':'')+'><span>원가 관리안함</span></label>'
    +'</div>'
-   +(!ns?('<div class="grid2" style="margin-top:8px">'
-   +'<label class="fld"><span>매입단위</span><input type="text" id="npBuy" list="npBuyList" maxlength="12" value="'+esc(f.buy)+'" placeholder="비우면 개"></label>'
-   +'<label class="fld"><span>사용단위</span><input type="text" id="npUnit" list="npUnitList" maxlength="6" value="'+esc(f.unit)+'" placeholder="예: 개, 샷, U (비우면 개)"></label>'
+   +(!ns?('<div class="mgrid" style="margin-top:8px">'
+   +'<label class="fld"><span>매입단위 (고정)</span><input type="text" id="npBuy" list="npBuyList" value="개" readonly tabindex="-1" aria-readonly="true"></label>'
+   +'<label class="fld"><span>사용단위</span><select id="npUnit">'+unitOpts+'</select></label>'
    +'</div>'
-   +'<div class="mgrid p3" style="margin-top:8px">'
-   +'<label class="fld"><span>매입단위당 구성수</span><input type="number" step="1" min="1" inputmode="numeric" id="npCount" value="'+esc(f.pieceCount)+'" placeholder="1"></label>'
-   +'<label class="fld"><span>개당 용량</span><input type="number" step="any" min="0" inputmode="decimal" id="npSize" value="'+esc(f.pieceSize)+'" placeholder="예: 2400"></label>'
-   +'<label class="fld"><span>낱개 이름 (소단위명)</span><input type="text" id="npPieceUnit" maxlength="6" value="'+esc(f.pieceUnit)+'" placeholder="예: 개"></label>'
+   +(isVol
+     ?'<div class="mgrid" style="margin-top:8px;grid-template-columns:1fr"><label class="fld"><span>1개당 용량 ('+esc(curUnit)+') *</span><input type="number" step="any" min="0" inputmode="decimal" id="npSize" value="'+esc(f.pieceSize)+'" placeholder="'+(curUnit==='샷'?'예: 2400':'예: 50')+'"></label></div>'
+     :'')
+   +'<details class="np-adv"'+(advOpen?' open':'')+'><summary>고급 단위 설정 (묶음/박스 매입 시)</summary>'
+   +'<div class="mgrid">'
+   +'<label class="fld"><span>매입단위당 구성수 (1묶음에 몇 낱개)</span><input type="number" step="1" min="1" inputmode="numeric" id="npCount" value="'+esc(f.pieceCount||'1')+'" placeholder="1"></label>'
+   +'<label class="fld"><span>낱개 이름 (소단위명)</span><input type="text" id="npPieceUnit" maxlength="6" value="'+esc(cleanPieceUnit(f.pieceUnit))+'" placeholder="개"></label>'
+   +'</div>'
+   +'<p class="note">보통은 비워 두세요. 1박스에 3개처럼 묶음으로 매입할 때만 구성수를 적습니다. 낱개 이름에는 숫자가 아닌 <b>개</b> 같은 단위 글자만 들어갑니다.</p>'
+   +'</details>'):'')
+   +(!nc?('<div class="mgrid'+(ns?'" style="margin-top:8px;grid-template-columns:1fr':' p3" style="margin-top:8px')+'">'
+   +'<label class="fld"><span>'+priceLabel+'</span><input type="text" inputmode="numeric" id="npPrice" value="'+(Number(f.price)?won(Number(f.price)):'')+'" placeholder="0"></label>'
+   +(!ns?('<label class="fld"><span>'+safeLab+'</span><input type="number" step="any" min="0" id="npSafe" value="'+esc(f.safe)+'" placeholder="0"></label>'
+   +'<label class="fld"><span>'+stockLab+'</span><input type="number" step="any" min="0" id="npStock" value="'+esc(f.stock0)+'" placeholder="0"></label>'):'')
    +'</div>'):'')
-   +(!nc?('<div class="mgrid p3" style="margin-top:8px">'
-   +'<label class="fld"><span>'+(ns?'1회 원가 (원) *':'매입 단가 (원) *')+'</span><input type="text" inputmode="numeric" id="npPrice" value="'+(Number(f.price)?won(Number(f.price)):'')+'" placeholder="0"></label>'
-   +(!ns?('<label class="fld"><span>안전재고 (매입단위)</span><input type="number" step="any" min="0" id="npSafe" value="'+esc(f.safe)+'" placeholder="0"></label>'
-   +'<label class="fld"><span>초기 재고 (선택)</span><input type="number" step="any" min="0" id="npStock" value="'+esc(f.stock0)+'" placeholder="0"></label>'):'')
+   +(!ns&&nc?('<div class="mgrid" style="margin-top:8px">'
+   +'<label class="fld"><span>'+safeLab+'</span><input type="number" step="any" min="0" id="npSafe" value="'+esc(f.safe)+'" placeholder="0"></label>'
+   +'<label class="fld"><span>'+stockLab+'</span><input type="number" step="any" min="0" id="npStock" value="'+esc(f.stock0)+'" placeholder="0"></label>'
    +'</div>'):'')
-   +(!ns&&nc?('<div class="grid2" style="margin-top:8px">'
-   +'<label class="fld"><span>안전재고 (매입단위)</span><input type="number" step="any" min="0" id="npSafe" value="'+esc(f.safe)+'" placeholder="0"></label>'
-   +'<label class="fld"><span>초기 재고 (선택)</span><input type="number" step="any" min="0" id="npStock" value="'+esc(f.stock0)+'" placeholder="0"></label>'
-   +'</div>'):'')
+   +(bundle&&!ns?'<div class="fld" style="margin-top:8px"><span>초기 재고 입력 기준 (1매입단위 = '+pcN+'낱개)</span><div class="seg wide" style="grid-template-columns:1fr 1fr">'
+   +'<button type="button" data-act="npStockMode" data-v="piece" aria-pressed="'+(stockMode==='piece'?'true':'false')+'">낱개로 입력</button>'
+   +'<button type="button" data-act="npStockMode" data-v="pack" aria-pressed="'+(stockMode==='pack'?'true':'false')+'">매입단위로 입력</button>'
+   +'</div><p class="note" style="margin-top:4px">'+(stockMode==='piece'?('낱개로 입력한 수량은 1매입단위 = 낱개 '+pcN+'개 기준으로 자동 환산되어 초기 로트에 들어갑니다.'):('매입단위로 입력한 수량은 1매입단위 = 낱개 '+pcN+'개로 환산되어 초기 로트에 들어갑니다.'))+'</p></div>':'')
    +'<div class="buy-res" id="npPreview">'+matNewPreviewHTML()+'</div>'
    +'<button class="btn-primary" type="button" data-act="matNewSave">상품 등록</button>'
    +'<p class="err" id="npErr">'+esc(view.newMatErr||'')+'</p>'
    +'<datalist id="npCatList">'+dl(cats)+'</datalist>'
    +'<datalist id="npBuyList">'+dl(buys)+'</datalist>'
    +'<datalist id="npUnitList">'+dl(units)+'</datalist>'
-   +'<p class="note">'+(ns?'<b>재고 관리안함</b>: 입고·창고/간호팀 재고·매출 재고 차감을 하지 않습니다. ':'')+(nc?'<b>원가 관리안함</b>: 매입가 없이 등록하고 재료원가는 0원으로 계산합니다. ':'')+'예: <b>1개 = 2,400샷</b> → 매입단위 개 · 사용단위 샷 · 구성수 1 · 개당 용량 2400 · 소단위명 개. 매입단위·사용단위를 비워 두면 <b>개</b>로 등록됩니다(등록 후 [✏️ 수정]에서 바꿀 수 있습니다). 초기 재고(매입단위)를 입력하면 오늘 날짜로 초기 로트가 자동 생성됩니다.</p>'
+   +'<p class="note">'+(ns?'<b>재고 관리안함</b>: 입고·창고/간호팀 재고·매출 재고 차감을 하지 않습니다. ':'')+(nc?'<b>원가 관리안함</b>: 매입가 없이 등록하고 재료원가는 0원으로 계산합니다. ':'')+'예: <b>울쎄라 4.5 100s</b> → 사용단위 <b>샷</b> · 1개당 용량 <b>100</b> · 매입 단가 <b>368,333원</b>. 그냥 <b>개</b>로 세는 품목은 사용단위를 <b>개</b>로 두고 <b>상품명·매입 단가</b>만 입력하면 됩니다. 초기 재고를 입력하면 오늘 날짜로 초기 로트가 자동 생성됩니다.</p>'
    +'</div>';
 }
 function matNewOpenForm(){
@@ -10591,19 +10667,24 @@ function saveNewMat(){
     price=noCost?0:Math.max(0,Math.round(Number(f.price)||0));
     if(!noCost&&!(price>0)){fail('1회 원가를 입력해 주세요. (원가 관리안함을 체크하면 입력하지 않아도 됩니다)','npPrice');return false;}
   }else{
-    buy=String(f.buy||'').trim()||'개';
+    buy='개';
     unit=String(f.unit||'').trim()||'개';
-    pc=Math.round(Number(f.pieceCount));
+    if(unit==='u')unit='U';
+    var isVol=(unit==='샷'||unit==='U');
+    pc=Math.round(Number(f.pieceCount)||0);
     if(!(pc>=1))pc=1;
-    ps=Number(f.pieceSize);
-    if(!(ps>0))ps=1;
+    if(isVol){
+      ps=Number(f.pieceSize)||0;
+      if(!(ps>0)){fail('1개당 용량 ('+unit+')을 입력해 주세요.','npSize');return false;}
+    }else{
+      ps=1;
+    }
     price=noCost?0:Math.max(0,Math.round(Number(f.price)||0));
     if(!noCost&&!(price>0)){fail('매입 단가를 입력해 주세요. (원가 관리안함을 체크하면 입력하지 않아도 됩니다)','npPrice');return false;}
     safe=Math.max(0,round4(Number(f.safe)||0));
     stock0=Math.max(0,round4(Number(f.stock0)||0));
     cap=round4(pc*round4(ps));
-    var baseBuy=buy.replace(/\([^)]*\)/g,'').trim();
-    pu=String(f.pieceUnit||'').trim().slice(0,6)||baseBuy.slice(0,6)||'개';
+    pu=(cleanPieceUnit(f.pieceUnit)||'개').slice(0,6);
   }
   var cat=String(f.cat||'').trim().slice(0,20)||'기타';
   var vid=noStock?'':String(f.vendorId||'');
@@ -10615,7 +10696,9 @@ function saveNewMat(){
   if(noCost)m.noCost=true;
   db.materials.unshift(m);
   if(!noStock&&stock0>0){
-    var lot=makeLot(m,stock0,price,iso(today()),'초기 재고');
+    /* 구성수>1 품목에서 '낱개' 기준으로 입력했으면 낱개 → 사용단위(qtyUnits)로 정확 환산 */
+    var stockLotMode=matNewStockMode(f);
+    var lot=(stockLotMode==='piece')?makeLotPieces(m,stock0,price,iso(today()),'초기 재고'):makeLot(m,stock0,price,iso(today()),'초기 재고');
     lot.ts=Date.now();
     if(!Array.isArray(db.lots))db.lots=[];
     db.lots.push(lot);
@@ -10674,6 +10757,7 @@ function buySyncCostItem(){
 }
 function buyQuickOpen(){
   view.tab='stock';view.stockView='mats';view.buyOpen=true;
+  view.form.buy.unitMode='';
   try{sessionStorage.setItem('meppers_erp_tab','stock');}catch(e){}
   render();
   var card=document.getElementById('purchaseCard');
@@ -10685,6 +10769,10 @@ function buyCard(){
   if(!f.date)f.date=iso(today());
   if(f.loc!=='nurse')f.loc='wh';
   var m=buySyncCostItem();
+  var bMode=m?buyUnitMode(m):'pack', bPc=m?pieceCountOf(m):1;
+  var bQtyLabel=(bPc>1)
+    ?('구매 수량 ('+(bMode==='piece'?'낱개':'매입단위')+')')
+    :('구매 수량 ('+esc(m?m.buy:'개')+')'+(m&&packDesc(m)?' · '+esc(packDesc(m)):''));
   var opts=db.materials.filter(function(x){return !matNoStock(x);}).map(function(x){
     return '<option value="'+esc(x.code)+'"'+(x.code===f.materialId?' selected':'')+'>'+esc(x.name)+' · '+esc(x.buy)+'</option>';
   }).join('');
@@ -10694,7 +10782,11 @@ function buyCard(){
    +'<div class="grid2">'
    +'<label class="fld span2"><span>품목</span><select id="buyMaterial">'+opts+'</select></label>'
    +'<label class="fld"><span>입고일</span><input type="date" id="buyDate" value="'+esc(f.date)+'"></label>'
-   +'<label class="fld"><span>구매 수량 ('+esc(m?m.buy:'개')+')'+(m&&packDesc(m)?' · '+esc(packDesc(m)):'')+'</span><input type="number" id="buyQty" step="any" min="0.01" value="'+esc(f.packs)+'"></label>'
+   +(m&&bPc>1?('<div class="fld span2"><span>수량 입력 기준 (1매입단위 = '+esc(String(bPc))+'낱개)</span><div class="seg wide" style="grid-template-columns:1fr 1fr">'
+     +'<button type="button" data-act="buyUnitMode" data-v="piece" aria-pressed="'+(bMode==='piece'?'true':'false')+'">낱개로 입력</button>'
+     +'<button type="button" data-act="buyUnitMode" data-v="pack" aria-pressed="'+(bMode==='pack'?'true':'false')+'">매입단위로 입력</button>'
+     +'</div></div>'):'')
+   +'<label class="fld"><span>'+bQtyLabel+'</span><input type="number" id="buyQty" step="any" min="0.01" value="'+esc(f.packs)+'"></label>'
    +'<label class="fld"><span>이번 구매 개당 매입가 (원)</span><input type="text" inputmode="numeric" id="buyCost" value="'+(Number(f.cost)?won(f.cost):'')+'" placeholder="0"></label>'
    +'<label class="fld"><span>거래처</span><select id="buyVendor">'+buyVendorOpts()+'</select></label>'
    +'<div class="fld span2"><span>결제구분</span><div class="seg wide" style="grid-template-columns:1fr 1fr">'
@@ -10735,13 +10827,24 @@ function buyResHTML(){
   var f=view.form.buy,m=itemOf(f.materialId);
   if(!m)return '<span>품목을 선택하면 단위당 원가가 자동 계산됩니다</span>';
   var cap=m.cap>0?m.cap:1;
-  var packs=Number(f.packs)||0,cost=Number(f.cost)||0;
-  var units=packs*cap,uc=cost/cap;
+  var cost=Number(f.cost)||0;
+  var mode=buyUnitMode(m),pc=pieceCountOf(m);
+  var raw=Number(f.packs)||0;
+  var packs=(mode==='piece')?(pc>0?raw/pc:raw):raw;
+  var units=roundQty(packs*cap,4),uc=cost/cap;
   var bloc=f.loc==='nurse'?'nurse':'wh';
   var left=locUnits(m.code,bloc);
+  var qtyTxt='';
+  if(pc>1){
+    qtyTxt=(mode==='piece')
+      ? '<span class="tot">＋낱개 '+num(raw,4)+' (= 매입단위 '+num(packs,2)+')</span>'
+      : '<span class="tot">＋매입단위 '+num(raw,4)+' (= 낱개 '+num(raw*pc,4)+' · '+num(units,4)+esc(m.unit)+')</span>';
+  }else{
+    qtyTxt='<span class="tot">＋'+esc(packVol(m,raw))+'</span>';
+  }
   return '<span>사용단위 원가</span><b>'+num(uc,2)+'</b><span>원/'+esc(m.unit)+'</span>'
    +'<span>=</span><span>'+won(cost)+'</span><span>÷</span><span>'+num(cap,2)+esc(m.unit)+'</span>'
-   +'<span class="tot">＋'+esc(packVol(m,packs))+'</span>'
+   +qtyTxt
    +'<span>· '+(bloc==='nurse'?'🏥 간호팀':'🏬 창고')+' 잔여</span><span>'+esc(qtyVolShort(m,left))+'</span><span>→</span><span>'+esc(qtyVolShort(m,left+units))+'</span>';
 }
 function updateBuyRes(){
@@ -11389,39 +11492,52 @@ function matCard(m){
    +'</div>'
    +matDbCheckHTML(m,lastCnt);
   if(ed){
-    var eBuy=String(d.buy==null?'':d.buy),eUnit=String(d.unit==null?'':d.unit);
-    var eBuyShort=eBuy.replace(/\([^)]*\)/g,'').trim()||'개',eUnitShow=eUnit.trim()||'개';
-    h+='<div class="grid2" style="margin-top:7px">'
-     +'<label class="fld"><span>매입단위 (창고·안전재고·입고 수량 기준)</span><input type="text" maxlength="12" list="matEditBuyList" data-mat="buy" data-code="'+esc(m.code)+'" value="'+esc(eBuy)+'" placeholder="비우면 개"></label>'
-     +'<label class="fld"><span>사용단위 (소모량 기준)</span><input type="text" maxlength="6" list="matEditUnitList" data-mat="unit" data-code="'+esc(m.code)+'" value="'+esc(eUnit)+'" placeholder="예: 개, 샷, U (비우면 개)"></label>'
+    var eUnit=String(d.unit==null?'':d.unit).trim()||'개';
+    if(eUnit==='u')eUnit='U';
+    var eBuy=String(d.buy==null?'':d.buy).trim()||'개';
+    var eVolUnit=(eUnit==='샷'||eUnit==='U');
+    var eUnitOpts=matPickList(MAT_UNITS,[eUnit]).map(function(x){return '<option value="'+esc(x)+'"'+(x===eUnit?' selected':'')+'>'+esc(x)+'</option>';}).join('');
+    var ePcN=Math.round(Number(d.pieceCount)||0); if(!(ePcN>=1))ePcN=1;
+    var eAdvOpen=(ePcN>1);
+    var ePsN=Number(d.pieceSize)||0;
+    var eQtyLab=(ePcN>1?'매입단위':'개');
+    var eCnt=(d.noCost?0:1)+(eVolUnit?1:0)+2;
+    h+='<div class="mgrid" style="margin-top:7px">'
+     +'<label class="fld"><span>매입단위 (고정)</span><input type="text" value="'+esc(eBuy)+'" readonly tabindex="-1" aria-label="매입단위"></label>'
+     +'<label class="fld"><span>사용단위</span><select data-mat="unit" data-code="'+esc(m.code)+'">'+eUnitOpts+'</select></label>'
      +'</div>'
-     +'<div class="mgrid" style="margin-top:7px">'
+     +'<div class="'+(eCnt===3?'mgrid p3':'mgrid')+'" style="margin-top:7px">'
      +(d.noCost?'':'<label class="fld"><span>최근 매입가 (원)</span><input type="text" inputmode="numeric" data-money data-mat="price" data-code="'+esc(m.code)+'" value="'+won(digits(d.price))+'"></label>')
-     +'<label class="fld"><span>포함 용량 ('+esc(eUnitShow)+')'+(threeTier(m)?' · 낱개수 × 개당 용량':'')+'</span><input type="number" step="any" min="0.01" data-mat="cap" data-code="'+esc(m.code)+'" value="'+esc(d.cap)+'"'+(threeTier(m)?' readonly':'')+'></label>'
-     +'<label class="fld"><span>🏬 창고 재고 ('+esc(eBuy.trim()||'개')+')</span><input type="number" step="any" min="0" data-mat="stock" data-code="'+esc(m.code)+'" value="'+esc(d.stock)+'"></label>'
-     +'<label class="fld"><span>안전재고 ('+esc(eBuy.trim()||'개')+')</span><input type="number" step="any" min="0" data-mat="safe" data-code="'+esc(m.code)+'" value="'+esc(d.safe)+'"></label>'
+     +(eVolUnit?'<label class="fld"><span>1개당 용량 ('+esc(eUnit)+')</span><input type="number" step="any" min="0" inputmode="decimal" data-mat="pieceSize" data-code="'+esc(m.code)+'" value="'+esc(ePsN>0?ePsN:'')+'" placeholder="'+(eUnit==='샷'?'예: 2400':'예: 50')+'"></label>':'')
+     +'<label class="fld"><span>🏬 창고 재고 ('+esc(eQtyLab)+')</span><input type="number" step="any" min="0" data-mat="stock" data-code="'+esc(m.code)+'" value="'+esc(d.stock)+'"></label>'
+     +'<label class="fld"><span>안전재고 ('+esc(eQtyLab)+')</span><input type="number" step="any" min="0" data-mat="safe" data-code="'+esc(m.code)+'" value="'+esc(d.safe)+'"></label>'
      +'</div>'
-     +'<div class="mgrid p3" style="margin-top:7px">'
-     +'<label class="fld"><span>'+esc(eBuyShort)+'당 낱개수</span><input type="number" step="1" min="0" inputmode="numeric" data-mat="pieceCount" data-code="'+esc(m.code)+'" value="'+esc(d.pieceCount)+'" placeholder="0"></label>'
-     +'<label class="fld"><span>낱개 단위</span><input type="text" maxlength="6" data-mat="pieceUnit" data-code="'+esc(m.code)+'" value="'+esc(d.pieceUnit)+'" placeholder="개"></label>'
-     +'<label class="fld"><span>개당 용량 ('+esc(eUnitShow)+')</span><input type="number" step="any" min="0" data-mat="pieceSize" data-code="'+esc(m.code)+'" value="'+esc(d.pieceSize)+'" placeholder="0"></label>'
-     +'</div>';
+     +'<details class="np-adv"'+(eAdvOpen?' open':'')+'><summary>고급 단위 설정 (묶음/박스 매입 시)</summary>'
+     +'<div class="'+(eVolUnit?'mgrid':'mgrid p3')+'">'
+     +'<label class="fld"><span>매입단위당 구성수</span><input type="number" step="1" min="1" inputmode="numeric" data-mat="pieceCount" data-code="'+esc(m.code)+'" value="'+esc(d.pieceCount)+'" placeholder="1"></label>'
+     +(!eVolUnit?'<label class="fld"><span>개당 용량 ('+esc(eUnit)+')</span><input type="number" step="any" min="0" data-mat="pieceSize" data-code="'+esc(m.code)+'" value="'+esc(ePsN>0?ePsN:'')+'" placeholder="1"></label>':'')
+     +'<label class="fld"><span>낱개 이름 (소단위명)</span><input type="text" maxlength="6" data-mat="pieceUnit" data-code="'+esc(m.code)+'" value="'+esc(cleanPieceUnit(d.pieceUnit))+'" placeholder="개"></label>'
+     +'</div>'
+     +'<p class="note">묶음·박스 매입일 때만 바꾸세요. 기본은 구성수 1 · 개당 용량 1 · 낱개 이름 개입니다.</p>'
+     +'</details>';
   }else{
+    var capHide=Math.abs((Number(m.cap)||0)-1)<1e-9&&unitNameOf(m)==='개'&&buyShort(m)==='개';
+    var pieceRowShow=(threeTier(m)||hasPieceDef(m));
     h+='<div class="mgrid ro">'
      +roFld('매입단위',esc(m.buy||'개'))
      +roFld('사용단위',esc(m.unit||'개'))
      +'</div>'
      +'<div class="mgrid ro" style="margin-top:7px">'
      +(!nc?roFld('최근 매입가 (원)',won(m.price)+'원'):'')
-     +roFld('포함 용량 ('+esc(m.unit||'개')+')'+(threeTier(m)?' · 낱개수 × 개당 용량':''),num(m.cap,4)+esc(m.unit||''))
+     +(!capHide?roFld('포함 용량 ('+esc(m.unit||'개')+')'+(threeTier(m)?' · 낱개수 × 개당 용량':''),num(m.cap,4)+esc(m.unit||'')):'')
      +roFld('🏬 창고 재고',qtyVolShort(m,wU))
      +roFld('안전재고',num(m.safe,4)+esc(m.buy||'개'))
      +'</div>'
-     +'<div class="mgrid ro" style="margin-top:7px">'
-     +roFld('낱개수',num(Number(m.pieceCount)||0,0))
-     +roFld('낱개 이름',esc(m.pieceUnit||'—'))
-     +roFld('개당 용량 ('+esc(m.unit||'개')+')',num(Number(m.pieceSize)||0,4))
-     +'</div>';
+     +(pieceRowShow?('<div class="mgrid ro" style="margin-top:7px">'
+       +roFld('낱개수',num(Number(m.pieceCount)||0,0))
+       +roFld('낱개 이름',esc(cleanPieceUnit(m.pieceUnit)||'—'))
+       +roFld('개당 용량 ('+esc(m.unit||'개')+')',num(Number(m.pieceSize)||0,4))
+       +'</div>'):'');
   }
   h+='<div class="mat-f"><span class="left">잔여 <b class="num">'+esc(qtyVol(m,left))+'</b>'+(threeTier(m)?' <span style="opacity:.7">· 낱개 '+num(roundQty(left/(pieceSizeOf(m)||1)),2)+esc(pieceUnitOf(m))+'</span>':'')+' <span style="opacity:.7">· 로트 '+ls.length+'</span></span>'
    +'<span class="acts">'
@@ -11503,9 +11619,9 @@ function matEditStart(m){
   if(!m)return;
   var wU=whUnits(m.code), wP=Number(m.cap)>0?roundQty(wU/Number(m.cap)):0;
   editSet('mat',m.code,{noStock:matNoStock(m),noCost:matNoCost(m),price:String(Math.round(Number(m.price)||0)),
-    buy:String(m.buy||''),unit:String(m.unit||''),
+    buy:String(m.buy||'개'),unit:String(m.unit||'개'),
     cap:String(Number(m.cap)||0),stock:String(wP),safe:String(Number(m.safe)||0),
-    pieceCount:String(Number(m.pieceCount)||0),pieceUnit:String(m.pieceUnit||''),pieceSize:String(Number(m.pieceSize)||0),
+    pieceCount:String(pieceCountOf(m)),pieceUnit:cleanPieceUnit(m.pieceUnit),pieceSize:String(pieceSizeOf(m)||1),
     vendorId:String(m.vendorId||''),repName:String(m.repName||''),repPhone:String(m.repPhone||'')});
   view.costAsk=null;
   render();
@@ -11526,18 +11642,32 @@ function matCommit(code){
   if(nBuy!==prevBuy){m.buy=nBuy;changed=true;msgs.push(m.name+' 매입단위 '+prevBuy+' → '+nBuy);}
   if(nUnit!==prevUnit){m.unit=nUnit;changed=true;msgs.push(m.name+' 사용단위 '+prevUnit+' → '+nUnit);}
   if(!ns&&!nc){
-    var pcN=Math.max(0,Math.round(Number(d.pieceCount)||0));
-    var psN=Math.max(0,round4(Number(d.pieceSize)||0));
-    var puN=String(d.pieceUnit||'').trim().slice(0,6);
+    var uNow=String(d.unit==null?'':d.unit).trim()||'개';
+    if(uNow==='u')uNow='U';
+    var psRaw=Number(d.pieceSize)||0;
+    if((uNow==='샷'||uNow==='U')&&!(psRaw>0)){
+      toast('1개당 용량 ('+uNow+')을 입력해 주세요.','warn');
+      return;
+    }
+    var pcN=Math.max(1,Math.round(Number(d.pieceCount)||0));
+    var psN=Math.max(0,round4(psRaw));
     var prevPC=Math.round(Number(m.pieceCount)||0),prevPS=round4(Number(m.pieceSize)||0),prevPU=String(m.pieceUnit||'');
+    var prevPrice0=Math.round(Number(m.price)||0),prevCap0=Number(m.cap)||0,prevStockDraft=Number(d.stock)||0;
+    var puClean=cleanPieceUnit(d.pieceUnit);
+    var puN=(puClean||(pcN>1?prevPU:'개')).slice(0,6);
     if(pcN!==prevPC||psN!==prevPS){
       m.pieceCount=pcN;m.pieceSize=psN;changed=true;
       var ps=packSizeOf(m,m.pieceCount,m.pieceSize);
       if(ps>0){
-        if(Math.abs(ps-(Number(m.cap)||0))>1e-9){redefinePack(m,ps,true);lotsChanged=true;msgs.push(m.name+' 1'+buyShort(m)+' = '+num(m.pieceCount,0)+pieceUnitOf(m)+' × '+num(m.pieceSize,2)+m.unit+' (총 '+num(m.cap,2)+m.unit+')');}
+        if(Math.abs(ps-(Number(m.cap)||0))>1e-9){redefinePack(m,ps,true);lotsChanged=true;msgs.push(m.name+' 1'+buyShort(m)+' = '+num(m.pieceCount,0)+' '+pieceUnitOf(m)+' × '+num(m.pieceSize,2)+m.unit+' (총 '+num(m.cap,2)+m.unit+')');}
       }else{
         msgs.push('낱개수와 개당 용량을 모두 입력하면 포함 용량이 자동 계산됩니다');
       }
+      /* 포함 용량 칸이 없어졌으므로 재정의된 cap 기준으로 초안의 cap·창고 재고(매입단위)·가격을 동기화(이중 환산·재고 감소 방지) */
+      d.cap=String(Number(m.cap)||0);
+      var __whOld=prevCap0>0?roundQty(whUnits(m.code)/prevCap0):0;
+      d.stock=(Math.abs(prevStockDraft-__whOld)<1e-9)?String(m.cap>0?roundQty(whUnits(m.code)/m.cap):0):String(roundQty(prevStockDraft*prevCap0/(m.cap||1),4));
+      if(digits(d.price)===prevPrice0)d.price=String(Math.round(Number(m.price)||0));
     }
     if(puN!==prevPU){m.pieceUnit=puN;changed=true;}
     if(!threeTier(m)){
@@ -13816,7 +13946,7 @@ function permAllowAct(act){
   if(act==='saveSale'||act==='pConfirmOpen'||act==='pConfirmCancel'||act==='pConfirmPay'||act==='pConfirmRateReset'||act==='pConfirmSave'||act==='pay'||act==='addProc'||act==='qtyInc'||act==='qtyDec'||act==='lineDel'||act==='saleTotalMode'||act==='saleCommReset'||act==='procQClear'||act==='salePeriod'||act==='salePrevDay'||act==='saleHistMore'||act==='saleHistLess'||act==='saleQsOpen'||act==='saleQsClose'||act==='saleQsQClear'||act==='saleQsClear'||act==='saleQsSave')return P.sales_input||P.sales_edit3||P.cost_view;
   if(act==='saleEdit'||act==='saleEditCancel'||act==='saleEditSave'||act==='saleEditPay'||act==='saleEditAddAg'||act==='saleEditDelAg'||act==='saleEditCommReset'||act==='saleEditAddLine'||act==='saleEditDelLine')return P.sales_edit3;
   if(act==='saveExp'||act==='expEdit'||act==='expEditPay'||act==='expEditDone'||act==='expPeriod'||act==='expPrevDay'||act==='expHistMore'||act==='expHistLess'||act==='expbAnalyze'||act==='expbClear'||act==='expbApply'||act==='expbSample')return P.hr_expense;
-  if(act==='saveBuy'||act==='matNewSave'||act==='matNewToggle'||act==='matNewCancel'||act==='matEdit'||act==='matEditDone'||act==='mvOpen'||act==='mvSave'||act==='mvClose'||act==='mvKind'||act==='mvSrc'||act==='cntApply'||act==='matPieceYes'||act==='matPiece'||act==='matPieceNo'||act==='poToggle'||act==='poIn'||act==='poOpen'||act==='buyQuickOpen'||act==='buyQuickClose'||act==='lotEdit'||act==='lotEditDone'||act==='costFixOpen'||act==='costAskYes'||act==='nStockFilter'||act==='nMatMore'||act==='nMatLess'||act==='stockPeriod'||act==='dspOpen'||act==='dspClose'||act==='dspLoc'||act==='dspSave'||act==='dspQClear'||act==='disposeUndo'||act==='disposeUndoBar')return P.stock_mgr;
+  if(act==='saveBuy'||act==='buyUnitMode'||act==='npStockMode'||act==='matNewSave'||act==='matNewToggle'||act==='matNewCancel'||act==='matEdit'||act==='matEditDone'||act==='mvOpen'||act==='mvSave'||act==='mvClose'||act==='mvKind'||act==='mvSrc'||act==='cntApply'||act==='matPieceYes'||act==='matPiece'||act==='matPieceNo'||act==='poToggle'||act==='poIn'||act==='poOpen'||act==='buyQuickOpen'||act==='buyQuickClose'||act==='lotEdit'||act==='lotEditDone'||act==='costFixOpen'||act==='costAskYes'||act==='nStockFilter'||act==='nMatMore'||act==='nMatLess'||act==='stockPeriod'||act==='dspOpen'||act==='dspClose'||act==='dspLoc'||act==='dspSave'||act==='dspQClear'||act==='disposeUndo'||act==='disposeUndoBar')return P.stock_mgr;
   if(act==='lotToggle'||act==='stockView')return P.stock_mgr||P.proc_edit;
   if(act==='procNewToggle'||act==='procNewCancel'||act==='procNewSave'||act==='procEdit'||act==='procMatAdd'||act==='procMatDel'||act==='procDraftPiece'||act==='procMatQuickAdd'||act==='procMatQuickClear'||act==='procMatQClear'||act==='prbOpen'||act==='prbClose'||act==='prbDownload'||act==='prbAnalyze'||act==='prbClear'||act==='prbApply'||act==='prbDup'||act==='prbSkipUnmatched'||act==='procHisAdd'||act==='procHisDel')return P.proc_edit;
   if(act==='nPushPending'||act==='nAddProc'||act==='nQtyInc'||act==='nQtyDec'||act==='nLineDel'||act==='nExtraAdd'||act==='nExtraDel'||act==='nCartClear'||act==='nProcQClear'||act==='nqsOpen'||act==='nqsClose'||act==='nqsQClear'||act==='nqsClear'||act==='nqsSave')return P.pending_input;
@@ -16084,6 +16214,7 @@ function matInOpen(code){
   view.form.buy.materialId=code;
   view.form.buy.cost=m.price;
   view.form.buy.costCode=code;
+  view.form.buy.unitMode='';
   if(!view.form.buy.date)view.form.buy.date=iso(today());
   render();
   var card=document.getElementById('purchaseCard');
@@ -16122,13 +16253,16 @@ function savePurchase(){
   }
   if(!m){fail('품목을 선택해 주세요.','buyMaterial');return;}
   if(!f.date){fail('입고일을 선택해 주세요.','buyDate');return;}
-  var packs=Number(f.packs)||0;
-  if(packs<=0){fail('구매 수량을 입력해 주세요.','buyQty');return;}
+  var rawQty=Number(f.packs)||0;
+  if(rawQty<=0){fail('구매 수량을 입력해 주세요.','buyQty');return;}
+  var buyMode=buyUnitMode(m),buyPc=pieceCountOf(m);
+  var packs=(buyMode==='piece')?(buyPc>0?rawQty/buyPc:rawQty):rawQty;
   var cost=Math.round(Number(f.cost)||0);
-  if(cost<=0){fail('이번 구매 개당 매입가를 입력해 주세요.','buyCost');return;}
+  if(cost<=0){fail('이번 구매 매입가를 입력해 주세요.','buyCost');return;}
   ensureLots(m);
   var bloc=f.loc==='nurse'?'nurse':'wh';
-  var lot=makeLot(m,packs,cost,f.date,f.note,bloc);
+  /* 낱개 입력이면 낱개 × 개당 용량으로 qtyUnits 정확 환산 */
+  var lot=(buyMode==='piece')?makeLotPieces(m,rawQty,cost,f.date,f.note,bloc):makeLot(m,packs,cost,f.date,f.note,bloc);
   db.lots.push(lot);
   m.price=cost;
   syncStock(m.code);
@@ -16138,7 +16272,7 @@ function savePurchase(){
   if(v){
     var amt=Math.round(packs*cost);
     var settle=f.settle==='즉시 완납'?'즉시 완납':'외상';
-    var vnote=String(f.note||'').trim()||(m.name+' '+num(packs,0)+m.buy+' 입고');
+    var vnote=String(f.note||'').trim()||(m.name+' '+(buyMode==='piece'?('낱개 '+num(rawQty,4)+' 입고'):(num(packs,2)+m.buy+' 입고')));
     db.vendorTxns.push({id:uid(),ts:Date.now(),vendorId:v.id,date:lot.date,type:'purchase',amount:amt,
       method:settle,note:vnote,lotId:lot.id});
     if(settle==='즉시 완납'){
@@ -16150,7 +16284,8 @@ function savePurchase(){
   }
   f.packs='1';f.note='';f.cost=cost;f.costCode=m.code;
   render();
-  toast(m.name+' '+(bloc==='nurse'?'간호팀 직입고':'창고 입고')+' '+packVol(m,lot.packCount)+' · 사용단위 원가 '+num(lot.unitCost,2)+'원/'+m.unit+vmsg,'ok');
+  var qmsg=(buyMode==='piece'&&buyPc>1)?('낱개 '+num(rawQty,4)+' ('+num(packs,2)+'매입단위)'):packVol(m,lot.packCount);
+  toast(m.name+' '+(bloc==='nurse'?'간호팀 직입고':'창고 입고')+' '+qmsg+' · 사용단위 원가 '+num(lot.unitCost,2)+'원/'+m.unit+vmsg,'ok');
 }
 function addAgency(){
   var nEl=document.getElementById('agName'),rEl=document.getElementById('agRate'),err=document.getElementById('agErr');
@@ -18052,6 +18187,7 @@ function onClick(e){
     case 'matNewToggle': if(view.newMatOpen)matNewClose();else matNewOpenForm(); break;
     case 'matNewCancel': matNewClose(); break;
     case 'matNewSave': saveNewMat(); break;
+    case 'npStockMode': { var __nsm=view.form.newMat||(view.form.newMat=blankNewMat()); __nsm.stockMode=el.getAttribute('data-v')==='pack'?'pack':'piece'; render(); break; }
     case 'procNewToggle': if(view.newProcOpen)procNewClose();else procNewOpen(''); break;
     case 'procNewCancel': procNewClose(); break;
     case 'procNewSave': saveNewProc(); break;
@@ -18119,6 +18255,7 @@ function onClick(e){
     case 'lotToggle': view.openLots[code]=!view.openLots[code]; render(); break;
     case 'saveBuy': savePurchase(); break;
     case 'buyLoc': view.form.buy.loc=el.getAttribute('data-v')==='nurse'?'nurse':'wh'; render(); break;
+    case 'buyUnitMode': view.form.buy.unitMode=el.getAttribute('data-v')==='pack'?'pack':'piece'; render(); break;
     case 'buySettle': view.form.buy.settle=el.getAttribute('data-v')==='즉시 완납'?'즉시 완납':'외상'; render(); break;
     case 'buyPay': view.form.buy.buyPay=el.getAttribute('data-v'); render(); break;
     case 'vPeriod': setVendPeriod(el.getAttribute('data-v')); break;
@@ -18513,11 +18650,11 @@ function onInput(e){
   }
   if(id==='prDefVol'){procDraft().defVol=String(t.value==null?'':t.value);updateProcCost();return;}
   if(id==='npCat'){view.form.newMat.cat=t.value;return;}
-  if(id==='npBuy'){view.form.newMat.buy=t.value;updateNewMatPreview();return;}
-  if(id==='npUnit'){view.form.newMat.unit=t.value;updateNewMatPreview();return;}
+  if(id==='npBuy'){view.form.newMat.buy='개';updateNewMatPreview();return;}
+  if(id==='npUnit'){var __npU=String(t.value||'').trim()||'개';if(__npU==='u')__npU='U';view.form.newMat.unit=__npU;updateNewMatPreview();return;}
   if(id==='npCount'){view.form.newMat.pieceCount=t.value;updateNewMatPreview();return;}
   if(id==='npSize'){view.form.newMat.pieceSize=t.value;updateNewMatPreview();return;}
-  if(id==='npPieceUnit'){view.form.newMat.pieceUnit=t.value;updateNewMatPreview();return;}
+  if(id==='npPieceUnit'){var __npPU=String(t.value||'').replace(/[0-9]/g,'');if(t.value!==__npPU)t.value=__npPU;view.form.newMat.pieceUnit=__npPU;updateNewMatPreview();return;}
   if(id==='npPrice'){
     var npd=String(t.value||'').replace(/[^0-9]/g,'');
     view.form.newMat.price=npd;
@@ -18526,7 +18663,7 @@ function onInput(e){
     return;
   }
   if(id==='npSafe'){view.form.newMat.safe=t.value;return;}
-  if(id==='npStock'){view.form.newMat.stock0=t.value;return;}
+  if(id==='npStock'){view.form.newMat.stock0=t.value;updateNewMatPreview();return;}
   if(id==='procStockQ'){view.procQ2=t.value;refreshProcList();return;}
   if(id==='buyCost'){
     var dbc=String(t.value||'').replace(/[^0-9]/g,'');
@@ -18716,6 +18853,7 @@ function onChange(e){
   if(id==='nsExempt'){view.form.newStaff.annualExempt=!!t.checked;return;}
   if(id==='npNoStock'){var __nm=view.form.newMat||(view.form.newMat=blankNewMat());__nm.noStock=!!t.checked;view.newMatErr='';render();return;}
   if(id==='npNoCost'){var __nm2=view.form.newMat||(view.form.newMat=blankNewMat());__nm2.noCost=!!t.checked;view.newMatErr='';render();return;}
+  if(id==='npUnit'){var __nmu=view.form.newMat||(view.form.newMat=blankNewMat());var __nmuV=String(t.value||'').trim()||'개';if(__nmuV==='u')__nmuV='U';__nmu.unit=__nmuV;view.newMatErr='';render();return;}
   if(id==='prNoMat'){
     var __npf=procDraft();__npf.noMat=!!t.checked;
     if(!__npf.noMat&&!__npf.mats.length)__npf.mats=[{item:'',qty:''}];
@@ -18860,7 +18998,7 @@ function onChange(e){
     updateReceipt();
     return;
   }
-  if(id==='buyMaterial'){view.form.buy.materialId=t.value;var bm=itemOf(t.value);if(bm){view.form.buy.cost=bm.price;view.form.buy.costCode=bm.code;}render();return;}
+  if(id==='buyMaterial'){view.form.buy.materialId=t.value;view.form.buy.unitMode='';var bm=itemOf(t.value);if(bm){view.form.buy.cost=bm.price;view.form.buy.costCode=bm.code;}render();return;}
   if(id==='buyDate'){view.form.buy.date=t.value;return;}
   if(id==='buyVendor'){view.form.buy.vendorId=t.value;render();return;}
   if(id==='npVendor'){view.form.newMat.vendorId=t.value;return;}
@@ -18959,7 +19097,24 @@ function onChange(e){
     var edm=view.edit,mcode=String(t.getAttribute('data-code')||''),mf=t.getAttribute('data-mat');
     if(!edm||edm.kind!=='mat'||String(edm.id)!==mcode||!edm.d)return;
     if(mf==='noStock'||mf==='noCost')edm.d[mf]=!!t.checked;
-    else edm.d[mf]=String(t.value==null?'':t.value);
+    else if(mf==='pieceUnit')edm.d.pieceUnit=cleanPieceUnit(t.value);
+    else if(mf==='pieceSize'){
+      edm.d.pieceSize=String(t.value==null?'':t.value);
+      var __mpc=Math.max(1,Math.round(Number(edm.d.pieceCount)||0)),__mps=Number(t.value)||0;
+      if(__mps>0)edm.d.cap=String(round4(__mpc*__mps));
+      return;
+    }else if(mf==='pieceCount'){
+      edm.d.pieceCount=String(t.value==null?'':t.value);
+      var __mpc2=Math.max(1,Math.round(Number(edm.d.pieceCount)||0)),__mps2=Number(edm.d.pieceSize)||0;
+      if(__mps2>0)edm.d.cap=String(round4(__mpc2*__mps2));
+      return;
+    }else if(mf==='unit'){
+      var __mu=String(t.value==null?'':t.value).trim()||'개';
+      if(__mu==='u')__mu='U';
+      edm.d.unit=__mu;
+      render();
+      return;
+    }else edm.d[mf]=String(t.value==null?'':t.value);
     return; /* 편집 초안만 바꾼다 — [완료] 눌러야 저장 */
   }
   if(t.hasAttribute&&t.hasAttribute('data-ag')){
