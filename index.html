@@ -3849,7 +3849,18 @@ function lineProcNoCost(l){
   if(!l)return false;
   if(l.noCost===true)return true;
   var p=l.code?procOf(l.code):null;
-  return !!(p&&procNoCost(p));
+  if(p)return procNoCost(p);
+  /* 코드가 시술 목록에 없는 예전 매출 줄은 시술명으로 대조(환산 이름·공백 무시) */
+  function nk(s){return String(s||'').replace(/\s+/g,'');}
+  var n1=nk(rankUnitName(l.name,Number(l.qty)||1)),n2=nk(l.name);
+  var list=db.procedures||[];
+  for(var i=0;i<list.length;i++){
+    var q=list[i];
+    if(!q||!procNoCost(q))continue;
+    var pq=nk(q.name);
+    if(pq&&(pq===n1||pq===n2))return true;
+  }
+  return false;
 }
 function rankData(r){
   var map={},arr=[];
