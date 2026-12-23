@@ -2798,7 +2798,25 @@ function onInput(e){
   var el = e && e.target;
   if (!el || !el.getAttribute) return;
   var k = el.getAttribute('data-draft');
-  if (k) state.drafts[k] = el.value;
+  if (k) {
+    state.drafts[k] = el.value;
+    /* 한 줄 메모(tm:/om:)와 코멘트 textarea(t:/o:)를 같은 값으로 동기화 */
+    try {
+      if (k.indexOf('tm:') === 0) {
+        var id1 = k.slice(3); state.drafts['t:' + id1] = el.value;
+        var ta1 = document.getElementById('cmt-' + id1); if (ta1 && ta1.value !== el.value) ta1.value = el.value;
+      } else if (k.indexOf('om:') === 0) {
+        var c1 = k.slice(3); state.drafts['o:' + c1] = el.value;
+        var ta2 = document.getElementById('ocmt-' + c1); if (ta2 && ta2.value !== el.value) ta2.value = el.value;
+      } else if (k.indexOf('t:') === 0) {
+        var id2 = k.slice(2); state.drafts['tm:' + id2] = el.value;
+        var mi1 = document.getElementById('tmemo-' + id2); if (mi1 && mi1.value !== el.value) mi1.value = el.value;
+      } else if (k.indexOf('o:') === 0) {
+        var c2 = k.slice(2); state.drafts['om:' + c2] = el.value;
+        var mi2 = document.getElementById('omemo-' + c2); if (mi2 && mi2.value !== el.value) mi2.value = el.value;
+      }
+    } catch (e2) {}
+  }
 }
 function onChange(e){
   var el = e && e.target;

@@ -16173,7 +16173,7 @@ function saveSale(){
   view.cart=[];
   f.name='';f.chart='';f.agencyId=defaultAgencyId();f.commRate='';f.totalMode='manual';f.total=0;f.totalEdited=false;f.split=false;f.paySplit=null;
   render();
-  var payTxt=f.split?salePayText(paySplit,payOut):payOut;
+  var payTxt=paySplit?salePayText(paySplit,payOut):payOut;
   var msg=!canViewCost()?('매출 저장 '+won(total)+'원 · '+payTxt):('매출 저장 '+won(total)+'원 · 재료원가 '+won(cost)+'원'+(fee?' · 카드수수료 '+won(fee):'')+(comm?' · 커미션 '+won(comm):''));
   if(shortMats.length)msg+=' · 재고부족 '+shortMats.slice(0,2).join(', ');
   if(low.length)msg+=' · 발주필요 '+low.slice(0,2).join(', ');
