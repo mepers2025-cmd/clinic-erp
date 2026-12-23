@@ -2547,8 +2547,10 @@ function loadAll(){
 function dataModeSet(v){try{localStorage.setItem(K.dataMode,String(v||''));}catch(e){}}
 function dataModeGet(){try{return String(localStorage.getItem(K.dataMode)||'');}catch(e){return '';}}
 var NURSE_SETTINGS_BASE=null; /* 마지막으로 서버/로드에서 확인한 settings — 간호팀은 nurseQuickProcs 키만 병합 허용 */
-function nurseSettingsMerge(incoming){
-  var base=(NURSE_SETTINGS_BASE&&typeof NURSE_SETTINGS_BASE==='object')?clone(NURSE_SETTINGS_BASE):{};
+function nurseSettingsMerge(incoming,baseOverride){
+  /* baseOverride: 클라우드 병합 저장 시 최신 서버 settings 를 기준으로 삼는다 */
+  var src=(baseOverride&&typeof baseOverride==='object')?baseOverride:NURSE_SETTINGS_BASE;
+  var base=(src&&typeof src==='object')?clone(src):{};
   base.nurseQuickProcs=(incoming&&Array.isArray(incoming.nurseQuickProcs))?incoming.nurseQuickProcs.slice():[];
   return base;
 }
@@ -7168,6 +7170,7 @@ function pendingCancel(id){
   db.pendingSales=(db.pendingSales||[]).filter(function(x){return x.id!==id;});
   if(view.confirmPendingId===id){view.confirmPendingId='';view.pconfirm=null;}
   save('pendingSales');
+  cloudFlushNow(); /* 수납 대기 변경은 데스크 화면에 바로 보여야 하므로 즉시 저장 */
   render();
   toast('수납 대기를 취소했습니다 · 차감된 재고를 복원했습니다','ok');
   return true;
@@ -7301,6 +7304,7 @@ function pConfirmSave(){
   db.pendingSales=(db.pendingSales||[]).filter(function(x){return x.id!==p.id;});
   view.confirmPendingId='';view.pconfirm=null;
   saveMany(['sales','pendingSales']);
+  cloudFlushNow(); /* 매출 확정은 다른 기기에 바로 보여야 하므로 800ms 디바운스 없이 즉시 저장 */
   render();
   toast('매출 확정 · '+won(total)+'원 · '+(pPaySplit?salePayText(pPaySplit,pay):pay)+' · '+nrec.agencyName,'ok');
   return true;
@@ -7668,6 +7672,7 @@ function nursePushPending(){
   db.pendingSales.push(rec);
   Object.keys(touched).forEach(function(code){var m=itemOf(code);if(m)syncStock(code);});
   saveMany(['lots','materials','pendingSales']);
+  cloudFlushNow(); /* 수납 대기는 데스크 화면에 바로 보여야 하므로 800ms 디바운스 없이 즉시 저장 */
   n.name='';n.chart='';n.memo='';n.cart=[];n.extras=[];n.procQ='';
   n.sub='queue';
   render();
@@ -15417,13 +15422,20 @@ function authSignOut(manual){
     authSessionClear();authClearLocalCache();
     try{location.reload();}catch(e){}
   };
-  if(token&&sbOk()&&manual){
-    auditLog('logout','auth','','로그아웃 · '+myEmail(),{}).then(function(){
-      return fetch(authBase()+'/logout',{method:'POST',headers:{'apikey':SB_KEY,'Authorization':'Bearer '+token}});
-    })['catch'](function(){}).then(fin,fin);
-  }else if(token&&sbOk()){
-    fetch(authBase()+'/logout',{method:'POST',headers:{'apikey':SB_KEY,'Authorization':'Bearer '+token}})['catch'](function(){}).then(fin,fin);
-  }else{fin();}
+  var proceed=function(){
+    if(token&&sbOk()&&manual){
+      auditLog('logout','auth','','로그아웃 · '+myEmail(),{}).then(function(){
+        return fetch(authBase()+'/logout',{method:'POST',headers:{'apikey':SB_KEY,'Authorization':'Bearer '+token}});
+      })['catch'](function(){}).then(fin,fin);
+    }else if(token&&sbOk()){
+      fetch(authBase()+'/logout',{method:'POST',headers:{'apikey':SB_KEY,'Authorization':'Bearer '+token}})['catch'](function(){}).then(fin,fin);
+    }else{fin();}
+  };
+  /* 대기 중인 클라우드 저장(디바운스·진행 중·미저장)이 있으면 최대 4초까지 끝낸 뒤 로그아웃·캐시 삭제·리로드한다 */
+  if(typeof cloudFlushNowWait==='function'){
+    try{cloudFlushNowWait(4000).then(proceed,proceed);return;}catch(e){}
+  }
+  proceed();
 }
 function authSessionExpired(){
   try{sessionStorage.setItem('meppers_erp_auth_msg','세션이 만료되었습니다. 다시 로그인해 주세요.');}catch(e){}
@@ -16601,6 +16613,12 @@ var cloudLast=null;            /* {kind:'load'|'save'|'error'|'loadfail', at, ms
 var cloudTimer=null;
 var cloudSaving=false;
 var cloudQueued=false;
+var cloudSaveWaiters=[];       /* 저장 종료(=로그아웃 전 플러시)를 기다리는 콜백 */
+var cloudErrToastAt=0,cloudErrToastMsg='';
+var CLOUD_POLL_MS=10000;       /* 다른 기기 변경 자동 반영 주기 */
+var CLOUD_POLL_STARTED=false;
+var cloudPollTimer=null;
+var cloudPolling=false;
 var cloudReady=false;          /* 부팅 정기(클라우드 조회/복원) 완료 전에는 자동 저장 금지 */
 var cloudSuppress=false;       /* 복원 중에는 save()가 있어도 클라우드로 되쏘지 않음 */
 var cloudBootState={initial:false,prevCode:''};
@@ -16662,6 +16680,72 @@ function cloudScheduleSave(){
   if(cloudTimer)clearTimeout(cloudTimer);
   cloudTimer=setTimeout(function(){cloudTimer=null;cloudSaveNow(false);},800);
 }
+/* 즉시 저장 플러시 — 수납 대기·매출 확정처럼 다른 기기에 바로 보여야 하는 핵심 저장용(800ms 디바운스 생략) */
+function cloudFlushNow(){
+  if(!cloudReady||cloudSuppress)return;
+  if(!sbOk()||!sbOnline())return;
+  if(cloudTimer){clearTimeout(cloudTimer);cloudTimer=null;}
+  cloudSaveNow(false);
+}
+function cloudSaveFlushWaiters(ok){
+  var ws=cloudSaveWaiters;cloudSaveWaiters=[];
+  for(var i=0;i<ws.length;i++){try{ws[i](ok);}catch(e){}}
+}
+/* 로그아웃·캐시 삭제·리로드 전에 대기 중인 클라우드 저장을 끝까지 기다린다(최대 timeoutMs 안전장치) */
+function cloudFlushNowWait(timeoutMs){
+  return new Promise(function(resolve){
+    if(!cloudReady||cloudSuppress||!sbOk()||!sbOnline()){resolve(false);return;}
+    if(!cloudTimer&&!cloudSaving&&!cloudQueued&&!cloudDirtyGet()){resolve(true);return;}
+    var done=false,t=null;
+    function fin(ok){
+      if(done)return;done=true;
+      if(t&&typeof clearTimeout==='function')clearTimeout(t);
+      t=null;resolve(ok);
+    }
+    cloudSaveWaiters.push(fin);
+    if(!cloudSaving){
+      if(cloudTimer){clearTimeout(cloudTimer);cloudTimer=null;}
+      cloudSaveNow(false);
+    }else cloudQueued=true;
+    if(!done&&timeoutMs>0&&typeof setTimeout==='function'){
+      t=setTimeout(function(){fin(false);},timeoutMs);
+    }
+  });
+}
+function cloudAfterSaveDone(){
+  if(cloudQueued||cloudTimer){
+    cloudQueued=false;
+    if(cloudTimer){clearTimeout(cloudTimer);cloudTimer=null;}
+    cloudSaveNow(false);
+    return;
+  }
+  cloudSaveFlushWaiters(true);
+}
+function cloudAfterSaveFail(){
+  var retry=cloudQueued||!!cloudTimer;
+  cloudQueued=false;
+  cloudSaveFlushWaiters(false);
+  if(retry&&cloudReady&&!cloudSuppress&&sbOk()&&sbOnline())cloudScheduleSave();
+}
+function cloudErrToast(msg){
+  var now=Date.now();
+  if(cloudErrToastMsg===msg&&cloudErrToastAt&&(now-cloudErrToastAt)<10000)return;
+  cloudErrToastMsg=msg;cloudErrToastAt=now;
+  try{toast('⚠️ 클라우드 저장 실패: '+msg+' · 잠시 후 다시 시도합니다','warn');}catch(e){}
+}
+/* 서버 최신 state 를 바탕으로, 이 역할이 저장 가능한 키(roleCanSave)만 로컬 값으로 덮어쓴다.
+   역할 밖 키(간호팀의 sales·vendorTxns 등)는 최신 서버 값을 그대로 유지해 guard_erp_state 42501 을 막는다. */
+function cloudMergeState(serverState,localState){
+  var out={};
+  if(serverState&&typeof serverState==='object')Object.keys(serverState).forEach(function(k){out[k]=serverState[k];});
+  var srvSettings=(serverState&&serverState.settings&&typeof serverState.settings==='object')?serverState.settings:null;
+  KEYS.forEach(function(k){
+    if(!roleCanSave(k))return; /* 이 역할이 저장할 수 없는 키는 최신 서버 값 유지 */
+    if(k==='settings'&&isNurse()){out.settings=nurseSettingsMerge((localState||{}).settings,srvSettings||{});return;}
+    if(localState&&Object.prototype.hasOwnProperty.call(localState,k))out[k]=localState[k];
+  });
+  return out;
+}
 function cloudSaveNow(manual){
   if(cloudTimer){clearTimeout(cloudTimer);cloudTimer=null;}
   if(!sbOk()){if(manual)toast('이 환경에서는 클라우드 동기화를 쓸 수 없습니다 (기기 저장만 동작)','warn');return;}
@@ -16669,10 +16753,17 @@ function cloudSaveNow(manual){
   if(cloudSaving){cloudQueued=true;if(manual)toast('☁️ 클라우드에 저장 중입니다…','ok');return;}
   var code=portalCode();
   var nowIso=new Date().toISOString();
-  var row={clinic_code:code,state:cloudStateObj(),updated_at:nowIso};
+  var outState=null;
   cloudSaving=true;
   if(manual)toast('☁️ 클라우드 장부 저장 중…','ok');
-  sbRest('POST',CLOUD_TABLE+'?on_conflict=clinic_code',[row],'resolution=merge-duplicates,return=representation').then(function(res){
+  /* 서버 최신 row 를 먼저 읽어 역할별로 안전하게 병합한 뒤 저장한다 */
+  cloudLoadRow(code).then(function(rows){
+    var serverRow=(rows&&rows[0])||null;
+    var localState=cloudStateObj();
+    outState=(serverRow&&serverRow.state&&typeof serverRow.state==='object')?cloudMergeState(serverRow.state,localState):localState;
+    var row={clinic_code:code,state:outState,updated_at:nowIso};
+    return sbRest('POST',CLOUD_TABLE+'?on_conflict=clinic_code',[row],'resolution=merge-duplicates,return=representation');
+  }).then(function(res){
     cloudSaving=false;
     var got=(res&&res[0])||null;
     var ts=(got&&got.updated_at)?String(got.updated_at):nowIso;
@@ -16681,16 +16772,17 @@ function cloudSaveNow(manual){
     cloudLocalTsSet(ts);
     cloudLast={kind:'save',at:ts};
     if(isNurse()&&got&&got.state&&got.state.settings){try{NURSE_SETTINGS_BASE=clone(got.state.settings);}catch(e){}}
-    if(manual)toast('☁️ 클라우드 장부 저장 완료 · '+cloudStateCount(row.state),'ok');
+    if(manual)toast('☁️ 클라우드 장부 저장 완료 · '+cloudStateCount(outState),'ok');
     cloudRenderSettings();
-    if(cloudQueued){cloudQueued=false;cloudSaveNow(false);}
-  }).catch(function(e){
+    cloudAfterSaveDone();
+  })['catch'](function(e){
     cloudSaving=false;
-    var msg=String(e&&e.message||e||'');
+    var msg=String((e&&e.message)||e||'');
     cloudLast={kind:'error',at:new Date().toISOString(),msg:msg.slice(0,80)};
     cloudRenderSettings();
+    cloudErrToast(msg);
     if(manual)toast('클라우드 저장 실패: '+msg,'warn');
-    if(cloudQueued){cloudQueued=false;cloudScheduleSave();}
+    cloudAfterSaveFail();
   });
 }
 function cloudApplyState(st,updatedAt){
@@ -16722,6 +16814,116 @@ function cloudApplyState(st,updatedAt){
 function cloudLoadRow(code){
   return sbRest('GET',CLOUD_TABLE+'?clinic_code=eq.'+encodeURIComponent(code)+'&select=clinic_code,state,updated_at');
 }
+/* ---------- 다른 기기 변경 자동 반영(10초 폴링 + 창 복귀 시) ---------- */
+function cloudPendingCount(list){
+  try{return ((list||db.pendingSales||[]).length)||0;}catch(e){return 0;}
+}
+function cloudPendingNotify(added){
+  if(!(added>0))return;
+  if(isAdmin()||isDesk()||isNurse()){
+    try{toast('🔔 새 수납 대기 '+added+'건이 도착했습니다','ok');}catch(e){}
+  }
+}
+/* 사용자가 모달·편집 드래프트·진료실 차트를 입력 중이면 전체 다시 그리기를 피한다 */
+function cloudInputBusy(){
+  try{
+    var keys=['confirmPendingId','edit','saleEdit','newMatOpen','newProcOpen','buyOpen','mNew','mPwReset','move','dsp','prb','costAsk','poM','leaveNegAsk','apprAsk','pieceAsk','remAsk','otAsk','vendEdit','fixConf','commSettle','mealEdit','splitOpen','cloudSaveAsk'];
+    for(var i=0;i<keys.length;i++){if(view[keys[i]])return true;}
+    if(view.rem&&view.rem.open)return true;
+    if(view.crm&&view.crm.open)return true;
+    if(view.wiz&&view.wiz.open)return true;
+    if(view.att&&(view.att.edit||view.att.adj||(view.att.add&&view.att.add.open)))return true;
+    if(view.vend&&view.vend.free)return true;
+    var n=view.nurse;
+    if(n&&((n.cart&&n.cart.length)||(n.extras&&n.extras.length)||String(n.name||'').trim()||String(n.chart||'').trim()||String(n.memo||'').trim()||n.qsOpen))return true;
+    if(view.tab==='sales'){
+      var f=view.form&&view.form.sale;
+      if(f&&(String(f.name||'').trim()||String(f.chart||'').trim()||(view.cart&&view.cart.length)))return true;
+      if(view.salesMode==='daily'&&view.daily){
+        var d=view.daily,has=false;
+        if(String(d.note||'').trim())has=true;
+        if(d.counts)Object.keys(d.counts).forEach(function(k){if(Number(d.counts[k])>0)has=true;});
+        if(d.pay)Object.keys(d.pay).forEach(function(k){if(Number(d.pay[k])>0)has=true;});
+        if(has)return true;
+      }
+      if(view.salesMode==='bulk'&&view.bulk&&String(view.bulk.text||'').trim())return true;
+    }
+    if(view.tab==='expenses'){
+      var fe=view.form&&view.form.exp;
+      if(fe&&(String(fe.memo||'').trim()||Number(fe.amount)>0))return true;
+    }
+  }catch(e){}
+  return false;
+}
+/* 입력 중일 때는 수납 대기 목록만 먼저 갱신 — 화면 전체를 다시 그리지 않는다(전체 반영은 다음 폴링에서) */
+function cloudPollPendingOnly(st,added){
+  if(!st||typeof st!=='object'||!Array.isArray(st.pendingSales))return;
+  cloudSuppress=true;
+  try{
+    db.pendingSales=normalize('pendingSales',st.pendingSales);
+    try{localStorage.setItem(K.pendingSales,JSON.stringify(db.pendingSales));}catch(e){}
+  }finally{cloudSuppress=false;}
+  try{
+    var pq=document.getElementById('pendingQueue');
+    if(pq&&typeof pendingQueueCard==='function'){
+      var html=pendingQueueCard(),tmp=document.createElement('div');
+      tmp.innerHTML=html;
+      var fresh=tmp.firstElementChild||tmp.firstChild;
+      if(fresh&&pq.parentNode)pq.parentNode.replaceChild(fresh,pq);
+      else if(typeof pq.outerHTML==='string')pq.outerHTML=html;
+    }
+  }catch(e){}
+  cloudPendingNotify(added);
+}
+function cloudPollApplyFull(cts){
+  var code=portalCode();
+  return cloudLoadRow(code).then(function(rows){
+    var row=(rows&&rows[0])||null;
+    if(!row||!row.state)return false;
+    if(cloudSaving||cloudTimer||cloudDirtyGet())return false; /* 그 사이 사용자가 수정함 → 다음 폴링에 */
+    var before=cloudPendingCount(),incoming=0;
+    try{incoming=(row.state.pendingSales||[]).length;}catch(e){}
+    var added=incoming-before;
+    var ts=String(row.updated_at||cts||'');
+    if(cloudInputBusy()){cloudPollPendingOnly(row.state,added);return true;}
+    if(cloudApplyState(row.state,ts)){
+      cloudLast={kind:'load',at:ts};
+      cloudRenderSettings();
+      render();
+      cloudPendingNotify(added);
+      return true;
+    }
+    return false;
+  });
+}
+function cloudPollTick(){
+  if(!AUTH.session||!AUTH.ready||!cloudReady)return;
+  if(cloudPolling||cloudSaving||cloudTimer||cloudDirtyGet())return;
+  if(!sbOk()||!sbOnline())return;
+  try{if(typeof document!=='undefined'&&document&&document.hidden)return;}catch(e){}
+  var code=portalCode();
+  if(!code)return;
+  cloudPolling=true;
+  return sbRest('GET',CLOUD_TABLE+'?clinic_code=eq.'+encodeURIComponent(code)+'&select=updated_at').then(function(rows){
+    var row=(rows&&rows[0])||null;
+    var cts=(row&&row.updated_at)?String(row.updated_at):'';
+    if(!cts)return false;
+    var lts=cloudTsGet()||cloudLocalTsGet()||'';
+    if(lts&&!(Date.parse(cts)>Date.parse(lts)))return false; /* 서버가 더 최신이 아니면 반영 안 함 */
+    if(cloudSaving||cloudTimer||cloudDirtyGet())return false;
+    return cloudPollApplyFull(cts);
+  }).then(function(r){cloudPolling=false;return r;},function(){cloudPolling=false;return false;});
+}
+function cloudStartPoll(){
+  if(CLOUD_POLL_STARTED)return;
+  CLOUD_POLL_STARTED=true;
+  try{if(typeof setInterval==='function')cloudPollTimer=setInterval(cloudPollTick,CLOUD_POLL_MS);}catch(e){}
+  try{
+    if(typeof document!=='undefined'&&document&&typeof document.addEventListener==='function'){
+      document.addEventListener('visibilitychange',function(){try{if(!document.hidden)cloudPollTick();}catch(e){}});
+    }
+  }catch(e){}
+}
 function cloudBootInit(){
   try{
     var mat=localStorage.getItem(K.materials),sal=localStorage.getItem(K.sales);
@@ -16733,7 +16935,7 @@ function cloudAutoLoad(){
   var q=clinicQueryParam();
   cloudBootState.codeChanged=!!(q&&q!==cloudBootState.prevCode);
   cloudReady=false;cloudSuppress=true;
-  if(!sbOk()||!sbOnline()){cloudSuppress=false;cloudReady=true;return;}
+  if(!sbOk()||!sbOnline()){cloudSuppress=false;cloudReady=true;cloudStartPoll();return;}
   var code=portalCode();
   cloudLoadRow(code).then(function(rows){
     var row=(rows&&rows[0])||null;
@@ -16757,10 +16959,12 @@ function cloudAutoLoad(){
     }else{
       cloudRenderSettings();
     }
+    cloudStartPoll();
   }).catch(function(e){
     cloudReady=true;cloudSuppress=false;
     cloudLast={kind:'loadfail',at:new Date().toISOString(),msg:String(e&&e.message||e||'').slice(0,80)};
     cloudRenderSettings();
+    cloudStartPoll();
   });
 }
 function cloudLoadManual(){
@@ -16778,6 +16982,7 @@ function cloudLoadManual(){
       cloudLast={kind:'load',at:cts};
       renderSettings();render();
       toast('🏥 클라우드 장부 불러옴','ok');
+      cloudStartPoll();
     }else{
       toast('클라우드 장부를 읽지 못했습니다','warn');
     }
@@ -16805,6 +17010,7 @@ function cloudSwitchClinic(){
         cloudLast={kind:'load',at:cts};
         renderSettings();render();
         toast('🏥 클라우드 장부 불러옴','ok');
+        cloudStartPoll();
         return;
       }
     }
@@ -17112,6 +17318,7 @@ function saveSale(){
     saveMany(['lots','materials']);
   }
   save('sales');
+  cloudFlushNow(); /* 매출 저장은 다른 기기에 바로 보여야 하므로 800ms 디바운스 없이 즉시 저장 */
   view.cart=[];
   f.name='';f.chart='';f.agencyId=defaultAgencyId();f.commRate='';f.totalMode='manual';f.total=0;f.totalEdited=false;f.split=false;f.paySplit=null;
   render();
