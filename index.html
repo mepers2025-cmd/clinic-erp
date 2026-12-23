@@ -2268,6 +2268,8 @@ function normalize(k,v){
       p.item=String(p.item==null?'':p.item).trim();
       /* 재료 없이 등록(재고·원가 미관리) 플래그 보존 */
       if(p.noMat===true||p.noMat==='true'||p.noMat===1)p.noMat=true;else delete p.noMat;
+      /* 원가 관리안함(원가 0원이 정상) 플래그 보존 — 마감 체크리스트 '원가 0원 시술'에서 제외 */
+      if(p.noCost===true||p.noCost==='true'||p.noCost===1)p.noCost=true;else delete p.noCost;
       /* 1회 기본 용량 — 예전 저장본에는 없다. 표준표가 1회 기본을 알고 있으면 그 값으로 매운다 */
       if(p.defVol==null){
         var sd=seedProcByCode(p.code);
@@ -2953,7 +2955,11 @@ function fifoUnitCost(code){
   for(var i=0;i<ls.length;i++){
     if((Number(ls[i].remainingUnits)||0)>0.0000001)return Number(ls[i].unitCost)||0;
   }
-  return Number(ls[ls.length-1].unitCost)||0;
+  var lastU=Number(ls[ls.length-1].unitCost)||0;
+  if(lastU>0)return lastU;
+  /* 재고가 모두 소진된 0원 로트뿐이면 품목 최근 매입가 기준 단가로 폴백 */
+  var fb=unitCost(itemOf(code));
+  return fb>0?fb:0;
 }
 /* ---------- Phase 2.2: 원가 미입력 감지 (재고 > 0 인데 FIFO 단가·매입가 0원) ---------- */
 function matHasStockUnits(m){
@@ -9643,7 +9649,7 @@ function procStockSection(){
 }
 /* ---------- 새 시술 추가 · 수정 폼 (다중 재료 · 재료 없이 등록) ---------- */
 function blankNewProc(){
-  return {code:'',name:'',cat:'',price:'',sub:'',noMat:false,mats:[{item:'',qty:'',q:''}],priceHistory:[]};
+  return {code:'',name:'',cat:'',price:'',sub:'',noMat:false,noCost:false,mats:[{item:'',qty:'',q:''}],priceHistory:[]};
 }
 function procDraft(){
   if(!view.form.newProc)view.form.newProc=blankNewProc();
@@ -9659,7 +9665,7 @@ function procEditDraft(p){
   var ph=(Array.isArray(p.priceHistory)?p.priceHistory:[]).map(function(h){return {effectiveDate:String(h&&h.effectiveDate||''),price:String(Number(h&&h.price)||0),memo:String(h&&h.memo||'')};});
   return {code:p.code,name:p.name||'',cat:p.cat||'',price:String(Number(p.price)||0),sub:String(Number(p.sub)||0),
     defVol:(Number(p.defVol)>0?String(p.defVol):''),
-    noMat:!ms.length,mats:rows,priceHistory:ph};
+    noMat:!ms.length,noCost:!!p.noCost,mats:rows,priceHistory:ph};
 }
 function procNewOpen(code){
   view.stockView='procs';
@@ -9946,7 +9952,9 @@ function procNewCard(){
    +(edit?'<label class="fld span2"><span>1회 기본 용량'+(pieceIt?' ('+esc(pieceIt.unit)+')':'')+' (선택 · 비우면 기준용량 전체)</span><input type="number" step="any" min="0" id="prDefVol" value="'+esc(f.defVol||'')+'" placeholder="예: 600"></label>':'')
    +'</div>'
    +(isNurse()?'':procHisSectionHTML())
-   +'<div class="npchk one"><label class="'+(nm?'on':'')+'"><input type="checkbox" id="prNoMat"'+(nm?' checked':'')+'><span>'+(isNurse()?'재료 없이 등록 (재고 미관리)':'재고·원가 미관리 (재료 없이 등록)')+'</span></label></div>'
+   +'<div class="npchk'+(isNurse()?' one':'')+'"><label class="'+(nm?'on':'')+'"><input type="checkbox" id="prNoMat"'+(nm?' checked':'')+'><span>'+(isNurse()?'재료 없이 등록 (재고 미관리)':'재고·원가 미관리 (재료 없이 등록)')+'</span></label>'
+   +(!isNurse()?('<label class="'+(f.noCost?'on':'')+'" title="상담료·진찰료·기본관리처럼 원가 0원이 정상인 시술 — 마감 체크리스트 제외"><input type="checkbox" id="prNoCost" data-pe="noCost"'+(f.noCost?' checked':'')+'><span>원가 관리안함 (0원 정상)</span></label>'):'')
+   +'</div>'
    +(!nm?('<div class="prm-rows">'+(matRows||'')+'</div>'
      +'<div class="prm-add" style="display:flex;gap:6px;flex-wrap:wrap"><button class="mini plus" type="button" data-act="procMatAdd">＋ 빈 재료 행 추가</button>'
      +(edit&&pieceVol>0?'<button class="mini" type="button" data-act="procDraftPiece" data-i="0" data-add="'+pieceVol+'">＋ 1'+esc(pieceUnitOf(pieceIt))+' ('+num(pieceVol,2)+esc(pieceIt.unit)+' 늘리기)</button>':'')
@@ -9960,7 +9968,8 @@ function procNewCard(){
    +'<p class="err" id="prErr">'+esc(view.newProcErr||'')+'</p>'
    +'<datalist id="prCatList">'+catOpts+'</datalist>'
    +'<p class="note">'+(edit?('코드 '+esc(f.code)+' · '):'코드는 기존 시술·품목과 겹치지 않게 자동으로 붙습니다 · ')
-   +'분류는 목록에서 고르거나 새로 입력해도 됩니다. 재료의 1회 소모량은 품목 사용단위(개·샷·U 등) 기준입니다.</p>'
+   +'분류는 목록에서 고르거나 새로 입력해도 됩니다. 재료의 1회 소모량은 품목 사용단위(개·샷·U 등) 기준입니다.'
+   +(!isNurse()?' 상담료·진찰료·기본관리처럼 원가 0원이 정상인 시술은 <b>원가 관리안함</b>을 체크하면 마감 전 점검의 \'원가 0원 시술\'에서 빠집니다.':'')+'</p>'
    +'</div>';
 }
 function saveNewProc(){
@@ -9987,6 +9996,7 @@ function saveNewProc(){
   }
   var cat=String(f.cat||'').trim().slice(0,20);
   var noMat=!!f.noMat;
+  var noCost=!!f.noCost;
   var mats=[];
   if(!noMat){
     var seen={};
@@ -10011,7 +10021,7 @@ function saveNewProc(){
   if(editCode){
     var p=procOf(editCode);
     if(!p){view.newProcEditCode='';fail('수정할 시술을 찾을 수 없습니다. 다시 골라 주세요.','prName');return false;}
-    p.name=name;if(!isNurse()){p.price=price;p.sub=sub;if(phRes.list.length)p.priceHistory=phRes.list;else delete p.priceHistory;}
+    p.name=name;if(!isNurse()){p.price=price;p.sub=sub;if(phRes.list.length)p.priceHistory=phRes.list;else delete p.priceHistory;if(noCost)p.noCost=true;else delete p.noCost;}
     if(cat)p.cat=cat;else delete p.cat;
     p.item=mats.length?mats[0].item:'';
     p.qty=mats.length?mats[0].qty:0;
@@ -10029,6 +10039,7 @@ function saveNewProc(){
   var np={code:code,name:name,price:price,item:mats.length?mats[0].item:'',qty:mats.length?mats[0].qty:0,sub:sub,defVol:0};
   if(phRes.list.length)np.priceHistory=phRes.list;
   if(cat)np.cat=cat;
+  if(!isNurse()&&noCost)np.noCost=true;
   if(mats.length)np.mats=mats;else np.noMat=true;
   db.procedures.unshift(np);
   save('procedures');
@@ -11929,7 +11940,7 @@ function matCommit(code){
   var d=e.d||{};
   var prevNS=matNoStock(m),prevNC=matNoCost(m);
   var ns=!!d.noStock,nc=!!d.noCost;
-  var changed=false,lotsChanged=false,msgs=[];
+  var changed=false,lotsChanged=false,salesChanged=false,msgs=[];
   if(ns!==prevNS){m.noStock=ns;if(!ns){try{syncStock(m.code);}catch(x){}}changed=true;msgs.push(m.name+(ns?' 재고 관리 안 함 — 입고·매출 재고 차감을 건너뜁니다':' 재고 관리함 — 매출 시 재고를 차감합니다'));}
   if(nc!==prevNC){m.noCost=nc;changed=true;msgs.push(m.name+(nc?' 원가 관리 안 함 — 재료원가 0원으로 계산합니다':' 원가 관리함 — 매입가·로트 단가로 계산합니다'));}
   /* 매입단위·사용단위 직접 변경 — 표시 기준이 바뀔 뿐 수량(용량) 계산은 그대로 */
@@ -11991,8 +12002,23 @@ function matCommit(code){
         toast('재고가 있는 품목의 최근 매입가를 0원으로 저장하려면 확인이 필요합니다','warn');
         return;
       }
+      var prevPriceNow=Math.round(Number(m.price)||0);
       m.price=npr;changed=true;
       msgs.push(m.name+(ns?' 1회 원가 '+won(m.price)+'원':' 최근 매입가 '+won(m.price)+'원 · 새 입고 기본값에 반영'));
+      /* 0→양수로 바뀌면 재고가 남은 0원 로트에 단가를 연결해 procCost·체크리스트에 바로 반영 */
+      if(prevPriceNow<=0&&npr>0){
+        var zcap=(Number(m.cap)>0)?Number(m.cap):1,zLots=0;
+        (db.lots||[]).forEach(function(l){
+          if(!l||l.materialId!==m.code)return;
+          if((Number(l.remainingUnits)||0)<=0.0000001)return;
+          if(Number(l.unitCost)>0||Number(l.packCost)>0)return;
+          l.packCost=Math.round(npr);
+          l.unitCost=round4(npr/zcap);
+          lotsChanged=true;zLots++;
+          if(syncSaleCostsForLot(l))salesChanged=true;
+        });
+        if(zLots)msgs.push(m.name+' 0원 로트 '+zLots+'건에 단가 반영');
+      }
     }
   }
   var safeN=Math.max(0,Number(d.safe)||0);
@@ -12006,12 +12032,72 @@ function matCommit(code){
   if(vid!==String(m.vendorId||'')){m.vendorId=vid;changed=true;}
   var rn=String(d.repName||'').trim(),rp=String(d.repPhone||'').trim();
   if(rn!==String(m.repName||'')||rp!==String(m.repPhone||'')){m.repName=rn;m.repPhone=rp;changed=true;}
-  if(changed)saveMany(lotsChanged?['lots','materials']:['materials']);
+  if(changed)saveMany(salesChanged?['lots','materials','sales']:(lotsChanged?['lots','materials']:['materials']));
   if(changed){try{portalCleanupPendingOrders([m.code]);}catch(x){}}
   view.edit=null;view.costAsk=null;render();
   if(!changed){toast('변경된 내용이 없습니다','warn');return;}
   toast(msgs.length?msgs.join(' · '):(m.name+' 수정 저장'),'ok');
   if(lotsChanged&&matCostMissing(m))toast(m.name+' 원가 미입력 — 재고 조정 로트가 0원 단가로 생성될 수 있습니다. 로트 단가를 입력해 주세요.','warn');
+}
+/* 0원 로트에 단가를 입력하면 — 이미 그 로트를 0원으로 차감해 둔 기존 매출의
+   lotConsumptions(unitCost·cost)와 매출 원가(s.cost)·마진(s.margin)을 새 단가로 다시 계산한다.
+   c.noCost(원가 관리안함 품목에서 차감된 기록)는 건드리지 않는다. */
+function syncSaleCostsForLot(lot){
+  if(!lot||!lot.id)return 0;
+  var uc=Number(lot.unitCost)||0;
+  if(!(uc>0))return 0;
+  var n=0;
+  (db.sales||[]).forEach(function(s){
+    if(!s||!Array.isArray(s.lotConsumptions)||!s.lotConsumptions.length)return;
+    var hit=false,saleDelta=0,queues={};
+    s.lotConsumptions.forEach(function(c){
+      if(!c||!c.lotId)return;
+      var mid=String(c.materialId||''),delta=0;
+      if(String(c.lotId)===String(lot.id)&&!c.noCost&&!(Number(c.unitCost)>0)){
+        var units=Number(c.units)||0;
+        if(units>0){
+          var oldC=Number(c.cost)||0;
+          c.unitCost=round4(uc);
+          c.cost=Math.round(units*uc);
+          delta=c.cost-oldC;
+          saleDelta+=delta;
+          hit=true;
+        }
+      }
+      if(mid){if(!queues[mid])queues[mid]=[];queues[mid].push({units:Number(c.units)||0,delta:delta});}
+    });
+    if(!hit)return;
+    if(saleDelta)s.cost=Math.max(0,Math.round((Number(s.cost)||0)+saleDelta));
+    /* 줄별 원가도 같은 품목의 소모 순서(로트 FIFO)대로 몫을 나눠 반영 */
+    if(Array.isArray(s.lines)&&s.lines.length){
+      s.lines.forEach(function(l){
+        if(!l)return;
+        var usage=[];
+        var p=l.code?procOf(l.code):null;
+        if(p)usage=procLineMatUnits(p,Number(l.qty)||1,(procHasVol(p)?lineVolOf(l,p):0),false);
+        else if(l.matCode)usage=[{item:String(l.matCode),units:roundQty((Number(l.useUnits)||0)*(Number(l.qty)||1))}];
+        var add=0;
+        usage.forEach(function(ux){
+          if(!ux||!(ux.units>0))return;
+          var qq=queues[String(ux.item)];
+          if(!qq)return;
+          var need=Number(ux.units)||0,i=0;
+          while(need>1e-9&&i<qq.length){
+            var spent=qq[i].spent||0;
+            if(spent>=qq[i].units-1e-9){i++;continue;}
+            var take=Math.min(need,qq[i].units-spent);
+            if(qq[i].units>0&&qq[i].delta)add+=qq[i].delta*take/qq[i].units;
+            qq[i].spent=spent+take;need-=take;
+            if(qq[i].spent>=qq[i].units-1e-9)i++;
+          }
+        });
+        if(add)l.cost=Math.max(0,Math.round((Number(l.cost)||0)+add));
+      });
+    }
+    s.margin=Math.round((Number(s.total)||0)-(Number(s.cost)||0)-(Number(s.fee)||0)-(s.commission!=null?(Number(s.commission)||0):saleCommOf(s)));
+    n++;
+  });
+  return n;
 }
 function lotCommit(lotId){
   var e=view.edit;if(!e||e.kind!=='lot'||String(e.id)!==String(lotId))return;
@@ -12027,9 +12113,10 @@ function lotCommit(lotId){
   lot.packCost=Math.round(pc);
   lot.unitCost=round4(pc/Math.max(capPack,0.000001));
   if(!(Number(m.price)>0))m.price=Math.round(pc);
-  saveMany(['lots','materials']);
+  var linkedSales=syncSaleCostsForLot(lot);
+  saveMany(['lots','materials','sales']);
   view.edit=null;render();
-  toast(m.name+' 로트 단가 입력 · '+won(Math.round(pc))+'원/1'+buyShort(m)+' → '+num(lot.unitCost,2)+'원/'+m.unit,'ok');
+  toast(m.name+' 로트 단가 입력 · '+won(Math.round(pc))+'원/1'+buyShort(m)+' → '+num(lot.unitCost,2)+'원/'+m.unit+(linkedSales?' · 기존 매출 '+linkedSales+'건 원가 반영':''),'ok');
 }
 function costFixOpen(code){
   var m=itemOf(code);
@@ -12070,7 +12157,8 @@ function procCard(p){
     }).join('')+'</div>';
   }
   var fflags='';
-  if(!ms.length)fflags='<span class="badge" title="연결된 소모 품목 없음 — 재고 차감·재료원가 없음">재고·원가 미관리</span>';
+  if(p.noCost)fflags+='<span class="badge" title="원가 관리안함 — 원가 0원이 정상인 시술로 마감 체크리스트에서 제외">원가 관리안함</span>';
+  if(!ms.length)fflags+='<span class="badge" title="연결된 소모 품목 없음 — 재고 차감·재료원가 없음">재고·원가 미관리</span>';
   else{
     var hasNS=false,hasNC=false;
     ms.forEach(function(r){var mm=itemOf(r.item);if(!mm)return;if(mm.noStock)hasNS=true;if(mm.noCost)hasNC=true;});
@@ -15885,27 +15973,37 @@ function portalSettingsHTML(){
 }
 /* =========================================================================
    10b-3. 마감 전 미입력 경고 체크리스트 (관리자)
-   · 원가 0원 시술 · 미확인 거래처 · 미정산 OT — 각 탭으로 바로 이동
+   · 원가 0원 시술 · 미확인 거래처 — 각 탭으로 바로 이동
+   · 시술 p.noCost, 또는 연결 재료가 전부 m.noCost(부대비용 0)이면 원가 관리안함으로 보고 제외
    ========================================================================= */
+function procNoCost(p){
+  if(!p)return false;
+  if(p.noCost===true)return true;
+  var ms=procMats(p);
+  if(!ms.length)return false;
+  if(Number(p.sub)>0)return false;
+  for(var i=0;i<ms.length;i++){
+    var mm=itemOf(ms[i].item);
+    if(!mm||!matNoCost(mm))return false;
+  }
+  return true;
+}
 function closingZeroCostProcs(){
-  return (db.procedures||[]).filter(function(p){return p&&procCost(p)<=0;});
+  return (db.procedures||[]).filter(function(p){return p&&!procNoCost(p)&&procCost(p)<=0;});
 }
 function closingCheckData(){
   var z=closingZeroCostProcs();
   var un=(typeof vUnconfirmedList==='function')?vUnconfirmedList():[];
-  var ot=(typeof otUnsettledSummary==='function')?otUnsettledSummary():{total:{},label:''};
-  var tt=ot.total||{};
-  var left=Number(tt.left)||0,hrs=Number(tt.otHours)||0;
-  return {zero:z,unconf:un,ot:ot,otLeft:left,otHours:hrs,otStaff:Number(tt.staffCnt)||0,otNeed:Math.abs(left)>1e-9||hrs>0};
+  return {zero:z,unconf:un};
 }
 function closingCheckHTML(){
   if(!isAdmin()||!db.settings)return '';
   var c=closingCheckData();
-  var issues=(c.zero.length?1:0)+(c.unconf.length?1:0)+(c.otNeed?1:0);
+  var issues=(c.zero.length?1:0)+(c.unconf.length?1:0);
   var h='<section class="card closing-check" id="closingCheck" style="margin-bottom:12px">'
    +'<div class="card-h"><b>✅ 마감 전 점검 체크리스트</b><span class="cnt">'+(issues?('확인 필요 '+issues+'건'):'모두 입력됨')+'</span></div>';
   if(!issues){
-    h+='<p class="note" style="margin-top:4px">원가 0원 시술 · 미확인 거래처 · 미정산 OT가 모두 정리되었습니다.</p></section>';
+    h+='<p class="note" style="margin-top:4px">원가 0원 시술 · 미확인 거래처가 모두 정리되었습니다.</p></section>';
     return h;
   }
   h+='<div class="cc-list">';
@@ -15915,10 +16013,7 @@ function closingCheckHTML(){
   h+='<div class="cc-row'+(c.unconf.length?' warn':' ok')+'"><div class="cc-t"><span>🏦 미확인 거래처</span><b>'+(c.unconf.length?(c.unconf.length+'곳'):'없음')+'</b></div>'
    +'<div class="cc-m">'+(c.unconf.length?(c.unconf.slice(0,6).map(function(v){return esc(v.name);}).join(' · ')+(c.unconf.length>6?' 외 '+(c.unconf.length-6)+'곳':'')):'미확인 거래처가 없습니다.')+'</div>'
    +(c.unconf.length?'<button class="mini" type="button" data-act="checkGo" data-tab="vendors" data-sub="unconf">거래처·대금 →</button>':'')+'</div>';
-  h+='<div class="cc-row'+(c.otNeed?' warn':' ok')+'"><div class="cc-t"><span>⏱ 미정산 OT</span><b>'+(c.otNeed?('잔여 '+(c.otLeft>0?'+':'')+num(c.otLeft,2)+'h'):'없음')+'</b></div>'
-   +'<div class="cc-m">'+(c.otNeed?('적립 '+num((c.ot.total||{}).accrued,2)+'h · 사용 '+num((c.ot.total||{}).used,2)+'h · '+c.otStaff+'명 · '+esc(c.ot.label||'최종 정산 이후')):'미정산 OT가 없습니다.')+'</div>'
-   +(c.otNeed?'<button class="mini" type="button" data-act="checkGo" data-tab="hr" data-sub="ot">근태·연차 →</button>':'')+'</div>';
-  h+='</div><p class="note">원장님 리포트 발행 전에 원가·거래처·OT의 빈값을 확인하세요. 버튼을 누르면 해당 탭의 점검 화면으로 이동합니다.</p></section>';
+  h+='</div><p class="note">원장님 리포트 발행 전에 원가·거래처의 빈값을 확인하세요. 버튼을 누르면 해당 탭의 점검 화면으로 이동합니다.</p></section>';
   return h;
 }
 function closingCheckGo(tab,sub){
@@ -20642,6 +20737,10 @@ function onChange(e){
   if(id==='prNoMat'){
     var __npf=procDraft();__npf.noMat=!!t.checked;
     if(!__npf.noMat&&!__npf.mats.length)__npf.mats=[{item:'',qty:''}];
+    view.newProcErr='';render();return;
+  }
+  if(id==='prNoCost'||(t.hasAttribute&&t.hasAttribute('data-pe')&&t.getAttribute('data-pe')==='noCost')){
+    var __npc=procDraft();__npc.noCost=!!t.checked;
     view.newProcErr='';render();return;
   }
   if(t.hasAttribute&&t.hasAttribute('data-prmat')){
