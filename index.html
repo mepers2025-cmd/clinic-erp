@@ -730,6 +730,18 @@ main{min-width:0}
 .vtx-n{font-size:10px;color:var(--sub);margin-top:2px;line-height:1.45;word-break:keep-all}
 .vtx-b{font-size:9.6px;color:var(--sub);margin-top:1px}
 .vtx-b b{color:var(--ink);font-size:10.5px;font-weight:600}
+/* ---------- 거래처 상세 거래내역(전용 뷰) + 🎁 공팁 반납 ---------- */
+.vdet-acts{display:flex;gap:6px;margin-top:10px;flex-wrap:wrap}
+.vdet-acts button{flex:1 1 0;min-width:104px;padding-top:11px;padding-bottom:11px}
+.vdt-t th.r,.vdt-t td.r{text-align:right}
+.vdt-t td{font-variant-numeric:tabular-nums}
+.vdt-t .vdt-d{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:9.8px;color:var(--sub)}
+.vdt-t .vdt-item{font-weight:700;max-width:190px;overflow:hidden;text-overflow:ellipsis}
+.vdt-t .vdt-note{max-width:280px;white-space:normal;color:var(--sub);font-size:9.5px;line-height:1.4;word-break:keep-all}
+.vdt-t td.payv{color:var(--teal-ink);font-weight:700}
+.vdt-t tr.vdt-ref td{background:rgba(245,158,11,.07)}
+.vnums[data-act]{cursor:pointer}
+.vnums[data-act]:active{opacity:.72}
 .vmg{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 6px;padding:7px 0;border-bottom:1px solid var(--line)}
 .vmg:last-child{border-bottom:0}
 .vmg .n{font-size:11.5px;font-weight:600;letter-spacing:-.01em;word-break:keep-all}
@@ -1920,7 +1932,7 @@ var view={
   matFilter:'all',matCatF:'',matSort:'default',matMore:false,
   vendQ:'',vendFilter:'all',vendSort:'default',vendMore:false,vendMgMore:false,
   crm:{open:false,text:'',status:null},
-  vend:{mode:'month',start:'',end:'',open:''},
+  vend:{mode:'month',start:'',end:'',open:'',detail:'',det:{item:'',q:'',quick:'all',start:'',end:'',type:'all'},free:null},
   bell:{open:false,more:false},po:{},
   poM:null,
   att:{edit:'',adj:'',adjKind:'',adjDraft:{kind:'use',hours:'',bonus:'',memo:''},draft:{in:'',out:'',note:''},add:{open:false,staffId:'',date:'',in:'',out:'',note:''}},
@@ -2371,6 +2383,10 @@ function normalize(k,v){
       x.note=String(x.note||'');
       x.lotId=String(x.lotId||'');
       if(x.poId)x.poId=String(x.poId);
+      /* 상세 거래내역(명세서 이관) 필드 보존 — 품목명·수량·단가 */
+      x.itemName=String(x.itemName||'');
+      if(x.qty!=null&&x.qty!==''&&isFinite(Number(x.qty)))x.qty=Number(x.qty);else delete x.qty;
+      if(x.unitPrice!=null&&x.unitPrice!==''&&isFinite(Number(x.unitPrice)))x.unitPrice=Math.max(0,Math.round(Number(x.unitPrice)));else delete x.unitPrice;
       x.ts=Number(x.ts)||0;
       return x;
     });
@@ -3551,6 +3567,7 @@ function resetFilterState(){
   view.chipQ='';view.matQ='';view.procQ2='';
   view.matFilter='all';view.matCatF='';view.matSort='default';view.matMore=false;
   view.vendQ='';view.vendFilter='all';view.vendSort='default';view.vendMore=false;view.vendMgMore=false;
+  view.vend.detail='';view.vend.open='';view.vend.free=null;view.vend.det={item:'',q:'',quick:'all',start:'',end:'',type:'all'};
   view.buyOpen=false;view.leaveNegAsk=null;view.leaveNegReason='';view.costAsk=null;view.bell.more=false;view.dangerOpen=false;
   view.matSel={};view.procSel={};view.matAsk=false;view.procAsk=false;
   view.form.sale.totalMode='manual';view.form.sale.total=0;view.form.sale.totalEdited=false;
@@ -13178,6 +13195,11 @@ function releaseLotTxns(lotId){
 }
 
 function paneVendors(){
+  if(view.vend.detail){
+    var __dv=vendorOf(view.vend.detail);
+    if(__dv)return paneVendorDetail(__dv);
+    view.vend.detail='';
+  }
   var r=vRange(),sum=vSumIn(r),open=vTotalOpen();
   return '<section class="pane">'
    +'<div class="pane-head"><div><h2>🏦 거래처·대금</h2><p class="hint">거래처별로 매입(외상)과 결제를 한 원장에 기록합니다. 원가·재고에서 입고할 때 거래처를 고르면 매입이 자동으로 쌓이고, 결제하면 남은 대금이 줄어듭니다.</p></div>'
@@ -13190,6 +13212,7 @@ function paneVendors(){
    +'<div class="col col-side">'+vtxFormCard()+vendorManageCard()+'</div>'
    +'</div>'
    +'<p class="note" style="margin-top:12px">기간 거래액·결제액은 위에서 고른 기간 기준이고, 남은 대금은 전체 누적(매입 − 결제)입니다. 잔액이 빨간색이면 아직 갚아야 할 돈이 남아 있다는 뜻이고, <b>미확인</b>은 누적매입 확인 필요로 잔액이 확정되지 않은 거래처입니다(잔액 0원으로 표시 · 미지급금 합계 제외 · 거래처 카드의 <b>✏️ 수정</b>에서 실제 잔액을 입력하면 확인 처리). 금액 단위는 원입니다.</p>'
+   +freeModalHTML()
    +'</section>';
 }
 function vFilterCard(r,sum,open){
@@ -13283,11 +13306,11 @@ function vcardHTML(v,r){
   var balNone=unconf&&bal<=0;
   var hint=vendorSheetHint(v);
   return '<div class="vcard'+(open?' open':'')+(unconf?' unconf':'')+'">'
-   +'<button class="vhead" type="button" data-act="vOpen" data-id="'+esc(v.id)+'" aria-expanded="'+(open?'true':'false')+'">'
+   +'<button class="vhead" type="button" data-act="vendDetailOpen" data-id="'+esc(v.id)+'">'
    +'<span><span class="vname">'+esc(v.name)+(unconf?' <span class="badge amber">미확인</span>':'')+'</span><span class="vmeta">'+esc(v.category||'기타')+(v.contact?' · '+esc(v.contact):'')+'</span></span>'
-   +'<span class="vchev">'+(open?'▾':'▸')+'</span>'
+   +'<span class="vchev">›</span>'
    +'</button>'
-   +'<div class="vnums">'
+   +'<div class="vnums" role="button" tabindex="0" data-act="vendDetailOpen" data-id="'+esc(v.id)+'" title="상세 거래내역 보기">'
    +'<div><span>기간 거래액'+(s.refund?' (반품 −'+won(s.refund)+')':'')+'</span><b class="num">'+won(s.buy-(s.refund||0))+'</b></div>'
    +'<div><span>기간 결제액</span><b class="num pay">'+won(s.pay)+'</b></div>'
    +'<div><span>남은 대금'+(balNone?' (미확인)':'')+'</span><b class="num due'+(balNone?' unconf':(bal>0?'':' none'))+'">'+(balNone?'0원':won(bal))+'</b></div>'
@@ -13297,10 +13320,11 @@ function vcardHTML(v,r){
       +' <b>✏️ 수정</b>에서 실제 남은 대금을 입력하면 미확인 배지가 사라집니다.</div>':'')
    +'<div class="vfoot">'
    +'<button class="btn-teal" type="button" data-act="vQuickPay" data-id="'+esc(v.id)+'">결제 등록</button>'
-   +'<button class="btn-line" type="button" data-act="vOpen" data-id="'+esc(v.id)+'">'+(open?'상세 닫기':'거래 내역 '+(touched?touched+'건':''))+'</button>'
+   +'<button class="btn-line" type="button" data-act="vendDetailOpen" data-id="'+esc(v.id)+'">상세 거래내역 '+(touched?touched+'건 ':'')+'→</button>'
    +'</div>'
    +'<div class="vfoot">'
    +'<button class="btn-line" type="button" data-act="vendEdit" data-id="'+esc(v.id)+'">✏️ 수정</button>'
+   +(isCarecampVendor(v)?'<button class="btn-line" type="button" data-act="freeOpen" data-id="'+esc(v.id)+'">🎁 공팁 반납</button>':'')
    +(bal>0?'<button class="btn-line" type="button" data-act="apprFromVendor" data-id="'+esc(v.id)+'">💸 원장님께 이체 요청</button>':'')
    +'</div>'
    +(open?vdetailHTML(v,r):'')
@@ -13331,10 +13355,312 @@ function vtxRow(t,bal){
    +'<span class="a num'+(isPur?'':' pay')+'">'+(isPur?'+':'−')+won(t.amount)+'</span>'
    +(t.poId?'<span class="badge">발주 연동</span>':'<button class="x" type="button" data-act="del" data-kind="vtxn" data-id="'+esc(t.id)+'" aria-label="대금 기록 삭제">✕</button>')
    +'</div>'
-   +'<div class="vtx-n">'+(t.note?acctTextHTML(t.note,'vtx',t.id):'—')+(t.method?' · '+esc(t.method):'')+(t.lotId?' · 입고 연동':'')+(t.poId?' · '+esc(t.poId):'')+'</div>'
+   +'<div class="vtx-n">'+(t.itemName?'📦 '+esc(t.itemName)+(t.qty!=null?' · '+(isRef?'−':'')+num(t.qty,3):'')+(t.unitPrice!=null?' × '+won(t.unitPrice)+'원':'')+' · ':'')+(t.note?acctTextHTML(t.note,'vtx',t.id):'—')+(t.method?' · '+esc(t.method):'')+(t.lotId?' · 입고 연동':'')+(t.poId?' · '+esc(t.poId):'')+'</div>'
    +'<div class="vtx-b">이 시점 남은 대금 <b class="num">'+won(bal)+'</b></div>'
    +askHTML('vtxn',t.id,'이 대금 기록을 삭제할까요? 잔액이 다시 계산됩니다.')
    +'</div>';
+}
+/* =========================================================================
+   10-B-3. 거래처별 상세 거래내역 전용 뷰 + 품목·날짜·유형 필터 + 🎁 공팁 반납
+   ========================================================================= */
+function isCarecampVendor(v){
+  if(!v)return false;
+  return v.id==='VN024'||/케어캠프|울쎄라/.test(String(v.name||''));
+}
+function vendDetState(){
+  if(!view.vend.det)view.vend.det={item:'',q:'',quick:'all',start:'',end:'',type:'all'};
+  return view.vend.det;
+}
+function vendDetShiftMonth(base,m){
+  var y=base.getFullYear(),mo=base.getMonth()+m,d=base.getDate();
+  var last=new Date(y,mo+1,0).getDate();
+  return new Date(y,mo,Math.min(d,last));
+}
+function vendDetQuickRange(q){
+  var t=today();
+  if(q==='1m')return {start:iso(vendDetShiftMonth(t,-1)),end:iso(t)};
+  if(q==='3m')return {start:iso(vendDetShiftMonth(t,-3)),end:iso(t)};
+  if(q==='year')return {start:t.getFullYear()+'-01-01',end:iso(t)};
+  return {start:'',end:''};
+}
+function vendDetRange(){
+  var d=vendDetState();
+  if(d.quick==='all')return {start:'0000-01-01',end:'9999-12-31'};
+  if(d.quick==='custom'){
+    var s=d.start||'0000-01-01',e=d.end||'9999-12-31';
+    if(s>e){var x=s;s=e;e=x;}
+    return {start:s,end:e};
+  }
+  var qr=vendDetQuickRange(d.quick);
+  return {start:qr.start||'0000-01-01',end:qr.end||'9999-12-31'};
+}
+function vendDetInputDates(){
+  var d=vendDetState();
+  if(d.quick==='custom')return {from:d.start||'',to:d.end||''};
+  if(d.quick==='all')return {from:'',to:''};
+  var qr=vendDetQuickRange(d.quick);
+  return {from:qr.start,to:qr.end};
+}
+function vendDetQuickLabel(){
+  var d=vendDetState();
+  if(d.quick==='1m')return '최근 1개월';
+  if(d.quick==='3m')return '최근 3개월';
+  if(d.quick==='year')return '올해';
+  if(d.quick==='custom')return '직접 지정';
+  return '전체 기간';
+}
+function vendDetItemNames(v){
+  var seen={},out=[];
+  vendorTxnsOf(v.id).forEach(function(t){
+    if(t.type==='payment')return;
+    var nm=String(t.itemName||'').trim();
+    if(!nm||seen[nm])return;
+    seen[nm]=1;out.push(nm);
+  });
+  out.sort(function(a,b){return a<b?-1:(a>b?1:0);});
+  return out;
+}
+/* 상세 거래내역 — 잔액(누적)은 전체 원장 기준으로 계산하고, 표시 행만 필터한다 */
+function vendDetRows(v){
+  var d=vendDetState(),rg=vendDetRange();
+  var q=String(d.q||'').trim().toLowerCase(),item=d.item||'',type=d.type||'all';
+  var all=vendorTxnsOf(v.id).slice().sort(vtxnSort);
+  var run=0,rows=[],sum={cnt:0,buy:0,pay:0,refund:0};
+  all.forEach(function(t){
+    run+=(t.type==='purchase'?1:-1)*(Number(t.amount)||0);
+    var bal=Math.round(run);
+    if(type!=='all'&&t.type!==type)return;
+    if(item&&String(t.itemName||'')!==item)return;
+    if(q){
+      var hay=(String(t.itemName||'')+' '+String(t.note||'')+' '+String(t.method||'')).toLowerCase();
+      if(hay.indexOf(q)<0)return;
+    }
+    if(t.date<rg.start||t.date>rg.end)return;
+    rows.push({t:t,bal:bal});
+    sum.cnt++;
+    if(t.type==='purchase')sum.buy+=Number(t.amount)||0;
+    else if(t.type==='refund')sum.refund+=Number(t.amount)||0;
+    else sum.pay+=Number(t.amount)||0;
+  });
+  return {rows:rows,sum:sum,all:all.length};
+}
+function vendAllSum(v){
+  var buy=0,pay=0,refund=0,cnt=0;
+  vendorTxnsOf(v.id).forEach(function(t){
+    cnt++;
+    if(t.type==='purchase')buy+=Number(t.amount)||0;
+    else if(t.type==='refund')refund+=Number(t.amount)||0;
+    else pay+=Number(t.amount)||0;
+  });
+  return {buy:Math.round(buy),pay:Math.round(pay),refund:Math.round(refund),cnt:cnt};
+}
+function vendDetailOpen(id){
+  if(!vendorOf(id))return;
+  view.vend.detail=id;
+  view.vend.open='';
+  view.vend.free=null;
+  view.vend.det={item:'',q:'',quick:'all',start:'',end:'',type:'all'};
+  view.form.vtx.vendorId=id;
+  render();
+  try{window.scrollTo(0,0);}catch(e){}
+}
+function vendDetailBack(){
+  view.vend.detail='';
+  view.vend.free=null;
+  render();
+  try{window.scrollTo(0,0);}catch(e){}
+}
+function vdtPeriodSet(p){
+  if(['all','1m','3m','year','custom'].indexOf(p)<0)return;
+  var d=vendDetState();
+  d.quick=p;
+  if(p==='all'){d.start='';d.end='';}
+  else if(p!=='custom'){var qr=vendDetQuickRange(p);d.start=qr.start;d.end=qr.end;}
+  render();
+}
+function vdtQClear(){
+  vendDetState().q='';
+  var i=document.getElementById('vdtQ');if(i){i.value='';if(i.focus)i.focus();}
+  refreshVendDet();
+}
+function vdetQuick(id,type){
+  var v=vendorOf(id);if(!v)return;
+  view.form.vtx.vendorId=id;
+  view.form.vtx.type=(type==='purchase')?'purchase':'payment';
+  view.form.vtx.settle='외상';
+  if(!view.form.vtx.date)view.form.vtx.date=iso(today());
+  view.form.vtx.note='';
+  render();
+  var card=document.getElementById('vtxCard');
+  if(card&&card.scrollIntoView){try{card.scrollIntoView({block:'start'});}catch(e){}}
+  var el=document.getElementById('vtxAmount');
+  if(el){
+    try{el.focus({preventScroll:true});}catch(e){try{el.focus();}catch(e2){}}
+    if(el.select)el.select();
+  }
+}
+function refreshVendDet(){
+  var v=view.vend.detail?vendorOf(view.vend.detail):null;
+  var el=document.getElementById('vdtResult');
+  if(v&&el)el.innerHTML=vendDetResultHTML(v);
+  var c=document.getElementById('vdtQClear');if(c)c.hidden=!String(vendDetState().q||'').trim();
+}
+function vendDetRowHTML(x){
+  var t=x.t,isPur=t.type==='purchase',isRef=t.type==='refund';
+  var lbl=isRef?(t.method==='마일리지'?'마일리지':'반품'):(isPur?'매입':'결제');
+  var cls=isRef?'amber':(isPur?'warn':'ok');
+  var hasQty=(t.qty!=null&&t.qty!=='');
+  var qty=hasQty?((isRef&&Number(t.qty)>0?'−':'')+num(t.qty,3)):'';
+  var unit=(t.unitPrice!=null&&t.unitPrice!=='')?won(t.unitPrice):'';
+  var amt=isPur?won(t.amount):'';
+  var chg=isPur?'':((isRef?'−':'')+won(t.amount));
+  var dt=String(t.date||'');
+  var note=(t.note?acctTextHTML(t.note,'vtx',t.id):'');
+  if(t.poId)note=(note?note+' ':'')+'<span class="badge">발주 연동</span>';
+  return '<tr class="vdt-r'+(isRef?' ref':'')+'">'
+   +'<td class="vdt-d">'+esc(dt)+'</td>'
+   +'<td><span class="badge '+cls+'">'+lbl+'</span></td>'
+   +'<td class="vdt-item">'+(t.itemName?esc(t.itemName):'—')+'</td>'
+   +'<td class="r">'+(qty||'—')+'</td>'
+   +'<td class="r">'+(unit||'—')+'</td>'
+   +'<td class="r">'+(amt||'—')+'</td>'
+   +'<td class="r'+(isPur?'':' payv')+'">'+(chg||'—')+'</td>'
+   +'<td class="r">'+won(x.bal)+'</td>'
+   +'<td class="vdt-note">'+(note||'—')+'</td>'
+   +'</tr>';
+}
+function vendDetResultHTML(v){
+  var res=vendDetRows(v),sum=res.sum,rows=res.rows;
+  var chg=sum.pay+sum.refund;
+  var h='<div class="lbar"><span class="lmeta" id="vdtMeta">표시 <b>'+sum.cnt+'건</b> / 전체 '+res.all+'건 · 매입합 <b>'+won(sum.buy)+'원</b> · 결제합 <b>'+won(chg)+'원</b>'+(sum.refund?' (결제 '+won(sum.pay)+' + 반품·마일리지 '+won(sum.refund)+')':'')+'</span></div>';
+  if(!rows.length)return h+'<div class="empty"><b>조건에 맞는 거래내역이 없습니다</b><span>품목·날짜·거래유형 필터를 바꿔 보세요.</span></div>';
+  h+='<div class="wz-scroll"><table class="wz-t vdt-t" aria-label="'+esc(v.name)+' 상세 거래내역"><thead><tr>'
+   +'<th>날짜</th><th>구분</th><th>품목</th><th class="r">수량</th><th class="r">단가</th><th class="r">금액</th><th class="r">결제/차감액</th><th class="r">잔액(누적)</th><th>비고</th>'
+   +'</tr></thead><tbody>'+rows.map(vendDetRowHTML).join('')+'</tbody></table></div>';
+  return h;
+}
+function vendDetFilterHTML(v){
+  var d=vendDetState(),items=vendDetItemNames(v),dt=vendDetInputDates();
+  var quicks=[['all','전체'],['1m','최근 1개월'],['3m','최근 3개월'],['year','올해']];
+  var types=[['all','전체'],['purchase','매입'],['payment','결제'],['refund','반품·마일리지']];
+  return '<div class="card" style="margin-bottom:12px">'
+   +'<div class="card-h"><b>🔎 품목·날짜별 필터</b><span class="cnt" id="vdtQuickLabel">'+esc(vendDetQuickLabel())+'</span></div>'
+   +'<div class="grid2">'
+   +'<label class="fld span2"><span>품목 선택 (이 거래처 품목 '+items.length+'종)</span><select id="vdtItem"><option value="">전체 품목</option>'
+   +items.map(function(nm){return '<option value="'+esc(nm)+'"'+(d.item===nm?' selected':'')+'>'+esc(nm)+'</option>';}).join('')
+   +'</select></label>'
+   +'<div class="fld span2"><span>품목명·비고 검색</span>'
+   +'<div class="psearch" style="margin:0"><input type="text" id="vdtQ" value="'+esc(d.q||'')+'" placeholder="예: 울쎄라, 공팁, 카드결제" autocomplete="off" enterkeyhint="search" aria-label="품목·비고 검색">'
+   +'<button class="x" type="button" id="vdtQClear" data-act="vdtQClear" aria-label="검색어 지우기"'+(String(d.q||'').trim()?'':' hidden')+'>✕</button></div></div>'
+   +'</div>'
+   +'<div class="vchips">'+quicks.map(function(q){
+      return '<button class="vchip" type="button" data-act="vdtPeriod" data-v="'+q[0]+'" aria-pressed="'+(d.quick===q[0]?'true':'false')+'">'+q[1]+'</button>';
+    }).join('')+'</div>'
+   +'<div class="vdate">'
+   +'<label class="fld"><span>시작일</span><input type="date" id="vdtStart" value="'+esc(dt.from)+'"></label>'
+   +'<div class="tilde">~</div>'
+   +'<label class="fld"><span>종료일</span><input type="date" id="vdtEnd" value="'+esc(dt.to)+'"></label>'
+   +'</div>'
+   +'<div class="lfilter" style="margin-top:9px" role="group" aria-label="거래유형 필터">'
+   +types.map(function(ty){
+      return '<button class="vchip" type="button" data-act="vdtType" data-v="'+ty[0]+'" aria-pressed="'+(d.type===ty[0]?'true':'false')+'">'+ty[1]+'</button>';
+    }).join('')+'</div>'
+   +'<div id="vdtResult">'+vendDetResultHTML(v)+'</div>'
+   +'</div>';
+}
+function paneVendorDetail(v){
+  var st=vendAllSum(v),bal=vendorBalance(v.id),care=isCarecampVendor(v);
+  var chg=st.pay+st.refund;
+  return '<section class="pane vdet-page">'
+   +'<div class="pane-head"><div>'
+   +'<button class="mini" type="button" data-act="vendBack">← 거래처 목록으로</button>'
+   +'<h2 style="margin-top:8px">🏦 '+esc(v.name)+' <span class="badge">'+esc(v.category||'기타')+'</span></h2>'
+   +'<p class="hint">상세 거래내역 — 품목·날짜·거래유형별로 걸러 보고, 줄마다 누적 잔액을 확인합니다.</p>'
+   +'</div></div>'
+   +'<div class="card vdet-sum" style="margin-bottom:12px">'
+   +'<div class="card-h"><b>요약</b><span class="cnt">전체 거래 '+st.cnt+'건</span></div>'
+   +'<div class="vkpis" style="margin-bottom:0">'
+   +'<div class="vkpi"><span>총 매입액</span><b>'+won(st.buy)+'</b><small>누적 매입</small></div>'
+   +'<div class="vkpi"><span>총 결제/반품액</span><b>'+won(chg)+'</b><small>결제 '+won(st.pay)+(st.refund?' · 반품 '+won(st.refund):'')+'</small></div>'
+   +'<div class="vkpi"><span>현재 미납금(잔액)</span><b class="'+(bal>0?'neg':'zero')+'">'+won(bal)+'</b><small>매입 − 결제/반품</small></div>'
+   +'</div>'
+   +'<div class="vdet-acts">'
+   +'<button class="btn-teal" type="button" data-act="vdetPay" data-id="'+esc(v.id)+'">💳 대금 결제</button>'
+   +'<button class="btn-line" type="button" data-act="vdetBuy" data-id="'+esc(v.id)+'">📦 매입 등록</button>'
+   +(care?'<button class="btn-line" type="button" data-act="freeOpen" data-id="'+esc(v.id)+'">🎁 공팁 반납</button>':'')
+   +'</div>'
+   +'</div>'
+   +vendDetFilterHTML(v)
+   +vtxFormCard()
+   +'</section>'
+   +freeModalHTML();
+}
+function freeModalHTML(){
+  var f=view.vend.free;
+  if(!f||!f.open)return '';
+  var v=vendorOf(f.vendorId);
+  if(!v||!isCarecampVendor(v))return '';
+  return '<div class="hrvmodal" id="freeModal"><div class="hrvmodal-card" role="dialog" aria-modal="true" aria-label="울쎄라 공팁 반납">'
+   +'<div class="hrvmodal-h"><div><b>🎁 공팁 반납 · '+esc(v.name)+'</b><span>재고(lots·materials·stockMoves)는 건드리지 않고 거래처 대금(미납금)만 차감합니다</span></div>'
+   +'<button class="x" type="button" data-act="freeClose" aria-label="공팁 반납 닫기">✕</button></div>'
+   +'<div class="grid2">'
+   +'<label class="fld"><span>날짜</span><input type="date" id="freeDate" value="'+esc(f.date||iso(today()))+'"></label>'
+   +'<label class="fld"><span>반납 개수</span><input type="number" id="freeCount" min="1" step="1" inputmode="numeric" value="'+esc(f.count||'1')+'"></label>'
+   +'<label class="fld span2"><span>개당 마일리지 (원 · 기본 300,000 · 수정 가능)</span><input type="text" inputmode="numeric" id="freeUnit" value="'+esc(won(Number(f.unit)||0))+'"></label>'
+   +'<label class="fld span2"><span>메모 (선택)</span><input type="text" id="freeMemo" maxlength="40" value="'+esc(f.memo||'')+'" placeholder="예: 12월 2차 공팁 반납"></label>'
+   +'</div>'
+   +'<div class="buy-res" id="freeRes">'+freeResHTML()+'</div>'
+   +'<button class="btn-primary" type="button" data-act="freeSave" style="margin-top:9px">🎁 공팁 반납 저장 (미납금 차감)</button>'
+   +'<p class="err" id="freeErr"></p>'
+   +'</div></div>';
+}
+function freeResHTML(){
+  var f=view.vend.free;if(!f)return '';
+  var v=vendorOf(f.vendorId);if(!v)return '';
+  var bal=vendorBalance(v.id),cnt=Math.floor(Number(f.count)||0),unit=Math.round(Number(f.unit)||0),amt=cnt*unit;
+  if(cnt>0&&unit>0)return '<span>'+esc(v.name)+'</span><span>현재 남은 대금</span><b>'+won(bal)+'</b><span>→</span><b>'+won(bal-amt)+'</b>'
+    +'<span class="tot">공팁 반납 '+cnt+'개 × '+won(unit)+'원 = −'+won(amt)+'원 차감 · 재고 변동 없음</span>';
+  return '<span>'+esc(v.name)+'</span><span>현재 남은 대금</span><b>'+won(bal)+'</b><span class="tot">반납 개수·개당 마일리지를 입력하면 차감 후 잔액이 표시됩니다</span>';
+}
+function updateFreeRes(){
+  var el=document.getElementById('freeRes');if(el)el.innerHTML=freeResHTML();
+}
+function freeOpen(id){
+  var v=vendorOf(id);
+  if(!v||!isCarecampVendor(v))return;
+  if(!canEdit()||!perm('vendors')){toast('이 계정에 허용되지 않은 기능입니다 (관리자에게 권한 요청)','warn');return;}
+  view.vend.free={open:true,vendorId:v.id,date:iso(today()),count:'1',unit:'300000',memo:''};
+  render();
+  setTimeout(function(){var el=document.getElementById('freeCount');if(el&&el.focus){try{el.focus({preventScroll:true});}catch(e){}}},0);
+}
+function freeSave(){
+  var f=view.vend.free,errEl=document.getElementById('freeErr');
+  if(!f||!f.open)return;
+  if(!canEdit()||!perm('vendors')){toast('이 계정에 허용되지 않은 기능입니다 (관리자에게 권한 요청)','warn');return;}
+  var v=vendorOf(f.vendorId);
+  if(!v||!isCarecampVendor(v))return;
+  function fail(msg,id){
+    if(errEl)errEl.textContent=msg;
+    if(id){var el=document.getElementById(id);if(el&&el.focus){try{el.focus({preventScroll:true});}catch(e){try{el.focus();}catch(e2){}}}}
+  }
+  var date=String(f.date||'').slice(0,10);
+  if(!validISODate(date)){fail('날짜를 선택해 주세요.','freeDate');return;}
+  if(date>iso(today())){fail('날짜는 오늘까지만 입력할 수 있습니다.','freeDate');return;}
+  var cnt=Number(f.count);
+  if(!isFinite(cnt)||cnt<1||Math.floor(cnt)!==cnt){fail('반납 개수는 1 이상의 정수로 입력해 주세요.','freeCount');return;}
+  var unit=Math.round(Number(f.unit)||0);
+  if(!(unit>0)){fail('개당 마일리지를 입력해 주세요.','freeUnit');return;}
+  var amount=cnt*unit;
+  var memo=String(f.memo||'').trim();
+  var note='공팁 반납 '+cnt+'개'+(memo?' · '+memo:'');
+  var before=vendorBalance(v.id);
+  db.vendorTxns.push({id:uid(),ts:Date.now(),vendorId:v.id,date:date,type:'refund',method:'마일리지',amount:amount,
+    itemName:'울쎄라 공팁 반납',qty:cnt,unitPrice:unit,note:note,lotId:''});
+  save('vendorTxns');
+  view.vend.free=null;
+  render();
+  var after=vendorBalance(v.id);
+  toast('🎁 공팁 반납 '+cnt+'개 · '+won(amount)+'원 차감 · '+v.name+' 잔액 '+won(before)+'→'+won(after),'ok');
 }
 function vMethodSeg(){
   var f=view.form.vtx;
@@ -14590,6 +14916,7 @@ function permAllowAct(act){
   if(act==='nPushPending'||act==='nAddProc'||act==='nQtyInc'||act==='nQtyDec'||act==='nLineDel'||act==='nExtraAdd'||act==='nExtraDel'||act==='nCartClear'||act==='nProcQClear'||act==='nqsOpen'||act==='nqsClose'||act==='nqsQClear'||act==='nqsClear'||act==='nqsSave')return P.pending_input;
   if(act==='poFilter'||act==='poMore'||act==='poLess')return true;
   if(act==='poAddLine'||act==='poLineDel'||act==='poSave'||act==='poRecvOpen'||act==='poRecvClose'||act==='poRecvLoc'||act==='poRecvConfirm')return P.vendors;
+  if(act==='freeOpen'||act==='freeSave'||act==='vdetPay'||act==='vdetBuy')return P.vendors;
   return true;
 }
 function mNewState(){
@@ -15199,6 +15526,7 @@ var READ_ACTS={tab:1,period:1,salePeriod:1,expPeriod:1,salePrevDay:1,expPrevDay:
   revealPatient:1,revealAcct:1,authLogout:1,
   matFilter:1,matMore:1,matLess:1,costFixOpen:1,costAskNo:1,
   vendFilter:1,vendMore:1,vendLess:1,vendQClear:1,vendMgMore:1,poFilter:1,poMore:1,poLess:1,
+  vendDetailOpen:1,vendBack:1,vdtPeriod:1,vdtType:1,vdtQClear:1,freeClose:1,
   leaveNegNo:1,undoDismiss:1};
 var ADMIN_ACTS={settings:1,settingsClose:1,resetAsk:1,resetYes:1,resetYes2:1,clearAllAsk:1,clearAllYes:1,clearAllFinal:1,
   cloudSave:1,cloudSaveCancel:1,cloudLoad:1,publishReport:1,portalSync:1,checkGo:1,
@@ -15233,7 +15561,7 @@ function roleInputAllowed(t){
   }
   return true;
 }
-var RO_INPUT_IDS={saleFQ:1,procQ:1,matQ:1,matCatF:1,matSort:1,vendQ:1,vendSort:1,poItemQ:1,poShowAll:1,procStockQ:1,dspQ:1,saleFStart:1,saleFEnd:1,expFStart:1,expFEnd:1,expFCat:1,attFStart:1,attFEnd:1,attFStaff:1,stockFStart:1,stockFEnd:1,stockFItem:1,repFStart:1,repFEnd:1,repDayPick:1,vStart:1,vEnd:1,commMonth:1,mealMon:1};
+var RO_INPUT_IDS={saleFQ:1,procQ:1,matQ:1,matCatF:1,matSort:1,vendQ:1,vendSort:1,vdtQ:1,vdtItem:1,vdtStart:1,vdtEnd:1,poItemQ:1,poShowAll:1,procStockQ:1,dspQ:1,saleFStart:1,saleFEnd:1,expFStart:1,expFEnd:1,expFCat:1,attFStart:1,attFEnd:1,attFStaff:1,stockFStart:1,stockFEnd:1,stockFItem:1,repFStart:1,repFEnd:1,repDayPick:1,vStart:1,vEnd:1,commMonth:1,mealMon:1};
 function roInputAllowed(t){return !!(t&&t.id&&RO_INPUT_IDS[t.id]);}
 var SETTING_INPUT_IDS={stockToggle:1,setHospital:1,setFee:1,setFixed:1,setOtUnit:1,setOtMode:1,setMealMode:1,setMealRate:1,setCompMul:1,setClinicCode:1,hrMealRate:1};
 
@@ -16372,6 +16700,7 @@ function roleTabs(){
 function setTab(t){
   if(roleTabs().indexOf(t)<0)return;
   view.tab=t;view.pending=null;view.edit=null;
+  if(view.vend){view.vend.detail='';view.vend.free=null;}
   if(t==='approvals'&&sbOk()&&AUTH.session)reqSync(false);
   try{sessionStorage.setItem('meppers_erp_tab',t);}catch(e){}
   render();
@@ -19147,6 +19476,16 @@ function onClick(e){
     case 'vendQClear': clearVendQ(); break;
     case 'vendMgMore': view.vendMgMore=!view.vendMgMore; render(); break;
     case 'vOpen': toggleVendor(id); break;
+    case 'vendDetailOpen': vendDetailOpen(id); break;
+    case 'vendBack': vendDetailBack(); break;
+    case 'vdetPay': vdetQuick(id,'payment'); break;
+    case 'vdetBuy': vdetQuick(id,'purchase'); break;
+    case 'vdtPeriod': vdtPeriodSet(el.getAttribute('data-v')); break;
+    case 'vdtType': vendDetState().type=el.getAttribute('data-v')||'all'; render(); break;
+    case 'vdtQClear': vdtQClear(); break;
+    case 'freeOpen': freeOpen(id); break;
+    case 'freeClose': view.vend.free=null; render(); break;
+    case 'freeSave': freeSave(); break;
     case 'vQuickPay': quickPay(id); break;
     case 'vendEdit': vendEditOpen(id); break;
     case 'vendEditCancel': vendEditCancel(); break;
@@ -19595,6 +19934,10 @@ function onInput(e){
     updateMvRes();return;
   }
   if(id==='splitTxt'){view.splitTxt=t.value;return;}
+  if(id==='vdtQ'){vendDetState().q=String(t.value==null?'':t.value);refreshVendDet();return;}
+  if(id==='freeCount'){var fq=view.vend.free;if(fq){fq.count=String(t.value==null?'':t.value);updateFreeRes();}return;}
+  if(id==='freeUnit'){var fu=String(t.value||'').replace(/[^0-9]/g,'');var fq2=view.vend.free;if(fq2){fq2.unit=fu?String(parseInt(fu,10)):'';t.value=fu?won(parseInt(fu,10)):'';updateFreeRes();}return;}
+  if(id==='freeMemo'){var fq3=view.vend.free;if(fq3){fq3.memo=String(t.value==null?'':t.value);}return;}
   if(id==='vtxAmount'){
     var dv=String(t.value||'').replace(/[^0-9]/g,'');
     view.form.vtx.amount=dv?parseInt(dv,10):0;
@@ -19919,6 +20262,10 @@ function onChange(e){
   if(id==='buyVendor'){view.form.buy.vendorId=t.value;render();return;}
   if(id==='npVendor'){view.form.newMat.vendorId=t.value;return;}
   if(id==='vtxVendor'){view.form.vtx.vendorId=t.value;render();return;}
+  if(id==='vdtItem'){vendDetState().item=String(t.value||'');render();return;}
+  if(id==='vdtStart'){var vds=vendDetState();vds.start=String(t.value||'');vds.quick='custom';render();return;}
+  if(id==='vdtEnd'){var vde=vendDetState();vde.end=String(t.value||'');vde.quick='custom';render();return;}
+  if(id==='freeDate'){if(view.vend.free)view.vend.free.date=String(t.value||'');return;}
   if(id==='poVendor'){var pvst=poState();pvst.draft.vendorId=String(t.value||'');pvst.dq='';pvst.showAll=false;poPruneSelectedItem();render();return;}
   if(id==='poShowAll'){var psst=poState();psst.showAll=!!t.checked;poPruneSelectedItem();render();return;}
   if(id==='poDate'){poState().draft.date=String(t.value||'');return;}
