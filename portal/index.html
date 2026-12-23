@@ -1879,7 +1879,7 @@ function portalPayNorm(pay){
 }
 
 /* ---------- TOP 오픈 게이트 · 지출 상세 helper ---------- */
-var PROC_TOP_OPEN_DATE = '2026-12-28';
+var PROC_TOP_OPEN_DATE = '2027-01-01';
 var MONTHLY_OPEN_YM = '2027-01';
 var MONTHLY_HOLD_YM = '2026-12';
 function procTopGateOpen(endDate){
@@ -1890,7 +1890,13 @@ function procTopGateOpen(endDate){
 function procTopPendingHTML(title){
   return '<section class="card" id="sec-proctop">'
     + '<div class="card-h"><h2>' + esc(title || '주요 시술 · 매출 Top') + '</h2><span class="cnt">업데이트 준비 중</span></div>'
-    + '<div class="notice" style="margin-top:4px"><span class="n-d">업데이트 준비 중입니다 (다음 주 12/28부터 제공)</span></div>'
+    + '<div class="notice" style="margin-top:4px"><span class="n-d">업데이트 준비 중입니다 (2027년 1월부터 제공)</span></div>'
+    + '</section>';
+}
+function marginTopPendingHTML(title){
+  return '<section class="card" id="sec-margintop">'
+    + '<div class="card-h"><h2>' + esc(title || '시술별 마진 TOP') + '</h2><span class="cnt">업데이트 준비 중</span></div>'
+    + '<div class="notice" style="margin-top:4px"><span class="n-d">업데이트 준비 중입니다 (2027년 1월부터 제공)</span></div>'
     + '</section>';
 }
 function monthlyGatePendingYM(ym){ return String(ym || '') === MONTHLY_HOLD_YM; }
@@ -2000,7 +2006,7 @@ function dailyViewHTML(){
   h += '<div class="kv"><span>예상 순이익</span><b class="' + ((d.net || 0) < 0 ? 'neg' : 'pos') + '">' + won(d.net || 0) + '</b></div>';
   h += '<div class="sub-h">주요 시술</div>';
   if (!procTopGateOpen(d.date)) {
-    h += '<div class="notice"><span class="n-d">업데이트 준비 중입니다 (다음 주 12/28부터 제공)</span></div>';
+    h += '<div class="notice"><span class="n-d">업데이트 준비 중입니다 (2027년 1월부터 제공)</span></div>';
   } else {
     for (var t = 0; t < d.topProcedures.length; t++) {
       var p = d.topProcedures[t];
@@ -2156,8 +2162,12 @@ function weeklyViewHTML(){
   h += '</section>';
   }
 
-  // 시술별 마진 Top (마진율 100% 제외)
-  h += marginTopCardHTML(w.marginTop, '시술별 마진 TOP');
+  // 시술별 마진 Top (원가 미입력 제외) — 2027-01-01 미만 기간은 오픈 게이트 안내 카드
+  if (!procTopGateOpen(w.end)) {
+    h += marginTopPendingHTML('시술별 마진 TOP');
+  } else {
+    h += marginTopCardHTML(w.marginTop, '시술별 마진 TOP');
+  }
 
   // 그 주 연차 · OT 현황
   h += hrPeriodCardHTML(w.hrPeriod, '주간 연차 · OT(추가근무) 현황', w.range);
@@ -2211,6 +2221,7 @@ function monthlyViewHTML(){
       ['지출 (현금 기준)', won(pnl.exp)],
       ['재료원가 (추정)', won(pnl.mat)]
     ]);
+  if (m.inProgress) h += '<div class="notice" style="margin-top:4px"><span class="n-d">진행 중인 월간 보고서입니다 · ' + esc(m.range) + ' 확정분 기준(당일 데이터 제외)이며, 매일 전일까지 자동 갱신됩니다.</span></div>';
 
   // 미결정 요청사항 모아보기 (월간 상단 — 일·주별로 쌓인 미결정 건 전체)
   var preqs = pendingRequests(m.reqsPending);
@@ -2268,8 +2279,12 @@ function monthlyViewHTML(){
   h += '</section>';
   }
 
-  // 월간 시술별 마진 Top (마진율 100% 제외)
-  h += marginTopCardHTML(m.marginTop, '월간 시술별 마진 TOP');
+  // 월간 시술별 마진 Top (원가 미입력 제외) — 2027-01-01 미만 기간은 오픈 게이트 안내 카드
+  if (!procTopGateOpen(m.end)) {
+    h += marginTopPendingHTML('월간 시술별 마진 TOP');
+  } else {
+    h += marginTopCardHTML(m.marginTop, '월간 시술별 마진 TOP');
+  }
 
   // 월간 연차 · OT 현황
   h += hrPeriodCardHTML(m.hrPeriod, '월간 연차 · OT(추가근무) 현황', m.range);
@@ -3279,7 +3294,8 @@ function mapReportToMonthly(rep){
   var marginTop = Array.isArray(p.marginTop) ? normMarginTop(p.marginTop) : normMarginTop(p.topProcedures || []);
   return {
     id: rep.id, label: rep.title || '월간 리포트', start: start, end: end, through: end,
-    range: mdText(start) + ' ~ ' + mdText(end), status: rng.days ? (rng.days + '일 집계') : '', days: Number(rng.days) || 0,
+    range: mdText(start) + ' ~ ' + mdText(end), status: p.inProgress ? ('진행 중 · ' + mdText(p.dataThrough || end) + '까지 확정분') : (rng.days ? (rng.days + '일 집계') : ''), days: Number(rng.days) || 0,
+    dataThrough: p.dataThrough || '', inProgress: !!p.inProgress,
     pnl: { rev: Number(s.rev) || 0, mat: Number(s.mat) || 0, fee: Number(s.fee) || 0, commission: Number(s.comm) || 0, exp: Number(s.exp) || 0, fixed: Number(s.fixed) || 0, net: Number(s.net) || 0, rate: Number(s.rate) || 0 },
     expCats: expCats, agencies: agencies, procTop: procTop, marginTop: marginTop, hrPeriod: p.hrPeriod || null, expenses: normExpenses(p.expenses),
     reqs: (p.requests || []).map(normReq), reqsPending: (p.requestsPending || []).map(normReq), comment: p.comment || '',
