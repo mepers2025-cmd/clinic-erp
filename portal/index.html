@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
-<title>메퍼스 경영지원 리포트</title>
+<title>디아르 경영지원 리포트</title>
 <style>
 :root{
   color-scheme: light dark;
@@ -402,7 +402,7 @@ body.auth-locked .wrap,body.auth-locked .panel,body.auth-locked .overlay,body.au
   <header class="top">
     <div class="top-main">
       <p class="hosp"><span id="hospName"></span><span class="only">원장님 전용</span></p>
-      <h1>메퍼스 경영지원 리포트</h1>
+      <h1 id="brandTitle">디아르 경영지원 리포트</h1>
       <p class="sub" id="topSub"></p>
       <div class="portal-user" id="portalUser" hidden></div>
     </div>
@@ -430,7 +430,7 @@ body.auth-locked .wrap,body.auth-locked .panel,body.auth-locked .overlay,body.au
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script>
-var DATA = {"meta":{"hospital":"","brand":"메퍼스 경영지원 리포트","provider":"주식회사 메퍼스 경영지원팀","manager":"배재현 실장","asOf":"","latestDaily":"","latestWeekly":"","latestMonthly":""},"daily":[],"transfers":[],"issues":[],"orders":[],"weekly":[],"monthly":[],"requests":[],"reqArchive":[],"hr":null};
+var DATA = {"meta":{"hospital":"","brand":"디아르 경영지원 리포트","provider":"경영지원팀","manager":"","asOf":"","latestDaily":"","latestWeekly":"","latestMonthly":""},"daily":[],"transfers":[],"issues":[],"orders":[],"weekly":[],"monthly":[],"requests":[],"reqArchive":[],"hr":null};
 /* Supabase 실시간 연동 설정 (공개 publishable key · RLS 정책 적용) */
 var SB_URL = 'https://yvslamvdhpnkjjqnedoq.supabase.co';
 var SB_KEY = 'sb_publishable_PXRmMcvC81znMLuyaidV5Q_qrcCMeHr';
@@ -694,7 +694,7 @@ function paAcctHTML(t){
 
 
 /* ============================================================
-   메퍼스 경영지원 리포트 — 원장님 전용 포털 (prototype)
+   디아르 경영지원 리포트 — 원장님 전용 포털
    localStorage keys: meppers_portal_done_<id>, meppers_portal_comment_<id>,
                       meppers_portal_order_<code>, meppers_portal_order_comment_<code>
    sessionStorage keys: meppers_portal_tab / _daily / _week / _month
@@ -1457,7 +1457,7 @@ function ordersTabHTML(){
   var pend = pendingOrders(), held = heldOrders();
   var rej = rejectedOrders();
   var h = '<section class="card"><div class="card-h"><h2>📦 재고발주요청</h2><span class="cnt">미승인 ' + pend.length + '건 · 보류 ' + held.length + '건' + (rej.length ? ' · 반려 ' + rej.length + '건' : '') + ' · 전체 ' + DATA.orders.length + '품목</span></div>';
-  h += '<p class="card-note" style="margin-top:0">안전재고 이하 품목의 발주 요청입니다. <b>발주 승인</b>하면 메퍼스가 거래처로 발주를 진행하고, <b>보류</b>·<b>반려</b>한 품목은 한 줄 메모와 함께 남아 다시 승인할 수 있습니다.</p>';
+  h += '<p class="card-note" style="margin-top:0">안전재고 이하 품목의 발주 요청입니다. <b>발주 승인</b>하면 경영지원팀이 거래처로 발주를 진행하고, <b>보류</b>·<b>반려</b>한 품목은 한 줄 메모와 함께 남아 다시 승인할 수 있습니다.</p>';
   var noPrice = 0;
   for (var i = 0; i < DATA.orders.length; i++) if (!(DATA.orders[i].price > 0)) noPrice++;
   if (noPrice) h += '<p class="card-note">예상 금액은 단가 등록 품목 기준입니다(단가 미등록 ' + noPrice + '건 제외).</p>';
@@ -1652,7 +1652,7 @@ function transferCardHTML(t){
   h += '<div class="btn-row"><button type="button" class="btn-fill" data-act="copy" data-id="' + esc(t.id) + '">' +
        '<svg class="glyph" aria-hidden="true"><use href="#glyph-list"></use></svg>계좌·금액 복사</button></div>';
   h += '<p class="copy-hint">위 텍스트 상자를 길게 눌러 직접 선택·복사할 수도 있습니다.</p>';
-  if (t.memo) h += '<p class="memo"><b>메퍼스 메모</b>' + esc(paMaskText(t.memo)) + '</p>';
+  if (t.memo) h += '<p class="memo"><b>담당자 메모</b>' + esc(paMaskText(t.memo)) + '</p>';
 
   // comment
   var draftKey = 't:' + t.id;
@@ -1729,7 +1729,7 @@ function orderCardHTML(o){
   h += '<div class="oc-cell"><span>거래처</span><b>' + esc(o.vendor) + '</b></div>';
   h += '</div>';
   if (o.spec) h += '<p class="oc-spec">참고 규격 · ' + esc(o.spec) + '</p>';
-  if (o.memo) h += '<p class="memo"><b>메퍼스 메모</b>' + esc(paMaskText(o.memo)) + '</p>';
+  if (o.memo) h += '<p class="memo"><b>담당자 메모</b>' + esc(paMaskText(o.memo)) + '</p>';
 
   var draftKey = 'o:' + o.code;
   var cmt = getOrderComment(o);
@@ -1750,7 +1750,7 @@ function orderCardHTML(o){
   if (ok) {
     h += '<div class="done-box">';
     h += '<div class="done-line"><svg class="glyph" aria-hidden="true"><use href="#glyph-check-circle"></use></svg>승인됨' + (at ? ' · ' + esc(shortStamp(at)) : '') + '</div>';
-    h += '<div class="done-actions">' + tagHTML('b-green', '발주 진행 중') + '<span class="done-sub">메퍼스가 발주서를 접수해 거래처에 전달합니다</span></div>';
+    h += '<div class="done-actions">' + tagHTML('b-green', '발주 진행 중') + '<span class="done-sub">경영지원팀이 발주서를 접수해 거래처에 전달합니다</span></div>';
     h += '<div class="done-actions">' + (o.erpSynced ? tagHTML('b-green', '✅ 클리닉 ERP 반영 완료') : tagHTML('b-amber', '⏳ 클리닉 ERP 자동 집계 대기')) +
          '<span class="done-sub">' + (o.erpSynced ? '클리닉 ERP 재고·발주에 반영되었습니다' : '클리닉 ERP 동기화 시 발주 승인이 반영됩니다') + '</span></div>';
     h += '<div class="done-actions"><button type="button" class="undo" data-act="orderUndo" data-code="' + esc(o.code) + '">↩ 되돌리기</button></div>';
@@ -1758,7 +1758,7 @@ function orderCardHTML(o){
   } else if (held) {
     h += '<div class="done-box">';
     h += '<div class="done-line">⏸ 보류' + (heldAt ? ' · ' + esc(shortStamp(heldAt)) : '') + '</div>';
-    h += '<div class="done-actions">' + tagHTML('b-quiet', '원장님 보류') + '<span class="done-sub">보류한 품목입니다. 승인하면 메퍼스가 발주를 진행합니다</span></div>';
+    h += '<div class="done-actions">' + tagHTML('b-quiet', '원장님 보류') + '<span class="done-sub">보류한 품목입니다. 승인하면 경영지원팀이 발주를 진행합니다</span></div>';
     h += '<div class="btn-row"><button type="button" class="btn-key" data-act="orderApprove" data-code="' + esc(o.code) + '">' +
          '<svg class="glyph" aria-hidden="true"><use href="#glyph-check"></use></svg>발주 승인</button>' +
          '<button type="button" class="btn-fill" data-act="orderReject" data-code="' + esc(o.code) + '">✕ 반려</button></div>';
@@ -1767,7 +1767,7 @@ function orderCardHTML(o){
   } else if (rejected) {
     h += '<div class="done-box">';
     h += '<div class="done-line">✕ 반려' + (rejectedAt ? ' · ' + esc(shortStamp(rejectedAt)) : '') + '</div>';
-    h += '<div class="done-actions">' + tagHTML('b-red', '원장님 반려') + '<span class="done-sub">반려한 품목입니다. 승인하면 메퍼스가 발주를 진행합니다</span></div>';
+    h += '<div class="done-actions">' + tagHTML('b-red', '원장님 반려') + '<span class="done-sub">반려한 품목입니다. 승인하면 경영지원팀이 발주를 진행합니다</span></div>';
     h += '<div class="btn-row"><button type="button" class="btn-key" data-act="orderApprove" data-code="' + esc(o.code) + '">' +
          '<svg class="glyph" aria-hidden="true"><use href="#glyph-check"></use></svg>발주 승인</button>' +
          '<button type="button" class="btn-fill" data-act="orderHold" data-code="' + esc(o.code) + '">⏸ 보류</button></div>';
@@ -1798,7 +1798,7 @@ function ordersSectionHTML(title){
   h += '<div class="list" style="gap:10px">';
   for (var j = 0; j < DATA.orders.length; j++) h += orderCardHTML(DATA.orders[j]);
   h += '</div>';
-  h += '<p class="card-note">' + esc(DATA.meta.asOf) + ' 현재고 기준 · 안전재고 이하 ' + DATA.orders.length + '품목. 수량은 매입 개수(팁·병·시린지·줄·개) 기준이며 규격은 참고용입니다. 승인하시면 메퍼스가 거래처로 발주를 진행합니다.' + (noPrice ? ' 예상 금액은 단가 등록 품목 기준(단가 미등록 ' + noPrice + '건 제외)입니다.' : '') + '</p>';
+  h += '<p class="card-note">' + esc(DATA.meta.asOf) + ' 현재고 기준 · 안전재고 이하 ' + DATA.orders.length + '품목. 수량은 매입 개수(팁·병·시린지·줄·개) 기준이며 규격은 참고용입니다. 승인하시면 경영지원팀이 거래처로 발주를 진행합니다.' + (noPrice ? ' 예상 금액은 단가 등록 품목 기준(단가 미등록 ' + noPrice + '건 제외)입니다.' : '') + '</p>';
   h += '</section>';
   return h;
 }
@@ -1905,7 +1905,7 @@ function dailyViewHTML(){
            '<span class="n-m">' + esc(xf.pay || '계좌이체') + (xf.amountTbd ? ' · 변동금액(확정 전)' : '') + '</span></div>';
     }
     h += '</div>';
-    h += '<p class="card-note">지출일 3일 전(D-3)부터 당일(D-Day)까지 표시됩니다. 메퍼스가 이체 요청을 등록하면 [결재 · 이체 대기]에서 [이체 완료 체크]로 처리할 수 있습니다.</p>';
+    h += '<p class="card-note">지출일 3일 전(D-3)부터 당일(D-Day)까지 표시됩니다. 경영지원팀이 이체 요청을 등록하면 [결재 · 이체 대기]에서 [이체 완료 체크]로 처리할 수 있습니다.</p>';
     h += '</section>';
   }
 
@@ -1925,10 +1925,10 @@ function dailyViewHTML(){
     h += '</div></section>';
   }
 
-  // 메퍼스 코멘트
+  // 담당자 코멘트
   h += '<section class="card">';
-  h += '<div class="card-h"><h2>메퍼스 담당자 코멘트</h2><span class="cnt">' + esc(d.commentAt) + ' 작성</span></div>';
-  h += '<div class="comment-box"><p>' + esc(d.comment) + '</p><div class="comment-by">' + esc(DATA.meta.provider) + ' · ' + esc(DATA.meta.manager) + '</div></div>';
+  h += '<div class="card-h"><h2>담당자 코멘트</h2><span class="cnt">' + esc(d.commentAt) + ' 작성</span></div>';
+  h += '<div class="comment-box"><p>' + esc(d.comment) + '</p><div class="comment-by">' + esc(DATA.meta.provider || '경영지원팀') + '</div></div>';
   h += '</section>';
 
   return h;
@@ -2025,8 +2025,8 @@ function weeklyViewHTML(){
 
   // 코멘트
   h += '<section class="card">';
-  h += '<div class="card-h"><h2>메퍼스 담당자 코멘트</h2><span class="cnt">' + w.label + '</span></div>';
-  h += '<div class="comment-box"><p>' + esc(w.comment) + '</p><div class="comment-by">' + esc(DATA.meta.provider) + ' · ' + esc(DATA.meta.manager) + '</div></div>';
+  h += '<div class="card-h"><h2>담당자 코멘트</h2><span class="cnt">' + w.label + '</span></div>';
+  h += '<div class="comment-box"><p>' + esc(w.comment) + '</p><div class="comment-by">' + esc(DATA.meta.provider || '경영지원팀') + '</div></div>';
   h += '</section>';
 
   return h;
@@ -2152,8 +2152,8 @@ function monthlyViewHTML(){
 
   // 코멘트
   h += '<section class="card">';
-  h += '<div class="card-h"><h2>메퍼스 담당자 코멘트</h2><span class="cnt">' + esc(m.label) + '</span></div>';
-  h += '<div class="comment-box"><p>' + esc(m.comment) + '</p><div class="comment-by">' + esc(DATA.meta.provider) + ' · ' + esc(DATA.meta.manager) + '</div></div>';
+  h += '<div class="card-h"><h2>담당자 코멘트</h2><span class="cnt">' + esc(m.label) + '</span></div>';
+  h += '<div class="comment-box"><p>' + esc(m.comment) + '</p><div class="comment-by">' + esc(DATA.meta.provider || '경영지원팀') + '</div></div>';
   h += '</section>';
 
   return h;
@@ -2281,16 +2281,18 @@ function renderPanel(){
   if (btn) btn.setAttribute('aria-expanded', state.panelOpen ? 'true' : 'false');
 }
 function renderTop(){
+  var bt = document.getElementById('brandTitle');
+  if (bt) bt.textContent = DATA.meta.brand || '디아르 경영지원 리포트';
   var sub = document.getElementById('topSub');
   if (sub) {
     var t = parseISO(todayISO());
     var wd = ['일','월','화','수','목','금','토'][t.getDay()];
-    sub.textContent = t.getFullYear() + '년 ' + (t.getMonth() + 1) + '월 ' + t.getDate() + '일 (' + wd + ') 기준 · 담당 ' + DATA.meta.manager;
+    sub.textContent = t.getFullYear() + '년 ' + (t.getMonth() + 1) + '월 ' + t.getDate() + '일 (' + wd + ') 기준';
   }
 }
 function renderFoot(){
   var f = document.getElementById('foot');
-  if (f) f.innerHTML = esc(DATA.meta.provider) + ' · 원장님 전용 경영지원 리포트 프로토타입<br>금액 단위: 원 · 재료원가는 표준단가 기준 추정치입니다.';
+  if (f) f.innerHTML = esc(DATA.meta.provider || '경영지원팀') + ' · 원장님 전용 경영지원 리포트<br>금액 단위: 원 · 재료원가는 표준단가 기준 추정치입니다.';
 }
 function collectDrafts(){
   try {
@@ -2597,7 +2599,7 @@ function approveOrder(code){
     var prevOk = o._approved, prevAt = o._approvedAt, prevSynced = o.erpSynced, prevStatus = o._status;
     o._approved = true; o._approvedAt = nowStamp(); o.erpSynced = false; o._status = 'done'; o._held = false; o._rejected = false;
     renderAll();
-    toast('발주를 승인했습니다 · 메퍼스가 거래처에 전달합니다');
+    toast('발주를 승인했습니다 · 경영지원팀이 거래처에 전달합니다');
     var stamp = new Date().toISOString();
     livePatch(o._id, { status: 'done', completed_at: stamp, erp_synced: false, updated_at: stamp }, function(){
       o._approved = prevOk; o._approvedAt = prevAt; o.erpSynced = prevSynced; o._status = prevStatus; renderAll();
@@ -2609,7 +2611,7 @@ function approveOrder(code){
   lsRemove('meppers_portal_order_reject_' + code);
   lsSet('meppers_portal_order_' + code, JSON.stringify({at: nowStamp()}));
   renderAll();
-  toast('발주를 승인했습니다 · 메퍼스가 거래처에 전달합니다');
+  toast('발주를 승인했습니다 · 경영지원팀이 거래처에 전달합니다');
   return true;
 }
 function undoOrder(code){
@@ -2879,8 +2881,37 @@ function fetchLive(manual){
     if (manual) toast('실시간 새로고침 실패 · 데모 표시 유지');
   });
 }
+/* 과거 발행 리포트(payload.meta)에 남은 구 표기(메퍼스·담당자명)를 현재 기준으로 정규화 — DB 원본은 건드리지 않고 표시만 정리 */
+var META_BRAND_DEFAULT = '디아르 경영지원 리포트';
+var META_PROVIDER_DEFAULT = '경영지원팀';
+function normLegacyMetaText(s){
+  s = String(s == null ? '' : s);
+  if (!s) return '';
+  s = s.replace(/주식회사\s*메퍼스\s*경영지원팀/g, '경영지원팀');
+  s = s.replace(/메퍼스\s*경영지원\s*리포트/g, '디아르 경영지원 리포트');
+  s = s.replace(/메퍼스\s*담당자\s*코멘트/g, '담당자 코멘트');
+  s = s.replace(/메퍼스\s*메모/g, '담당자 메모');
+  s = s.replace(/메퍼스/g, '경영지원팀');
+  return s;
+}
+function applyReportMeta(m){
+  if (!m || typeof m !== 'object') return;
+  if (Object.prototype.hasOwnProperty.call(m, 'brand') && m.brand != null) DATA.meta.brand = normLegacyMetaText(m.brand) || META_BRAND_DEFAULT;
+  if (Object.prototype.hasOwnProperty.call(m, 'provider') && m.provider != null) DATA.meta.provider = normLegacyMetaText(m.provider) || META_PROVIDER_DEFAULT;
+  if (Object.prototype.hasOwnProperty.call(m, 'manager')) {
+    var mgr = String(m.manager == null ? '' : m.manager);
+    DATA.meta.manager = /배재현/.test(mgr) ? '' : mgr;
+  }
+}
 function applyLive(reports, actions, requests){
   reports = reports || []; actions = actions || []; requests = requests || [];
+  for (var mi = 0; mi < reports.length; mi++){
+    var mp = reports[mi] && reports[mi].payload;
+    if (mp && mp.meta) applyReportMeta(mp.meta);
+  }
+  DATA.meta.brand = normLegacyMetaText(DATA.meta.brand) || META_BRAND_DEFAULT;
+  DATA.meta.provider = normLegacyMetaText(DATA.meta.provider) || META_PROVIDER_DEFAULT;
+  if (/배재현/.test(String(DATA.meta.manager || ''))) DATA.meta.manager = '';
   LIVE.reports = reports.length; LIVE.actions = actions.length;
   LIVE.updatedAt = nowStamp();
   DATA.meta.asOf = todayISO();
