@@ -1249,6 +1249,43 @@ body.settings-open{overflow:hidden}
 .pord-items li{display:flex;justify-content:space-between;gap:8px;font-size:10.5px;color:var(--ink);padding:3px 0;border-bottom:1px dashed var(--line)}
 .pord-items li:last-child{border-bottom:0}
 .pord-act{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:7px}
+/* ---------- 🤖 AI 만능 명세서·엑셀 자동 등록 · Gemini 설정 ---------- */
+body[data-role="viewer"] [data-act="aiOpen"],body[data-role="director"] [data-act="aiOpen"]{display:none!important}
+.ai-drop{display:flex;flex-wrap:wrap;align-items:center;gap:10px;border:1.5px dashed var(--teal);border-radius:12px;padding:12px;background:var(--teal-soft)}
+.ai-drop.ai-over{border-style:solid;background:var(--teal-soft);box-shadow:inset 0 0 0 2px var(--teal)}
+.ai-drop-ic{font-size:24px;line-height:1}
+.ai-drop-t{flex:1 1 170px;min-width:0}
+.ai-drop-t b{display:block;font-size:12px;letter-spacing:-.02em}
+.ai-drop-t span{display:block;font-size:9.8px;color:var(--sub);line-height:1.45;word-break:keep-all}
+.ai-drop .file{display:inline-flex;align-items:center;gap:4px;cursor:pointer;flex:0 0 auto}
+.ai-loc{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:9px}
+.ai-loc>span:first-child{font-size:10.5px;font-weight:600;color:var(--sub)}
+.ai-loc .note{margin:0;flex:1 1 100%;font-size:9.8px}
+.ai-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:9px}
+.ai-actions .note{margin:0;flex:1 1 200px}
+.ai-t{white-space:nowrap}
+.ai-t th,.ai-t td{vertical-align:middle;padding:4px 5px}
+.ai-t .ai-in{width:100%;min-width:74px;padding:5px 6px;border:1px solid var(--line);border-radius:7px;background:var(--field);color:var(--ink);font-size:10.5px;font-family:inherit}
+.ai-t .ai-in:focus{outline:2px solid var(--teal);outline-offset:1px;border-color:transparent}
+.ai-t select.ai-in{min-width:104px;max-width:180px}
+.ai-t .ai-num{width:86px;text-align:right;font-variant-numeric:tabular-nums}
+.ai-t .ai-date{width:122px}
+.ai-t .ai-raw{max-width:190px;white-space:normal;font-size:10px;line-height:1.35;word-break:break-all;font-weight:600}
+.ai-t .ai-raw small{display:block;color:var(--sub);font-size:9.3px;font-weight:500}
+.ai-conf{margin-top:3px}
+.ai-boxhint{margin-top:3px;font-size:9px;color:var(--teal-ink);font-weight:700;white-space:normal;line-height:1.3}
+.ai-boxhint.warn{color:var(--amber)}
+.ai-t tr.ai-off{opacity:.5}
+.ai-t tr[data-future="1"]{background:var(--amber-soft)}
+.ai-done-msg{font-size:11.5px;font-weight:600;line-height:1.5;color:var(--teal-ink);word-break:keep-all}
+.gkeyrow{display:flex;gap:6px;align-items:center;flex-wrap:nowrap;margin-top:4px}
+.gkeyin{flex:1 1 auto;min-width:0;width:100%;padding:8px 9px;border:1px solid var(--line);border-radius:9px;background:var(--field);color:var(--ink);font-size:12px;font-family:ui-monospace,Menlo,monospace}
+.gkeyin:focus{outline:2px solid var(--teal);outline-offset:1px;border-color:transparent}
+.gkeybtns{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:7px}
+.gkeylink{font-size:10.5px;font-weight:700;color:var(--teal-ink);text-decoration:underline;word-break:keep-all}
+.okmsg{font-size:10.5px;font-weight:600;color:var(--teal-ink);margin-top:6px;line-height:1.45}
+.warnmsg{font-size:10.5px;font-weight:600;color:var(--red);margin-top:6px;line-height:1.45}
+
 </style>
 </head>
 <body class="auth-locked">
@@ -1317,6 +1354,7 @@ body.settings-open{overflow:hidden}
   <div class="settings bellpanel" id="bellPanel" hidden></div>
   <div class="settings" id="settingsPanel" hidden></div>
   <div class="wz" id="wizPanel" hidden></div>
+  <div class="wz" id="aiPanel" hidden></div>
   <nav class="nav" role="tablist" aria-label="메인 메뉴">
     <button class="tab" type="button" role="tab" data-act="tab" data-tab="sales" aria-selected="true"><span class="ico">📝</span><span class="lbl"><span class="lf">매출입력</span><span class="ls">매출</span></span></button>
     <button class="tab" type="button" role="tab" data-act="tab" data-tab="expenses" aria-selected="false"><span class="ico">💸</span><span class="lbl"><span class="lf">지출입력</span><span class="ls">지출</span></span></button>
@@ -4365,6 +4403,7 @@ function render(){
   if(__chipScroll){var __cw1=document.getElementById('nProcChips');if(__cw1)__cw1.scrollTop=__chipScroll;}
   renderNav();
   renderBell();
+  renderAiPanel();
   var sub=document.getElementById('brandSub');
   if(sub)sub.textContent=db.settings.hospital+' · '+labelMDW(today());
   var fn=document.getElementById('footNote');
@@ -4554,6 +4593,7 @@ function renderSettings(){
    +'<option value="근무일"'+(s.mealMode!=='급여포함'?' selected':'')+'>근무일 기준 (반차일 제외)</option>';
   p.innerHTML='<div class="set-h set-page-h"><b>⚙️ 기본 설정</b><button class="x" type="button" data-act="settingsClose" aria-label="기본 설정 닫기">✕</button></div>'
    +'<button class="wz-entry" type="button" data-act="wizOpen"><span class="ico">📥</span><span class="t"><b>엑셀 초기세팅</b><em>관리하던 품목·수가·거래처·직원 엑셀을 올리면 자동으로 채웁니다</em></span><span class="go">›</span></button>'
+   +geminiSettingsHTML()
    +setBasicHTML(s)
    +(Number(s.compLeaveMultiplier)===1?'<p class="warn-note" role="note">⚠️ 보상휴가 배율이 1.0배(1:1 대체)로 설정되어 있습니다. 근로기준법상 법정 기준은 1.5배 가산입니다. 직원 동의 등 별도 근거가 없다면 1.5배로 바꿔 주세요.</p>':'')
    +'<p class="note">고정비는 임대료·인건비·관리비 등 매달 나가는 총액입니다. 일별·주별 리포트에는 30일 기준으로 나눠 반영됩니다. 시간외 초과근무는 건별로 수당 정산(시간 기록) 또는 보상휴가 적립으로 처리하며, 적립은 초과시간 × 보상휴가 배율로 계산합니다.</p>'
@@ -8316,7 +8356,7 @@ function paneExpenses(){
   var f=view.form.exp,r=rangeFor('month'),mTot=0,mCnt=0;
   db.expenses.forEach(function(e){if(inRange(e.date,r)){mTot+=Number(e.amount)||0;mCnt++;}});
   return '<section class="pane">'
-   +'<div class="pane-head"><div><h2>💸 지출입력</h2><p class="hint">현장에서 바로 나간 지출을 그날 기록합니다. 리포트의 현장지출로 합산됩니다.</p></div></div>'
+   +'<div class="pane-head"><div><h2>💸 지출입력</h2><p class="hint">현장에서 바로 나간 지출을 그날 기록합니다. 리포트의 현장지출로 합산됩니다.</p></div><div class="pane-act"><button class="mini plus" type="button" data-act="aiOpen" data-src="expenses">🤖 AI 명세서·엑셀 자동 등록</button></div></div>'
    +(db.expenses.length?'':emptyGuideHTML(''))
    +'<div class="cols"><div class="col"><div class="card">'
    +'<div class="card-h"><b>지출 기록</b><span class="cnt">이번 달 '+won(mTot)+'원 · '+mCnt+'건</span></div>'
@@ -13728,7 +13768,7 @@ function paneVendors(){
   var r=vRange(),sum=vSumIn(r),open=vTotalOpen();
   return '<section class="pane">'
    +'<div class="pane-head"><div><h2>🏦 거래처·대금</h2><p class="hint">거래처별로 매입(외상)과 결제를 한 원장에 기록합니다. 원가·재고에서 입고할 때 거래처를 고르면 매입이 자동으로 쌓이고, 결제하면 남은 대금이 줄어듭니다.</p></div>'
-   +'<div class="pane-act"><button class="mini plus" type="button" data-act="wizOpen" data-target="vendors">📥 엑셀 초기세팅</button></div></div>'
+   +'<div class="pane-act"><button class="mini plus" type="button" data-act="aiOpen" data-src="vendors">🤖 AI 명세서·엑셀 자동 등록</button><button class="mini plus" type="button" data-act="wizOpen" data-target="vendors">📥 엑셀 초기세팅</button></div></div>'
    +(db.vendors.length?'':emptyGuideHTML('vendors'))
    +vFilterCard(r,sum,open)
    +poMgrCard()
@@ -14941,7 +14981,7 @@ function poMgrCard(){
   var shown=st.more?list:list.slice(0,PO_LIST_LIMIT);
   var chips=[['all','전체'],['ordered','발주 대기'],['received','입고 완료']];
   return '<div class="card" id="poCard" style="margin-bottom:12px">'
-   +'<div class="card-h"><b>📦 발주 관리</b><span class="cnt">발주 대기 '+nOrd+'건 · 입고 완료 '+nRecv+'건</span></div>'
+   +'<div class="card-h"><b>📦 발주 관리</b><span class="cnt">발주 대기 '+nOrd+'건 · 입고 완료 '+nRecv+'건</span><button class="mini plus" type="button" data-act="aiOpen" data-src="po">🤖 AI 명세서 자동 등록</button></div>'
    +'<p class="note" style="margin-top:0">발주 등록 → 미지급금 즉시 반영 → [📦 발주 입고]로 재고 로트(FIFO) 입고까지 관리합니다. 대금은 발주 등록 때 한 번만 기록되고 입고 때 다시 추가하지 않습니다.</p>'
    +poFormHTML()
    +'<div class="sec-h" style="margin-top:12px"><b>발주 목록</b><span class="cnt">'+list.length+'건 표시</span></div>'
@@ -16243,7 +16283,8 @@ var ADMIN_ACTS={settings:1,settingsClose:1,resetAsk:1,resetYes:1,resetYes2:1,cle
   apprDone:1,apprUndo:1,dangerToggle:1,undoDelete:1,undoOpenTrash:1,
   backupNow:1,backupRestore:1,backupDel:1,memberCreate:1,memberSave:1,memberDel:1,memberDelYes:1,memberReset:1,
   trashRestore:1,trashPurge:1,trashEmptyAsk:1,trashEmptyYes:1,trashEmptyNo:1,
-  mPreset:1,mPwGen:1,memberEdit:1,memberEditDone:1,memberPresetEdit:1,memberPwResetAsk:1,memberPwResetGen:1,memberPwResetYes:1,memberPwResetNo:1};
+  mPreset:1,mPwGen:1,memberEdit:1,memberEditDone:1,memberPresetEdit:1,memberPwResetAsk:1,memberPwResetGen:1,memberPwResetYes:1,memberPwResetNo:1,
+  geminiShowToggle:1,geminiKeySave:1,geminiKeyTest:1,geminiKeyDel:1,aiGoSettings:1};
 var DELETE_ACTS={del:1,delYes:1,confirmLot:1,confirmAg:1,confirmRem:1,matBulkAsk:1,matBulkYes:1,procBulkAsk:1,procBulkYes:1};
 var NURSE_ACTS={tab:1,nurseSub:1,authLogout:1,birthDecade:1,nProcQClear:1,nAddProc:1,nQtyInc:1,nQtyDec:1,nLineDel:1,nExtraAdd:1,nExtraDel:1,nPushPending:1,nCartClear:1,nqsOpen:1,nqsClose:1,nqsQClear:1,nqsClear:1,nqsSave:1,
   nMatMore:1,nMatLess:1,nStockFilter:1,
@@ -20201,6 +20242,1213 @@ function wizUndo(){
   toast('되돌렸습니다','ok');
 }
 
+
+/* =========================================================================
+   12b. 🤖 AI 만능 명세서·엑셀 자동 등록 + 관리자 전용 Gemini API 키 설정
+   · 엑셀/CSV 로우데이터(상단 빈 줄·제목 행, 컬럼 순서 무관) → 헤더 자동 탐지 + 열 자동 매핑 → 미리보기 → 일괄 등록 (API 키 없이 동작)
+   · PDF·명세서 사진·비정형 엑셀 → Gemini gemini-2.5-flash REST(generateContent, inline_data + vendors/materials 컨텍스트) JSON 스키마 추출
+   · API 키는 관리자 전용 localStorage(meppers_erp_gemini_key_{clinicCode})에만 보관 — meppers_erp_state 공용 JSON에 넣지 않는다
+   ========================================================================= */
+var GEMINI_MODEL='gemini-2.5-flash';
+var GEMINI_API_URL='https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent';
+var GEMINI_KEY_LINK='https://aistudio.google.com/apikey';
+var AI_TYPES=[['purchase','외상매입(발주입고)'],['expense','즉시결제(지출)'],['payment','대금결제'],['return','반품']];
+var AI_FIELDS=[
+  {k:'date',label:'날짜 (일자·거래일·매입일)',keys:['일자','거래일','거래일자','매입일','발주일','입고일','날짜','거래일시','date']},
+  {k:'vendor',label:'거래처 (업체명·공급처)',keys:['거래처명','거래처','업체명','업체','공급처','공급사','매입처','공급업체','vendor']},
+  {k:'item',label:'품목명 (품목·품명·적요)',keys:['품목명','품목','품명','상품명','제품명','적요','항목','내역','품목규격','item','description','제품']},
+  {k:'qty',label:'수량 (박스·EA·개수)',keys:['수량','입고수량','매입수량','박스수','박스','ea','개수','qty','quantity']},
+  {k:'unitPrice',label:'단가 (공급단가)',keys:['단가','공급단가','매입단가','단가원','unitprice','price']},
+  {k:'amount',label:'금액 (합계·공급가액)',keys:['금액','합계금액','공급가액','합계','총액','매입금액','amount','total','vat포함','공급대가']},
+  {k:'txType',label:'거래구분 (구분·유형)',keys:['거래구분','구분','유형','매입구분','txtype','type']},
+  {k:'memo',label:'비고 (결제·메모)',keys:['비고','메모','결제수단','결제','입금','반품','note','memo','remark','기타']}
+];
+var AI_GEMINI_SCHEMA={
+  type:'OBJECT',
+  properties:{
+    vendorName:{type:'STRING'},
+    items:{
+      type:'ARRAY',
+      items:{
+        type:'OBJECT',
+        properties:{
+          date:{type:'STRING'},
+          rawName:{type:'STRING'},
+          matchedMaterialId:{type:'STRING'},
+          qty:{type:'NUMBER'},
+          boxUnitHint:{type:'NUMBER'},
+          unitPrice:{type:'NUMBER'},
+          amount:{type:'NUMBER'},
+          txType:{type:'STRING',enum:['purchase','payment','return','expense']},
+          note:{type:'STRING'}
+        },
+        required:['date','rawName','matchedMaterialId','qty','unitPrice','amount','txType']
+      }
+    }
+  },
+  required:['vendorName','items']
+};
+
+/* ---------- Gemini API 키 (관리자 전용 · localStorage 별도 키 · 공용 state 제외) ---------- */
+function geminiKeyStorageKey(){return 'meppers_erp_gemini_key_'+(portalCode()||'local');}
+function geminiState(){
+  if(!view.gemini)view.gemini={draft:null,show:false,status:null,busy:false};
+  var g=view.gemini;
+  if(g.draft==null)g.draft=geminiKeyGet();
+  return g;
+}
+function geminiDraftSet(v){var g=geminiState();g.draft=String(v==null?'':v);g.status=null;}
+function geminiKeyGet(){
+  if(!isAdmin())return '';
+  try{return String(localStorage.getItem(geminiKeyStorageKey())||'').trim();}catch(e){return '';}
+}
+function geminiKeySet(v){
+  if(!isAdmin())return false;
+  var k=String(v==null?'':v).trim();
+  try{ if(k)localStorage.setItem(geminiKeyStorageKey(),k); else localStorage.removeItem(geminiKeyStorageKey()); }
+  catch(e){return false;}
+  return true;
+}
+function geminiKeyMasked(k){
+  k=String(k||'');
+  if(!k)return '';
+  if(k.length<=8)return '••••••••';
+  return k.slice(0,4)+'••••••••'+k.slice(-4);
+}
+function geminiKeyLooksValid(k){k=String(k||'').trim();return /^AIza[0-9A-Za-z_\-]{16,}$/.test(k);}
+function geminiSettingsHTML(){
+  if(!isAdmin())return '';
+  var g=geminiState(),saved=geminiKeyGet(),has=!!saved;
+  return '<div class="set-h" style="margin-top:15px;padding-top:11px;border-top:1px solid var(--line)"><b>🤖 AI 만능 인식 설정 (Gemini API)</b><span style="font-size:10px;color:var(--sub);font-weight:500">관리자 전용 · 이 브라우저에만 저장</span></div>'
+   +'<p class="note">거래명세서 사진(JPG·PNG·WEBP)·PDF·비정형 엑셀을 Gemini AI로 읽어 날짜·거래처·품목·수량·단가·금액을 자동 추출합니다. API 키는 이 브라우저(localStorage · <code>meppers_erp_gemini_key_'+esc(portalCode()||'local')+'</code>)에만 관리자 전용으로 저장되며 클라우드 장부(meppers_erp_state)에는 담기지 않아 다른 계정에 내려가지 않습니다. <b>API 키가 없어도 엑셀/CSV 로우데이터 자동 매핑은 그대로 동작합니다.</b></p>'
+   +'<div class="gkeyrow">'
+   +'<input type="'+(g.show?'text':'password')+'" id="geminiKey" class="gkeyin" autocomplete="new-password" spellcheck="false" placeholder="Google Gemini API 키 (AIza…)" value="'+esc(g.draft!=null?g.draft:(has?saved:''))+'">'
+   +'<button type="button" class="mini" data-act="geminiShowToggle" aria-pressed="'+(g.show?'true':'false')+'">'+(g.show?'🙈 숨기기':'👁 보기')+'</button>'
+   +'</div>'
+   +'<div class="gkeybtns">'
+   +'<button type="button" class="btn-teal" data-act="geminiKeySave">저장</button>'
+   +'<button type="button" class="btn-line" data-act="geminiKeyTest"'+(g.busy?' disabled':'')+'>'+(g.busy?'테스트 중…':'연결 테스트')+'</button>'
+   +'<button type="button" class="mini danger" data-act="geminiKeyDel"'+(has||g.draft?'':' disabled')+'>삭제</button>'
+   +'<a class="gkeylink" href="'+GEMINI_KEY_LINK+'" target="_blank" rel="noopener">🔑 Gemini API 키 발급 (Google AI Studio) ↗</a>'
+   +'</div>'
+   +'<p class="note" id="geminiKeyState">'+(has?('저장됨 · '+esc(geminiKeyMasked(saved))+' · 모델 '+GEMINI_MODEL):'저장된 API 키 없음 — PDF·사진 AI 인식은 키를 저장한 뒤 사용할 수 있습니다')+'</p>'
+   +(g.status?('<p class="'+(g.status.ok?'okmsg':'warnmsg')+'" id="geminiKeyStatus">'+esc(g.status.msg)+'</p>'):'<p class="idle" id="geminiKeyStatus"></p>');
+}
+function geminiToggleShow(){var g=geminiState();g.show=!g.show;renderSettings();}
+function geminiSaveKey(){
+  if(!isAdmin()){toast('관리자만 사용할 수 있습니다','warn');return false;}
+  var g=geminiState();
+  var k=String(g.draft==null?'':g.draft).trim();
+  if(!k){g.status={ok:false,msg:'API 키를 입력해 주세요.'};renderSettings();return false;}
+  if(!geminiKeySet(k)){g.status={ok:false,msg:'이 브라우저에 저장하지 못했습니다.'};renderSettings();return false;}
+  g.draft=k;
+  g.status={ok:true,msg:'✅ Gemini API 키를 이 브라우저에 저장했습니다 ('+geminiKeyMasked(k)+'). 클라우드 장부에는 저장되지 않습니다.'+(geminiKeyLooksValid(k)?'':' · ⚠️ AIza로 시작하는 Gemini API 키인지 확인해 주세요.')};
+  renderSettings();
+  toast('Gemini API 키를 저장했습니다','ok');
+  return true;
+}
+function geminiDeleteKey(){
+  if(!isAdmin())return false;
+  var g=geminiState();
+  try{localStorage.removeItem(geminiKeyStorageKey());}catch(e){}
+  g.draft='';
+  g.status={ok:true,msg:'🗑 저장된 Gemini API 키를 삭제했습니다.'};
+  renderSettings();
+  toast('Gemini API 키를 삭제했습니다','ok');
+  return true;
+}
+function geminiTestConnection(key){
+  var k=String(key==null?'':key).trim();
+  var body={contents:[{role:'user',parts:[{text:'Reply with OK only.'}]}],generationConfig:{maxOutputTokens:1,temperature:0}};
+  return fetch(GEMINI_API_URL,{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':k},body:JSON.stringify(body)})
+    .then(function(res){
+      return Promise.resolve(res.json?res.json():null).then(function(j){
+        if(res&&res.ok)return {ok:true,status:res.status};
+        var m=(j&&j.error&&j.error.message)||('HTTP '+(res&&res.status));
+        return {ok:false,status:res&&res.status,msg:String(m).slice(0,200)};
+      });
+    },function(err){
+      return {ok:false,msg:String((err&&err.message)||err||'네트워크 오류').slice(0,200)};
+    });
+}
+function geminiTestKey(){
+  if(!isAdmin())return false;
+  var g=geminiState();
+  var k=String(g.draft==null?'':g.draft).trim()||geminiKeyGet();
+  if(!k){g.status={ok:false,msg:'테스트할 API 키를 먼저 입력해 주세요.'};renderSettings();return false;}
+  if(g.busy)return false;
+  g.busy=true;g.status={ok:true,msg:'연결 테스트 중…'};
+  renderSettings();
+  return geminiTestConnection(k).then(function(res){
+    g.busy=false;
+    g.status={ok:!!res.ok,msg:res.ok?('✅ 연결 성공 · '+GEMINI_MODEL+' 응답 확인'):('❌ 연결 실패 · '+(res.msg||'알 수 없는 오류'))};
+    renderSettings();
+    return res;
+  },function(err){
+    g.busy=false;
+    g.status={ok:false,msg:'❌ 연결 실패 · '+((err&&err.message)||'네트워크 오류')};
+    renderSettings();
+    return {ok:false};
+  });
+}
+function geminiRequestRaw(parts,key,useSchema){
+  var gen={temperature:0,responseMimeType:'application/json'};
+  if(useSchema)gen.responseSchema=AI_GEMINI_SCHEMA;
+  var req={contents:[{role:'user',parts:parts}],generationConfig:gen};
+  return fetch(GEMINI_API_URL,{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':String(key||'')},body:JSON.stringify(req)})
+    .then(function(res){
+      return Promise.resolve(res.json?res.json():null).then(function(j){
+        if(!res||!res.ok){
+          var m=(j&&j.error&&j.error.message)||('HTTP '+(res&&res.status));
+          return Promise.reject({code:'http',status:res&&res.status,message:String(m).slice(0,300)});
+        }
+        var txt=aiGeminiText(j);
+        if(!txt)return Promise.reject({code:'empty',message:'Gemini 응답에 분석 결과가 없습니다.'});
+        var obj=aiParseJsonText(txt);
+        if(!obj)return Promise.reject({code:'json',message:'Gemini 응답을 JSON으로 읽지 못했습니다.'});
+        return obj;
+      });
+    },function(err){
+      return Promise.reject({code:'net',message:String((err&&err.message)||err||'네트워크 오류').slice(0,200)});
+    });
+}
+function geminiGenerate(parts,key){
+  return geminiRequestRaw(parts,key,true).then(null,function(err){
+    if(err&&err.code==='http'&&err.status===400&&/schema|json payload|invalid/i.test(String(err.message||'')))return geminiRequestRaw(parts,key,false);
+    return Promise.reject(err);
+  });
+}
+function aiGeminiText(j){
+  try{
+    var c=(j&&j.candidates&&j.candidates[0])||null;
+    var parts=(c&&c.content&&c.content.parts)||[];
+    var t='';
+    parts.forEach(function(p){if(p&&typeof p.text==='string')t+=p.text;});
+    return t;
+  }catch(e){return '';}
+}
+function aiParseJsonText(txt){
+  var s=String(txt==null?'':txt).trim();
+  s=s.replace(/^```(?:json)?\s*/i,'').replace(/```\s*$/,'').trim();
+  var i=s.indexOf('{'),j=s.lastIndexOf('}');
+  if(i>=0&&j>i)s=s.slice(i,j+1);
+  try{return JSON.parse(s);}catch(e){return null;}
+}
+
+/* ---------- 공통 텍스트 · 날짜 · 숫자 · 유사도 ---------- */
+var AI_B64_ALPHA='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+function aiBytesToB64(u8){
+  var b=(u8 instanceof Uint8Array)?u8:new Uint8Array(u8||[]);
+  var out='',i;
+  for(i=0;i<b.length;i+=3){
+    var a=b[i],c=(i+1<b.length)?b[i+1]:0,d=(i+2<b.length)?b[i+2]:0;
+    var t=(a<<16)|(c<<8)|d;
+    out+=AI_B64_ALPHA.charAt((t>>18)&63)+AI_B64_ALPHA.charAt((t>>12)&63)
+      +(i+1<b.length?AI_B64_ALPHA.charAt((t>>6)&63):'=')+(i+2<b.length?AI_B64_ALPHA.charAt(t&63):'=');
+  }
+  return out;
+}
+function aiNormText(s){
+  return String(s==null?'':s).toLowerCase()
+    .replace(/\(주\)|\(유\)|\(사\)|주식회사|유한회사|㈜/g,'')
+    .replace(/[\s\-_\/\\.,:;%₩'"~`!?@#$^*+=|()\[\]{}<>·]/g,'');
+}
+function aiBigrams(s){
+  var m={},n=0;
+  if(!s)return {m:m,n:0};
+  if(s.length===1){m[s]=1;return {m:m,n:1};}
+  for(var i=0;i<s.length-1;i++){var g=s.substr(i,2);m[g]=(m[g]||0)+1;n++;}
+  return {m:m,n:n};
+}
+function aiDice(a,b){
+  if(!a||!b)return 0;
+  if(a===b)return 1;
+  var A=aiBigrams(a),B=aiBigrams(b),hit=0;
+  Object.keys(A.m).forEach(function(g){if(B.m[g])hit+=Math.min(A.m[g],B.m[g]);});
+  return (A.n+B.n)>0?(2*hit)/(A.n+B.n):0;
+}
+function aiDateFromYmd(y,m,d){
+  y=Number(y);m=Number(m);d=Number(d);
+  if(!(y>=2000&&y<=2100&&m>=1&&m<=12&&d>=1&&d<=31))return '';
+  var dt=new Date(y,m-1,d);
+  if(dt.getFullYear()!==y||dt.getMonth()!==m-1||dt.getDate()!==d)return '';
+  return y+'-'+pad2(m)+'-'+pad2(d);
+}
+function aiLooksDateLike(s){
+  s=String(s==null?'':s).trim();
+  if(!s)return false;
+  return /^\d{4}[-.\/]\d{1,2}[-.\/]\d{1,2}$/.test(s)||/^\d{4}년\s*\d{1,2}월\s*\d{1,2}일?$/.test(s)||/^\d{8}$/.test(s)||/^\d{1,2}[-.\/]\d{1,2}$/.test(s)||/^\d{1,2}월\s*\d{1,2}일?$/.test(s);
+}
+function aiParseDate(raw,defaultDate){
+  var s=String(raw==null?'':raw).trim();
+  if(!s)return '';
+  s=s.replace(/\([^)]*\)/g,'').replace(/\s+/g,' ').trim();
+  var m;
+  if(/^\d{5}(\.\d+)?$/.test(s)){
+    var serial=Math.floor(Number(s));
+    if(serial>=20000&&serial<=60000){
+      var sdt=new Date(Date.UTC(1899,11,30+serial));
+      return sdt.getUTCFullYear()+'-'+pad2(sdt.getUTCMonth()+1)+'-'+pad2(sdt.getUTCDate());
+    }
+  }
+  if((m=/^(\d{4})[.\-\/](\d{1,2})[.\-\/](\d{1,2})$/.exec(s)))return aiDateFromYmd(m[1],m[2],m[3]);
+  if((m=/^(\d{4})년\s*(\d{1,2})월\s*(\d{1,2})일?$/.exec(s)))return aiDateFromYmd(m[1],m[2],m[3]);
+  if((m=/^(\d{4})(\d{2})(\d{2})$/.exec(s)))return aiDateFromYmd(m[1],m[2],m[3]);
+  if((m=/^(\d{2})[.\-\/](\d{1,2})[.\-\/](\d{1,2})$/.exec(s)))return aiDateFromYmd(2000+Number(m[1]),m[2],m[3]);
+  var baseD=(defaultDate&&validISODate(defaultDate))?defaultDate:todayStr();
+  var baseY=Number(baseD.slice(0,4));
+  if((m=/^(\d{1,2})[.\-\/](\d{1,2})$/.exec(s))){
+    var d1=aiDateFromYmd(baseY,m[1],m[2]);
+    if(d1&&d1>baseD){var d0=aiDateFromYmd(baseY-1,m[1],m[2]);if(d0)return d0;}
+    return d1;
+  }
+  if((m=/^(\d{1,2})월\s*(\d{1,2})일?$/.exec(s))){
+    var d2=aiDateFromYmd(baseY,m[1],m[2]);
+    if(d2&&d2>baseD){var d0b=aiDateFromYmd(baseY-1,m[1],m[2]);if(d0b)return d0b;}
+    return d2;
+  }
+  return '';
+}
+function aiNum(raw){
+  var s=String(raw==null?'':raw).trim();
+  if(!s)return 0;
+  var neg=/^\(.*\)$/.test(s)||/^-/.test(s)||/^△/.test(s);
+  s=s.replace(/,/g,'').replace(/[₩원\s]/g,'').replace(/^[△]/,'-');
+  var m=/-?\d+(?:\.\d+)?/.exec(s);
+  if(!m)return 0;
+  var v=parseFloat(m[0]);
+  if(!isFinite(v))return 0;
+  return neg?-Math.abs(v):v;
+}
+function aiCell(row,idx){
+  if(idx==null||idx<0||!row)return '';
+  var v=row[idx];
+  return String(v==null?'':v).trim();
+}
+function aiFileKind(name){
+  var n=String(name||'').toLowerCase();
+  if(/\.(xlsx|xls)$/.test(n))return 'excel';
+  if(/\.(csv|tsv|txt)$/.test(n))return 'csv';
+  if(/\.pdf$/.test(n))return 'pdf';
+  if(/\.(jpe?g|png|webp)$/.test(n))return 'image';
+  return '';
+}
+function aiMimeOf(name){
+  var n=String(name||'').toLowerCase();
+  if(/\.pdf$/.test(n))return 'application/pdf';
+  if(/\.jpe?g$/.test(n))return 'image/jpeg';
+  if(/\.png$/.test(n))return 'image/png';
+  if(/\.webp$/.test(n))return 'image/webp';
+  if(/\.xlsx$/.test(n))return 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+  return 'application/octet-stream';
+}
+function aiNormTxType(v){
+  var s=String(v==null?'':v).trim().toLowerCase();
+  if(!s)return '';
+  if(/return|반품|환불/.test(s))return 'return';
+  if(/expense|지출|즉시|현금/.test(s))return 'expense';
+  if(/payment|결제|입금|납부|카드|이체/.test(s))return 'payment';
+  if(/purchase|매입|외상|발주|입고/.test(s))return 'purchase';
+  return '';
+}
+function aiGuessTxTypeFromText(s){
+  s=String(s||'');
+  if(/반품|환불/.test(s))return 'return';
+  if(/즉시\s*결제|현장\s*결제|현금\s*결제|소액\s*지출|지출|현금영수증/.test(s))return 'expense';
+  if(/결제|입금|납부|카드|이체|payment|paid/i.test(s))return 'payment';
+  return '';
+}
+function aiPayFromText(s,fallback){
+  s=String(s||'');
+  if(/카드/.test(s))return '카드';
+  if(/현금/.test(s))return '현금';
+  if(/이체|입금|송금|계좌/.test(s))return '계좌이체';
+  return fallback||'계좌이체';
+}
+function aiExpenseCat(r){
+  var s=String((r&&(r.memo||''))+' '+(r&&(r.rawName||'')));
+  if(/마케팅|광고|홍보/.test(s))return '마케팅·광고';
+  if(/식대|식사|커피|음료|복리/.test(s))return '식대·복리후생';
+  if(/수선|비품|가구/.test(s))return '비품·수선';
+  if(/외주|용역|수수료|컨설/.test(s))return '외주·용역';
+  return '소모품';
+}
+function aiBoxHintFromText(s){
+  s=String(s||'');
+  var m=/1\s*박스\s*[=:]?\s*(\d+)\s*(?:개|ea|매|입)/i.exec(s);
+  if(m)return Number(m[1])||0;
+  m=/박스\s*당\s*(\d+)\s*(?:개|ea|매|입)/i.exec(s);
+  if(m)return Number(m[1])||0;
+  m=/\((\d+)\s*(?:개|ea|매)\s*(?:입|들이)\)/i.exec(s);
+  if(m)return Number(m[1])||0;
+  return 0;
+}
+function aiTypeLabel(tx){for(var i=0;i<AI_TYPES.length;i++)if(AI_TYPES[i][0]===tx)return AI_TYPES[i][1];return String(tx||'');}
+function aiTypeOptions(cur){return AI_TYPES.map(function(t){return '<option value="'+t[0]+'"'+(cur===t[0]?' selected':'')+'>'+t[1]+'</option>';}).join('');}
+function aiMatchVendor(name){
+  var n=aiNormText(name);
+  if(!n)return null;
+  var exact=null,fuzzy=null,best=0;
+  (db.vendors||[]).forEach(function(v){
+    var vn=aiNormText(v&&v.name);
+    if(!vn)return;
+    if(n===vn){if(!exact)exact=v;return;}
+    if(!exact){
+      if(n.indexOf(vn)>=0||vn.indexOf(n)>=0){
+        var r=Math.min(n.length,vn.length)/Math.max(n.length,vn.length);
+        var sc=0.75+0.2*r;
+        if(sc>best){best=sc;fuzzy=v;}
+      }else{
+        var d=aiDice(n,vn);
+        if(d>=0.6&&0.5+0.4*d>best){best=0.5+0.4*d;fuzzy=v;}
+      }
+    }
+  });
+  if(exact)return {id:exact.id,name:exact.name,score:1,how:'exact'};
+  if(fuzzy&&best>=0.6)return {id:fuzzy.id,name:fuzzy.name,score:Math.round(best*100)/100,how:'fuzzy'};
+  return null;
+}
+function aiMatchMaterial(name,vendorId){
+  var n=aiNormText(name);
+  if(!n)return {code:'',score:0,how:'none'};
+  var best={code:'',score:0,how:'none'};
+  (db.materials||[]).forEach(function(m){
+    if(!m||!m.code)return;
+    var mn=aiNormText(m.name);
+    if(!mn)return;
+    var sc=0,how='';
+    if(n===mn||n===aiNormText(m.code)){sc=1;how='exact';}
+    else if(n.indexOf(mn)>=0||mn.indexOf(n)>=0){
+      var ratio=Math.min(n.length,mn.length)/Math.max(n.length,mn.length);
+      sc=0.72+0.2*ratio;
+      if(ratio<0.5)sc=Math.min(sc,0.68);
+      how='fuzzy';
+    }else{
+      var d=aiDice(n,mn);
+      if(d>=0.55){sc=0.5+0.4*d;how='fuzzy';}
+    }
+    if(sc>0&&vendorId&&String(m.vendorId||'')===String(vendorId))sc=Math.min(1,sc+0.04);
+    if(sc>best.score)best={code:m.code,score:sc,how:how};
+  });
+  if(best.score<0.55)return {code:'',score:0,how:'none'};
+  return {code:best.code,score:Math.round(best.score*100)/100,how:best.how};
+}
+
+/* ---------- 헤더 탐지 · 열 자동 매핑 ---------- */
+function aiFieldScoreOfCell(cell){
+  if(!String(cell==null?'':cell).trim())return 0;
+  var best=0;
+  AI_FIELDS.forEach(function(f){var sc=wzScore(cell,f.keys);if(sc>best)best=sc;});
+  return best;
+}
+function aiDetectHeaderRow(rows){
+  var best=-1,bestScore=0;
+  var lim=Math.min((rows||[]).length,20);
+  for(var i=0;i<lim;i++){
+    var r=rows[i]||[],hits=0,nonempty=0;
+    for(var j=0;j<r.length;j++){
+      var s=String(r[j]==null?'':r[j]).trim();
+      if(!s)continue;
+      nonempty++;
+      if(aiFieldScoreOfCell(s)>0)hits++;
+    }
+    var sc=hits*10+(nonempty>1?1:0);
+    if(hits>=2&&sc>bestScore){bestScore=sc;best=i;}
+  }
+  return best<0?0:best;
+}
+function aiAutoMap(hdr){
+  var map={};AI_FIELDS.forEach(function(f){map[f.k]=null;});
+  var pairs=[];
+  for(var c=0;c<(hdr||[]).length;c++){
+    var cell=hdr[c];if(!String(cell==null?'':cell).trim())continue;
+    for(var fi=0;fi<AI_FIELDS.length;fi++){
+      var sc=wzScore(cell,AI_FIELDS[fi].keys);
+      if(sc>0)pairs.push({k:AI_FIELDS[fi].k,c:c,sc:sc,ord:fi});
+    }
+  }
+  pairs.sort(function(a,b){if(b.sc!==a.sc)return b.sc-a.sc;return a.ord-b.ord;});
+  var usedC={},usedK={};
+  pairs.forEach(function(p){if(usedC[p.c]||usedK[p.k])return;usedC[p.c]=1;usedK[p.k]=1;map[p.k]=p.c;});
+  return map;
+}
+function aiGuessVendorFromRows(rows,headerRow){
+  var lim=Math.min(headerRow,8);
+  for(var i=0;i<lim;i++){
+    var r=rows[i]||[];
+    for(var j=0;j<r.length;j++){
+      var s=String(r[j]==null?'':r[j]).trim();
+      if(!s)continue;
+      var cleaned=s.replace(/^.*?[:：]\s*/,'');
+      var hit=aiMatchVendor(cleaned)||(cleaned!==s?aiMatchVendor(s):null);
+      if(!hit){
+        var ns=aiNormText(s),best=null,bl=0;
+        (db.vendors||[]).forEach(function(v){var vn=aiNormText(v.name);if(vn.length>=2&&ns.indexOf(vn)>=0&&vn.length>bl){best=v;bl=vn.length;}});
+        if(best)hit={id:best.id,name:best.name,score:0.8,how:'fuzzy'};
+      }
+      if(hit)return hit;
+    }
+  }
+  return null;
+}
+
+/* ---------- 상태 · 파일 읽기 ---------- */
+function aiState(){
+  if(!view.ai)view.ai={open:false,src:'',status:null,done:null,fileName:'',kind:'',mime:'',buf:null,sheets:null,sheetIdx:0,rows:null,enc:'',headerRow:0,map:{},preview:null,defaultDate:'',defaultVendorId:'',defaultVendorAuto:false,loc:'wh',busy:false,guide:false,sourceLabel:''};
+  var a=view.ai;
+  if(!a.defaultDate)a.defaultDate=todayStr();
+  if(!a.loc)a.loc='wh';
+  if(!a.map)a.map={};
+  return a;
+}
+function aiOpenPanel(src){
+  if(!canEdit()){toast('권한이 없습니다 · 이 계정에서는 사용할 수 없습니다','warn');return false;}
+  var a=aiState();
+  a.open=true;a.src=String(src||'');a.done=null;
+  if(!a.defaultDate)a.defaultDate=todayStr();
+  renderAiPanel();
+  try{if(typeof window!=='undefined'&&window.scrollTo)window.scrollTo(0,0);}catch(e){}
+  return true;
+}
+function aiClosePanel(){var a=aiState();a.open=false;renderAiPanel();render();}
+function aiResetFile(){
+  var a=aiState();
+  a.fileName='';a.kind='';a.mime='';a.buf=null;a.sheets=null;a.sheetIdx=0;a.rows=null;a.enc='';a.headerRow=0;a.map={};a.preview=null;a.status=null;a.done=null;a.guide=false;a.busy=false;a.sourceLabel='';
+  if(a.defaultVendorAuto){a.defaultVendorId='';a.defaultVendorAuto=false;}
+  renderAiPanel();
+}
+function aiGuessDefaultVendorForRows(){
+  var a=aiState();
+  if(a.defaultVendorAuto){a.defaultVendorId='';a.defaultVendorAuto=false;}
+  if(a.defaultVendorId&&vendorOf(a.defaultVendorId))return;
+  var g=aiGuessVendorFromRows(a.rows||[],a.headerRow||0);
+  if(g&&vendorOf(g.id)){a.defaultVendorId=g.id;a.defaultVendorAuto=true;}
+}
+function aiHandleFile(file){
+  var a=aiState();
+  if(!file)return;
+  var name=String(file.name||'');
+  a.fileName=name;a.sheets=null;a.sheetIdx=0;a.rows=null;a.preview=null;a.enc='';a.buf=null;a.mime='';a.done=null;a.guide=false;a.sourceLabel='';a.busy=false;
+  a.kind=aiFileKind(name);
+  if(a.defaultVendorAuto){a.defaultVendorId='';a.defaultVendorAuto=false;}
+  if(!a.kind){a.status={msg:'지원하지 않는 파일 형식입니다 (.xlsx · .xls · .csv · .pdf · .jpg · .jpeg · .png · .webp)',warn:true};renderAiPanel();return;}
+  a.status={msg:'읽는 중…',warn:false};
+  renderAiPanel();
+  var reader=new FileReader();
+  reader.onerror=function(){a.status={msg:'파일을 읽지 못했습니다.',warn:true};renderAiPanel();};
+  reader.onload=function(){
+    var buf=reader.result;
+    var u8=new Uint8Array(buf);
+    var isZip=u8.length>4&&u8[0]===0x50&&u8[1]===0x4B;
+    if(isZip){
+      parseXlsx(buf).then(function(sheets){
+        if(!sheets||!sheets.length){a.status={msg:'시트를 찾지 못했습니다.',warn:true};renderAiPanel();return;}
+        a.sheets=sheets;a.sheetIdx=0;a.enc='';a.kind='excel';
+        aiUseSheet();
+      },function(err){
+        var code=err&&err.code;
+        var msg=code==='nodss'?'이 브라우저에서는 .xlsx 압축 해제를 지원하지 않습니다. 엑셀에서 CSV로 저장해 주세요.':(code==='notzip'?'.xlsx 파일 구조를 읽지 못했습니다. 엑셀에서 새 .xlsx로 저장한 뒤 다시 시도해 주세요.':'.xlsx 내용을 해석하지 못했습니다. CSV로 저장해 올려 주세요.');
+        a.status={msg:msg,warn:true};renderAiPanel();
+      });
+      return;
+    }
+    if(a.kind==='excel'){
+      var dec0=wzDecode(buf),t0=String(dec0.text||'');
+      var hrows=(typeof prbParseHtmlTable==='function')?prbParseHtmlTable(t0):[];
+      if(hrows.length){a.enc=dec0.enc;a.sourceLabel=name+' · HTML 표';aiSetRows(hrows,a.sourceLabel);renderAiPanel();return;}
+      var rows0=parseDelimitedText(t0);
+      var hits0=0;
+      if(/[\t,]/.test(t0)&&rows0.length>1){
+        var hh=rows0[aiDetectHeaderRow(rows0)]||[];
+        for(var j0=0;j0<hh.length;j0++)if(aiFieldScoreOfCell(hh[j0])>0)hits0++;
+      }
+      if(hits0>=2){a.enc=dec0.enc;a.sourceLabel=name+' · 텍스트 표';aiSetRows(rows0,a.sourceLabel);renderAiPanel();return;}
+      a.status={msg:'.xls(구형 엑셀)은 지원하지 않습니다. 엑셀에서 .xlsx 또는 CSV로 저장해 주세요. (PDF·사진이면 AI 분석 가능)',warn:true};renderAiPanel();return;
+    }
+    if(a.kind==='csv'){
+      var dec=wzDecode(buf);a.enc=dec.enc;
+      var rows=parseDelimitedText(dec.text);
+      aiSetRows(rows,name+' · '+dec.enc);
+      renderAiPanel();return;
+    }
+    a.buf=buf;a.mime=aiMimeOf(name);
+    if(!geminiKeyGet()){
+      a.guide=true;
+      a.status={msg:name+' · PDF·사진 파일은 Gemini API 키가 필요합니다.',warn:true};
+      renderAiPanel();return;
+    }
+    renderAiPanel();
+    aiAnalyzeFileWithAI();
+  };
+  reader.readAsArrayBuffer(file);
+}
+function aiUseSheet(){
+  var a=aiState();
+  if(!a.sheets||!a.sheets.length){a.status={msg:'시트를 찾지 못했습니다.',warn:true};renderAiPanel();return;}
+  if(a.sheetIdx<0||a.sheetIdx>=a.sheets.length)a.sheetIdx=0;
+  var s=a.sheets[a.sheetIdx],rows=s.rows||[];
+  a.rows=rows;a.sourceLabel=(a.fileName||'엑셀')+' · '+s.name;a.preview=null;a.done=null;
+  if(!rows.length){a.status={msg:'선택한 시트 「'+s.name+'」에 표가 없습니다.',warn:true};renderAiPanel();return;}
+  a.headerRow=aiDetectHeaderRow(rows);
+  a.map=aiAutoMap(rows[a.headerRow]||[]);
+  aiGuessDefaultVendorForRows();
+  aiBuildPreview();
+  a.status={msg:'시트 「'+s.name+'」 '+rows.length+'행 · 머리글 '+(a.headerRow+1)+'행 자동 감지 · '+((a.preview||[]).length)+'건 추출',warn:false};
+  renderAiPanel();
+}
+function aiSetRows(rows,label){
+  var a=aiState();
+  a.rows=rows||[];a.sourceLabel=label||a.fileName||'';a.sheets=null;a.sheetIdx=0;a.preview=null;a.done=null;
+  if(!a.rows.length){a.status={msg:'읽을 수 있는 표가 없습니다.',warn:true};renderAiPanel();return;}
+  a.headerRow=aiDetectHeaderRow(a.rows);
+  a.map=aiAutoMap(a.rows[a.headerRow]||[]);
+  aiGuessDefaultVendorForRows();
+  aiBuildPreview();
+  a.status={msg:a.rows.length+'행 읽음 · 머리글 '+(a.headerRow+1)+'행 자동 감지 · '+((a.preview||[]).length)+'건 추출',warn:false};
+  renderAiPanel();
+}
+function aiPickSheet(i){
+  var a=aiState();
+  a.sheetIdx=clamp(Number(i)||0,0,(a.sheets?a.sheets.length-1:0));
+  a.done=null;
+  aiUseSheet();
+}
+function aiSetHeaderRow(i){
+  var a=aiState();
+  if(!a.rows||!a.rows.length)return;
+  a.headerRow=clamp(Number(i)||0,0,a.rows.length-1);
+  a.map=aiAutoMap(a.rows[a.headerRow]||[]);
+  a.preview=null;a.done=null;
+  aiBuildPreview();
+  a.status={msg:'머리글 '+(a.headerRow+1)+'행 기준 · '+((a.preview||[]).length)+'건 추출',warn:false};
+  renderAiPanel();
+}
+function aiSetMap(k,v){
+  var a=aiState();
+  var n=(v===''||v==null||Number(v)<0)?null:Number(v);
+  if(n!=null)Object.keys(a.map||{}).forEach(function(kk){if(kk!==k&&a.map[kk]===n)a.map[kk]=null;});
+  a.map[k]=n;
+  a.preview=null;a.done=null;
+  aiBuildPreview();
+  renderAiPanel();
+}
+function aiSetLoc(v){var a=aiState();a.loc=(v==='nurse')?'nurse':'wh';renderAiPanel();}
+function aiSelAll(v){var a=aiState();if(!a.preview)return;var on=!!v;a.preview.forEach(function(r){r.sel=on;});renderAiPanel();}
+
+/* ---------- 표 → 미리보기 행 ---------- */
+function aiBuildPreview(){
+  var a=aiState();
+  var src=a.rows||[],hr=a.headerRow||0,map=a.map||{},hdr=src[hr]||[];
+  var out=[];
+  var def=a.defaultDate||todayStr();
+  var td=todayStr();
+  var defVid=(a.defaultVendorId&&vendorOf(a.defaultVendorId))?a.defaultVendorId:'';
+  var defVn=defVid?vendorName(defVid):'';
+  for(var i=hr+1;i<src.length;i++){
+    var r=src[i]||[],j;
+    var nonEmpty=false;
+    for(j=0;j<r.length;j++){if(String(r[j]==null?'':r[j]).trim()!==''){nonEmpty=true;break;}}
+    if(!nonEmpty)continue;
+    var sameHdr=true,anyMapped=false;
+    AI_FIELDS.forEach(function(f){
+      var c=map[f.k];if(c==null)return;anyMapped=true;
+      if(String(r[c]==null?'':r[c]).trim()!==String(hdr[c]==null?'':hdr[c]).trim())sameHdr=false;
+    });
+    if(anyMapped&&sameHdr)continue;
+    var firstTxt='';
+    for(j=0;j<r.length;j++){var fs=String(r[j]==null?'':r[j]).trim();if(fs){firstTxt=fs;break;}}
+    if(/^(합\s*계|총\s*계|소\s*계|누\s*계|총\s*합|total|subtotal|grand\s*total)(\s|:|：|-|$)/i.test(firstTxt))continue;
+    var dateRaw=aiCell(r,map.date);
+    var date=aiParseDate(dateRaw,def);
+    if(!date){
+      for(j=0;j<r.length;j++){
+        if(map.date===j)continue;
+        var rc=String(r[j]==null?'':r[j]).trim();
+        if(!aiLooksDateLike(rc))continue;
+        var pd=aiParseDate(rc,def);
+        if(pd){date=pd;dateRaw=rc;break;}
+      }
+    }
+    if(!date)date=def;
+    var itemRaw=aiCell(r,map.item);
+    var vendorRaw=aiCell(r,map.vendor);
+    var qtyText=aiCell(r,map.qty);
+    var priceRaw=aiCell(r,map.unitPrice);
+    var amtRaw=aiCell(r,map.amount);
+    var memoRaw=aiCell(r,map.memo);
+    var typeRaw=aiCell(r,map.txType);
+    if(!itemRaw&&!amtRaw&&!priceRaw&&!qtyText&&!memoRaw&&!vendorRaw)continue;
+    var typeText=[typeRaw,memoRaw,itemRaw].join(' ');
+    var tx=aiNormTxType(typeRaw)||aiGuessTxTypeFromText(typeText);
+    if(!tx){
+      if(!itemRaw&&Math.abs(aiNum(amtRaw))>0)tx='payment';
+      else tx='purchase';
+    }
+    var vhit=aiMatchVendor(vendorRaw);
+    var vid=vhit?vhit.id:'';
+    var vname=vhit?vhit.name:(vendorRaw||'');
+    if(!vid&&!vendorRaw&&defVid){vid=defVid;vname=defVn;}
+    var vendorNew=!vid&&!!vendorRaw;
+    var mh=aiMatchMaterial(itemRaw,vid);
+    var matCode=mh.code,matScore=mh.score,matHow=mh.how;
+    var qtyNum=Math.abs(aiNum(qtyText));
+    if(!(qtyNum>0))qtyNum=1;
+    var qtyHeader=String(map.qty!=null&&hdr[map.qty]!=null?hdr[map.qty]:'');
+    var boxFlag=/박스|box|carton/i.test(qtyHeader)||/박스/.test(qtyText);
+    var boxHint=aiBoxHintFromText(qtyText)||aiBoxHintFromText(itemRaw)||aiBoxHintFromText(memoRaw);
+    if(!(boxHint>1)&&matCode&&matCode!=='__new__'){
+      var mm0=itemOf(matCode);
+      if(mm0&&pieceCountOf(mm0)>1)boxHint=pieceCountOf(mm0);
+    }
+    var boxUnit=0,boxUnresolved=false;
+    if(boxFlag){
+      if(boxHint>1)boxUnit=boxHint;else boxUnresolved=true;
+    }
+    var qty=(boxUnit>1)?roundQty(qtyNum*boxUnit,4):roundQty(qtyNum,4);
+    var amt=Math.abs(aiNum(amtRaw));
+    var price=Math.abs(aiNum(priceRaw));
+    var unitPrice=0;
+    if(boxUnit>1){
+      unitPrice=amt>0?Math.round(amt/qty):(price>0?Math.round(price/boxUnit):0);
+    }else{
+      unitPrice=Math.round(price);
+      if(!(unitPrice>0)&&amt>0&&qty>0)unitPrice=Math.round(amt/qty);
+    }
+    if(!(amt>0)&&unitPrice>0)amt=Math.round(qty*unitPrice);
+    if(amtRaw&&aiNum(amtRaw)<0&&tx==='purchase')tx='return';
+    if(tx==='purchase'&&!matCode&&itemRaw){matCode='__new__';matHow='new';matScore=0;}
+    out.push({
+      sel:true,date:date,txType:tx,
+      vendorId:vid||(vendorNew?'__new__':(defVid||'')),
+      vendorName:vname,vendorNew:vendorNew,
+      rawName:itemRaw.slice(0,80),memo:memoRaw.slice(0,80),
+      matCode:matCode,matScore:matScore,matHow:matHow,
+      qty:qty,qtyRaw:boxUnit>1?qtyNum:null,boxUnit:boxUnit,boxUnresolved:boxUnresolved,
+      unitPrice:unitPrice,amount:amt,
+      future:!!date&&date>td
+    });
+  }
+  a.preview=out;
+  return out;
+}
+function aiRebuildPreview(){aiBuildPreview();renderAiPanel();}
+
+/* ---------- 미리보기 합계 · 표시 ---------- */
+function aiPreviewSum(rows){
+  var s={cnt:0,sel:0,total:0,purchase:0,expense:0,payment:0,return:0};
+  (rows||[]).forEach(function(r){
+    s.cnt++;
+    if(!r.sel)return;
+    s.sel++;
+    s.total+=Math.round(Number(r.amount)||0);
+    if(Object.prototype.hasOwnProperty.call(s,r.txType))s[r.txType]++;
+  });
+  return s;
+}
+function aiSumText(s){
+  return '전체 '+s.cnt+'건 · 선택 '+s.sel+'건 · 총액 '+won(s.total)+'원 · 외상 '+s.purchase+' / 즉시 '+s.expense+' / 결제 '+s.payment+' / 반품 '+s.return;
+}
+function aiRefreshSum(){
+  var a=view.ai;if(!a||!a.preview)return;
+  var sum=aiPreviewSum(a.preview);
+  var el=document.getElementById('aiSum');if(el)el.textContent=aiSumText(sum);
+  var btn=document.getElementById('aiApplyBtn');if(btn){btn.disabled=!sum.sel;if(btn.setAttribute)btn.setAttribute('data-n',String(sum.sel));}
+}
+function aiConfBadge(r){
+  if(r.matCode==='__new__')return '<span class="badge warn">신규 품목</span>';
+  if(!r.matCode)return '<span class="badge">미매칭</span>';
+  if(r.matHow==='manual')return '<span class="badge ok">직접 선택</span>';
+  if(r.matHow==='ai')return '<span class="badge ok">AI 매칭 '+Math.round((r.matScore||0.9)*100)+'%</span>';
+  var pn=Math.round((r.matScore||0)*100);
+  if(r.matScore>=0.9)return '<span class="badge ok">정확 '+pn+'%</span>';
+  if(r.matScore>=0.7)return '<span class="badge ok">높음 '+pn+'%</span>';
+  return '<span class="badge warn">추정 '+pn+'%</span>';
+}
+function aiDefaultVendorOptions(a){
+  var h='<option value="">— 자동/없음 —</option>';
+  (db.vendors||[]).forEach(function(v){h+='<option value="'+esc(v.id)+'"'+(a.defaultVendorId===v.id?' selected':'')+'>'+esc(v.name)+'</option>';});
+  return h;
+}
+function aiVendorSelectHTML(r){
+  var cur=r.vendorId||'';
+  var h='<option value=""'+(cur===''?' selected':'')+'>— 거래처 선택 —</option>';
+  (db.vendors||[]).forEach(function(v){h+='<option value="'+esc(v.id)+'"'+(cur===v.id?' selected':'')+'>'+esc(v.name)+'</option>';});
+  if(cur==='__new__'||(!cur&&r.vendorName)){
+    h+='<option value="__new__" selected>➕ 신규: '+esc(r.vendorName||'(이름 없음)')+'</option>';
+  }else{
+    h+='<option value="__new__">➕ 신규 거래처'+(r.vendorName?'로 등록: '+esc(r.vendorName):' 추가')+'</option>';
+  }
+  return h;
+}
+function aiMatSelectHTML(r){
+  var cur=r.matCode||'';
+  var h='<option value=""'+(cur===''?' selected':'')+'>— 매칭 없음 —</option>';
+  (db.materials||[]).forEach(function(m){h+='<option value="'+esc(m.code)+'"'+(cur===m.code?' selected':'')+'>'+esc(m.name)+(m.unit&&m.unit!=='개'?' ('+esc(m.unit)+')':'')+'</option>';});
+  if(cur==='__new__'||r.rawName){
+    h+='<option value="__new__"'+(cur==='__new__'?' selected':'')+'>➕ 신규 품목: '+esc(r.rawName||'')+'</option>';
+  }
+  return h;
+}
+function aiStatusHTML(a){
+  var h='';
+  if(a.guide){
+    h+='<div class="wz-msg warn" id="aiGuide"><span>⚙️ 설정에서 Gemini API 키를 입력하면 PDF·사진도 자동 인식됩니다'+(isAdmin()?'':' (관리자 계정에서 입력)')+'</span>'
+     +(isAdmin()?'<button type="button" class="btn-teal" data-act="aiGoSettings">⚙️ 설정에서 키 입력하기</button>':'')+'</div>';
+  }
+  if(a.status&&a.status.msg)h+='<p class="wz-status'+(a.status.warn?' warn':' on')+'" id="aiStatus">'+esc(a.status.msg)+'</p>';
+  return h;
+}
+function aiUploadCardHTML(a){
+  var h='<div class="card"><div class="card-h"><b>1. 파일 올리기</b><span class="cnt">.xlsx · .xls · .csv · .pdf · .jpg · .jpeg · .png · .webp</span></div>'
+   +'<div class="ai-drop" id="aiDrop"><div class="ai-drop-ic">📄</div><div class="ai-drop-t"><b>여기로 파일을 끌어다 놓거나</b><span>엑셀·CSV 로우데이터는 API 키 없이도 즉시 자동 매핑 · PDF·명세서 사진은 Gemini AI 분석</span></div>'
+   +'<label class="btn-teal file">📂 파일 선택<input type="file" id="aiFile" accept=".xlsx,.xls,.csv,.pdf,.jpg,.jpeg,.png,.webp" hidden></label></div>'
+   +'<div class="grid2" style="margin-top:9px">'
+   +'<label class="fld"><span>기본 날짜 (파일에 날짜가 없을 때)</span><input type="date" id="aiDefaultDate" max="'+esc(todayStr())+'" value="'+esc(a.defaultDate||todayStr())+'"></label>'
+   +'<label class="fld"><span>기본 거래처 (파일에 거래처가 없을 때)</span><select id="aiDefaultVendor">'+aiDefaultVendorOptions(a)+'</select></label>'
+   +'</div>'
+   +'<div class="ai-loc"><span>입고 위치</span>'
+   +'<button type="button" class="mini'+(a.loc==='wh'?' plus':'')+'" data-act="aiLoc" data-v="wh" aria-pressed="'+(a.loc==='wh'?'true':'false')+'">🏬 창고 (기본)</button>'
+   +'<button type="button" class="mini'+(a.loc==='nurse'?' plus':'')+'" data-act="aiLoc" data-v="nurse" aria-pressed="'+(a.loc==='nurse'?'true':'false')+'">🏥 간호팀</button>'
+   +'<span class="note">외상매입(발주입고) 로트가 이 위치로 입고됩니다</span></div>'
+   +aiStatusHTML(a);
+  if(a.fileName){
+    h+='<div class="wz-file" style="margin-top:6px"><span class="badge">'+esc(a.fileName)+'</span>'
+     +((a.kind==='pdf'||a.kind==='image')?'<span class="badge warn">AI 분석 파일</span>':'')
+     +(a.enc?'<span class="badge">'+esc(a.enc)+'</span>':'')
+     +'<button type="button" class="mini" data-act="aiReset">비우기</button></div>';
+  }
+  h+='</div>';
+  return h;
+}
+function aiMappingCardHTML(a){
+  if(!a.rows||!a.rows.length)return '';
+  var hdr=a.rows[a.headerRow]||[];
+  var cols=hdr.length;
+  var h='<div class="card" id="aiMapCard"><div class="card-h"><b>2. 시트 · 머리글 · 열 매핑</b><span class="cnt">'+esc(a.sourceLabel||a.fileName||'')+' · '+a.rows.length+'행 · 머리글 '+(a.headerRow+1)+'행</span></div>';
+  if(a.sheets&&a.sheets.length>1){
+    h+='<label class="fld" style="margin-bottom:8px"><span>시트 ('+a.sheets.length+'개)</span><select id="aiSheet">'+a.sheets.map(function(s,i){return '<option value="'+i+'"'+(i===a.sheetIdx?' selected':'')+'>'+esc(s.name)+' ('+((s.rows||[]).length)+'행)</option>';}).join('')+'</select></label>';
+  }
+  var lim=Math.min(a.rows.length,15),ho='';
+  for(var i=0;i<lim;i++)ho+='<option value="'+i+'"'+(i===a.headerRow?' selected':'')+'>'+(i+1)+'행 · '+esc(wzRowLabel(a.rows[i]))+'</option>';
+  h+='<label class="fld" style="margin-bottom:8px"><span>머리글 행 (위 빈 줄·회사명 제목은 자동으로 건너뜁니다)</span><select id="aiHeaderRow">'+ho+'</select></label>';
+  h+='<div class="wz-map">'+AI_FIELDS.map(function(f){
+    var cur=(a.map&&a.map[f.k]!=null)?a.map[f.k]:-1;
+    var sel='<option value="-1"'+(cur<0?' selected':'')+'>사용 안 함</option>';
+    for(var c=0;c<cols;c++)sel+='<option value="'+c+'"'+(cur===c?' selected':'')+'>'+esc(wzColLabel(hdr,c))+'</option>';
+    return '<div class="wz-f"><span>'+esc(f.label)+'</span><select data-aimap="'+f.k+'">'+sel+'</select></div>';
+  }).join('')+'</div>'
+   +'<div class="ai-actions">'
+   +'<button type="button" class="btn-line" data-act="aiAnalyzeAI"'+(a.busy?' disabled':'')+'>'+(a.busy?'🤖 AI 분석 중…':'🤖 AI로 정밀 분석')+'</button>'
+   +'<span class="note">머리글 이름이 제각각인 비정형 양식이면 AI로 정밀 분석하세요'+(geminiKeyGet()?'':' (⚠️ ⚙️ 설정에서 Gemini API 키 필요)')+'</span>'
+   +'</div></div>';
+  return h;
+}
+function aiPreviewCardHTML(a){
+  var rows=a.preview||[];
+  var sum=aiPreviewSum(rows);
+  var h='<div class="card" id="aiPreviewCard"><div class="card-h"><b>3. 등록 전 미리보기</b><span class="cnt" id="aiSum">'+aiSumText(sum)+'</span></div>'
+   +'<div class="wz-scroll"><table class="wz-t ai-t"><thead><tr>'
+   +'<th title="전체 선택/해제"><button type="button" class="mini" data-act="aiSelAll" data-v="1" title="전체 선택">✓</button> <button type="button" class="mini" data-act="aiSelAll" data-v="0" title="전체 해제">✕</button></th>'
+   +'<th>날짜</th><th>거래구분</th><th>거래처</th><th>원본 품목명</th><th>ERP 매칭 품목</th><th>수량</th><th>단가</th><th>금액</th>'
+   +'</tr></thead><tbody>';
+  rows.forEach(function(r,i){
+    h+='<tr'+(r.sel?'':' class="ai-off"')+(r.future?' data-future="1"':'')+'>'
+     +'<td><input type="checkbox" data-aif="sel" data-airow="'+i+'"'+(r.sel?' checked':'')+' aria-label="선택"></td>'
+     +'<td><input type="date" class="ai-in ai-date" data-aif="date" data-airow="'+i+'" max="'+esc(todayStr())+'" value="'+esc(r.date||'')+'">'+(r.future?'<span class="badge warn">미래 날짜</span>':'')+'</td>'
+     +'<td><select class="ai-in" data-aif="txType" data-airow="'+i+'">'+aiTypeOptions(r.txType)+'</select></td>'
+     +'<td><select class="ai-in" data-aif="vendorId" data-airow="'+i+'">'+aiVendorSelectHTML(r)+'</select>'+(r.vendorNew?'<span class="badge warn">신규</span>':'')+'</td>'
+     +'<td class="ai-raw">'+esc(r.rawName||'')+(r.memo?'<small>'+esc(r.memo)+'</small>':'')+'</td>'
+     +'<td><select class="ai-in" data-aif="matCode" data-airow="'+i+'">'+aiMatSelectHTML(r)+'</select><div class="ai-conf">'+aiConfBadge(r)+'</div></td>'
+     +'<td><input type="text" class="ai-in ai-num" inputmode="decimal" data-aif="qty" data-airow="'+i+'" value="'+esc(String(r.qty))+'">'
+     +(r.boxUnit>1?('<div class="ai-boxhint">1박스='+num(r.boxUnit,0)+'개 환산'+(r.qtyRaw!=null?' · 원본 '+esc(String(r.qtyRaw))+'박스':'')+'</div>'):(r.boxUnresolved?'<div class="ai-boxhint warn">박스 환산 기준 없음</div>':''))+'</td>'
+     +'<td><input type="text" class="ai-in ai-num" inputmode="numeric" data-aif="unitPrice" data-airow="'+i+'" value="'+esc(String(Math.round(Number(r.unitPrice)||0)))+'"></td>'
+     +'<td><input type="text" class="ai-in ai-num" inputmode="numeric" data-aif="amount" data-airow="'+i+'" value="'+esc(String(Math.round(Number(r.amount)||0)))+'"></td>'
+     +'</tr>';
+  });
+  h+='</tbody></table></div>'
+   +'<div class="ai-actions">'
+   +'<button class="btn-primary" type="button" id="aiApplyBtn" data-act="aiApply"'+(sum.sel?'':' disabled')+'>✓ 선택 항목 일괄 등록</button>'
+   +'<span class="note">외상매입 → 발주 등록 + 미지급금 + 재고 로트 입고 · 즉시결제 → 지출 · 대금결제 → 거래처 대금 차감 · 반품 → 거래처 반품(−)</span>'
+   +'</div>'
+   +'<p class="err" id="aiErr"></p>'
+   +'</div>';
+  return h;
+}
+function aiDoneCardHTML(done){
+  return '<div class="card" id="aiDoneCard"><div class="card-h"><b>✅ 등록 완료</b><span class="cnt">'+num(done.cnt||0,0)+'건</span></div>'
+   +'<p class="ai-done-msg">'+esc(done.msg||'')+'</p>'
+   +((done.errors&&done.errors.length)?'<div class="wz-errs">건너뜀 '+done.errors.length+'건 · '+esc(done.errors.slice(0,8).join(' / '))+(done.errors.length>8?' 외':'')+'</div>':'')
+   +'</div>';
+}
+function renderAiPanel(){
+  var p=document.getElementById('aiPanel');
+  if(!p)return;
+  var a=view.ai;
+  if(!a||!a.open){
+    p.hidden=true;p.innerHTML='';
+    try{if(document.body&&document.body.classList)document.body.classList.remove('wz-open');}catch(e){}
+    return;
+  }
+  p.hidden=false;
+  try{if(document.body&&document.body.classList)document.body.classList.add('wz-open');}catch(e){}
+  var srcLabel=a.src==='expenses'?'지출입력':(a.src==='po'?'발주 관리':'거래처·대금');
+  var h='<div class="wz-h"><div><b>🤖 AI 만능 명세서/엑셀 등록</b><span>'+esc(srcLabel)+' · 아무 양식의 엑셀·CSV 로우데이터 · PDF 명세서 · 명세서 사진을 올리면 품목·거래처를 자동 매핑해 미리보기 후 한 번에 등록합니다</span></div>'
+   +'<button class="x" type="button" data-act="aiClose" aria-label="닫기">✕</button></div>'
+   +'<div class="wz-body">'
+   +aiUploadCardHTML(a)
+   +aiMappingCardHTML(a);
+  if(a.preview&&a.preview.length)h+=aiPreviewCardHTML(a);
+  if(a.done)h+=aiDoneCardHTML(a.done);
+  h+='<p class="note">미리보기에서 날짜·거래구분·거래처·품목·수량·단가를 고친 뒤 [✓ 선택 항목 일괄 등록]을 누르면 반영됩니다. 등록 후에도 거래처 대금·지출·품목·재고 이력에서 개별 수정할 수 있습니다. 같은 파일을 두 번 올리면 중복 등록될 수 있으니 미리보기에서 확인하세요.</p>';
+  h+='</div>';
+  p.innerHTML=h;
+}
+
+/* ---------- 미리보기 셀 편집 ---------- */
+function aiRowOf(t){
+  var i=Number(t.getAttribute('data-airow'));
+  var a=view.ai;
+  if(!a||!a.preview||!a.preview[i])return null;
+  return {i:i,r:a.preview[i]};
+}
+function aiRecalcRow(r,changed){
+  var qty=Number(r.qty)||0,up=Number(r.unitPrice)||0,amt=Number(r.amount)||0;
+  if(changed==='qty'||changed==='unitPrice')r.amount=Math.round(qty*up);
+  else if(changed==='amount'&&qty>0)r.unitPrice=Math.round(amt/qty);
+}
+function aiFieldInput(t){
+  var o=aiRowOf(t);if(!o)return;
+  var f=t.getAttribute('data-aif'),v=String(t.value==null?'':t.value);
+  var r=o.r;
+  if(f==='qty'){r.qty=Math.max(0,roundQty(aiNum(v),4));if(v==='')r.qty=0;aiRecalcRow(r,'qty');}
+  else if(f==='unitPrice'){r.unitPrice=Math.max(0,Math.round(aiNum(v)));aiRecalcRow(r,'unitPrice');}
+  else if(f==='amount'){r.amount=Math.max(0,Math.round(aiNum(v)));aiRecalcRow(r,'amount');}
+  aiRefreshSum();
+}
+function aiFieldChange(t){
+  var o=aiRowOf(t);if(!o)return;
+  var f=t.getAttribute('data-aif'),v=String(t.value==null?'':t.value);
+  var r=o.r;
+  if(f==='sel'){r.sel=!!t.checked;aiRefreshSum();renderAiPanel();}
+  else if(f==='date'){r.date=v;r.future=!!v&&v>todayStr();renderAiPanel();}
+  else if(f==='txType'){
+    r.txType=aiNormTxType(v)||'purchase';
+    if(r.txType==='purchase'&&!r.matCode&&r.rawName){r.matCode='__new__';r.matHow='new';r.matScore=0;}
+    renderAiPanel();
+  }
+  else if(f==='vendorId'){
+    r.vendorId=(v==='__new__')?'__new__':v;
+    r.vendorNew=(v==='__new__');
+    renderAiPanel();
+  }
+  else if(f==='matCode'){
+    r.matCode=v;
+    if(v&&v!=='__new__'){r.matHow='manual';r.matScore=1;}
+    else if(v==='__new__'){r.matHow='new';r.matScore=0;}
+    else{r.matHow='none';r.matScore=0;}
+    renderAiPanel();
+  }
+  else if(f==='qty'||f==='unitPrice'||f==='amount'){aiFieldInput(t);}
+}
+
+/* ---------- Gemini AI 분석 (PDF · 사진 · 비정형 엑셀) ---------- */
+function aiBuildContextText(){
+  var vs=(db.vendors||[]).map(function(v){return {id:v.id,name:v.name};});
+  var ms=(db.materials||[]).map(function(m){return {code:m.code,name:m.name,unit:m.unit||'개'};});
+  return '현재 ERP 거래처 목록: '+JSON.stringify(vs)+'\n현재 ERP 품목 목록: '+JSON.stringify(ms);
+}
+function aiBuildPromptText(kindLabel){
+  return '당신은 피부과 병원의 경리 ERP 입력 도우미입니다. 첨부된 '+kindLabel+'에서 매입·결제·반품·지출 내역을 빠짐없이 JSON으로 추출하세요.\n'
+   +'규칙:\n'
+   +'1) vendorName에는 문서에 적힌 거래처/공급처 이름을 그대로 적으세요.\n'
+   +'2) 각 줄의 rawName은 문서에 적힌 품목명 원문 그대로, matchedMaterialId에는 아래 ERP 품목 목록에서 가장 비슷한 품목 code를 적으세요. 정확히 같은 품목이 없으면 빈 문자열 ""로 두세요.\n'
+   +'3) date는 YYYY-MM-DD 형식으로 정규화하세요. 연도가 없으면 오늘('+todayStr()+') 또는 문서 상단의 날짜·연도를 근거로 추정하고, 미래 날짜가 되면 전년도로 보정하세요.\n'
+   +'4) qty는 문서에 적힌 단위 그대로의 수량 숫자입니다. 수량이 "박스" 단위로 적혀 있고 1박스당 개수를 알 수 있으면 boxUnitHint에 1박스당 개수를 적고, 아니면 0을 적으세요.\n'
+   +'5) unitPrice는 문서에 적힌 수량 단위당 단가(박스 단가면 박스당 단가), amount는 그 줄의 합계 금액입니다. 숫자만 적으세요.\n'
+   +'6) txType은 다음 중 하나: 외상 매입/발주·입고 = purchase, 즉시결제/현장결제/현금·카드 즉시 지출 = expense, 대금결제/입금/카드결제/계좌이체 = payment, 반품/환불 = return.\n'
+   +'7) note에는 메모·비고·결제수단 등 참고 문구를 적으세요. 합계·소계 행은 제외하세요.\n'
+   +'\n'+aiBuildContextText();
+}
+function aiRowsFromGemini(obj,how){
+  var a=aiState();
+  var out=[];
+  obj=obj||{};
+  var vn=String(obj.vendorName||'').trim();
+  var vhit=aiMatchVendor(vn);
+  var rawVid=vhit?vhit.id:'';
+  var td=todayStr();
+  var items=Array.isArray(obj.items)?obj.items:[];
+  items.forEach(function(it){
+    if(!it)return;
+    var rawName=String(it.rawName||'').trim();
+    var tx=aiNormTxType(it.txType)||aiGuessTxTypeFromText(rawName+' '+(it.note||''))||'purchase';
+    var qtyRaw=Number(it.qty);if(!isFinite(qtyRaw)||qtyRaw<=0)qtyRaw=1;
+    var bu=Number(it.boxUnitHint);if(!isFinite(bu)||bu<=1)bu=0;
+    var qty=bu>1?roundQty(qtyRaw*bu,4):roundQty(qtyRaw,4);
+    var amt=Math.abs(Math.round(Number(it.amount)||0));
+    var upRaw=Math.abs(Number(it.unitPrice)||0);
+    var up=0;
+    if(bu>1)up=amt>0?Math.round(amt/qty):(upRaw>0?Math.round(upRaw/bu):0);
+    else{up=Math.round(upRaw);if(!(up>0)&&amt>0&&qty>0)up=Math.round(amt/qty);}
+    if(!(amt>0)&&up>0)amt=Math.round(qty*up);
+    var mid=String(it.matchedMaterialId||'').trim();
+    var midOk=(mid&&itemOf(mid))?mid:'';
+    var mh=aiMatchMaterial(rawName,rawVid);
+    var matCode='',matScore=0,matHow='none';
+    if(midOk){matCode=midOk;matHow='ai';matScore=Math.max(0.9,mh.code===midOk?mh.score:0.9);}
+    else if(mh.code){matCode=mh.code;matScore=mh.score;matHow=mh.how;}
+    if(tx==='purchase'&&!matCode&&rawName){matCode='__new__';matHow='new';matScore=0;}
+    var date=aiParseDate(it.date,td)||a.defaultDate||td;
+    out.push({
+      sel:true,date:date,txType:tx,
+      vendorId:rawVid||(vn?'__new__':(a.defaultVendorId||'')),
+      vendorName:rawVid?vendorName(rawVid):vn,vendorNew:!rawVid&&!!vn,
+      rawName:rawName.slice(0,80),memo:String(it.note||'').slice(0,80),
+      matCode:matCode,matScore:matScore,matHow:matHow,
+      qty:qty,qtyRaw:bu>1?qtyRaw:null,boxUnit:bu,boxUnresolved:false,
+      unitPrice:up,amount:amt,
+      future:!!date&&date>td
+    });
+  });
+  return out;
+}
+function aiApplyGeminiResult(obj,how){
+  var a=aiState();
+  a.busy=false;a.guide=false;a.done=null;
+  var rows=aiRowsFromGemini(obj,how);
+  a.preview=rows;
+  if(rows.length)a.status={msg:'🤖 AI 분석 완료 · '+rows.length+'건을 추출했습니다. 미리보기에서 확인·수정 후 등록하세요.',warn:false};
+  else a.status={msg:'AI가 추출한 내역이 없습니다. 문서를 확인하거나 엑셀·CSV로 올려 주세요.',warn:true};
+  renderAiPanel();
+  return rows;
+}
+function aiAnalyzeFileWithAI(){
+  var a=aiState();
+  var key=geminiKeyGet();
+  if(!key){
+    a.guide=true;a.status={msg:'Gemini API 키가 없어 AI 분석을 할 수 없습니다.',warn:true};renderAiPanel();return false;
+  }
+  if(!a.buf){toast('먼저 파일을 올려 주세요','warn');return false;}
+  if(a.busy)return false;
+  a.busy=true;a.guide=false;a.done=null;
+  a.status={msg:'🤖 Gemini AI가 문서를 분석하고 있습니다…',warn:false};
+  renderAiPanel();
+  var isImg=a.kind==='image';
+  var parts=[{text:aiBuildPromptText(isImg?'명세서 사진':'PDF 명세서/매출원장')}];
+  parts.push({inline_data:{mime_type:a.mime||(isImg?'image/png':'application/pdf'),data:aiBytesToB64(a.buf)}});
+  return geminiGenerate(parts,key).then(function(obj){
+    aiApplyGeminiResult(obj,'ai');
+    return obj;
+  },function(err){
+    a.busy=false;
+    a.status={msg:'❌ AI 분석 실패 · '+((err&&err.message)||'네트워크 오류'),warn:true};
+    renderAiPanel();
+    return null;
+  });
+}
+function aiExcelTextForAI(a){
+  var rows=a.rows||[],lim=Math.min(rows.length,80),lines=[];
+  for(var i=0;i<lim;i++){
+    var r=rows[i]||[],cells=[];
+    for(var j=0;j<Math.min(r.length,30);j++)cells.push(String(r[j]==null?'':r[j]).replace(/\s+/g,' ').trim());
+    while(cells.length&&!cells[cells.length-1])cells.pop();
+    lines.push((i+1)+': '+cells.join(' | '));
+  }
+  return lines.join('\n');
+}
+function aiAnalyzeExcelWithAI(){
+  var a=aiState();
+  var key=geminiKeyGet();
+  if(!key){a.status={msg:'⚙️ 설정에서 Gemini API 키를 입력하면 비정형 엑셀도 AI로 정밀 분석할 수 있습니다.',warn:true};renderAiPanel();return false;}
+  if(!a.rows||!a.rows.length){toast('먼저 엑셀·CSV 파일을 올려 주세요','warn');return false;}
+  if(a.busy)return false;
+  a.busy=true;a.done=null;
+  a.status={msg:'🤖 AI가 시트 내용을 정밀 분석하고 있습니다…',warn:false};
+  renderAiPanel();
+  var text=aiExcelTextForAI(a);
+  var parts=[{text:aiBuildPromptText('엑셀 표 (문자열)')+'\n\n아래는 엑셀 시트의 상위 행을 "행번호: 셀 | 셀 | ..." 형식으로 적은 것입니다. 머리글 행을 찾아 모든 내역을 추출하세요:\n'+text}];
+  return geminiGenerate(parts,key).then(function(obj){
+    aiApplyGeminiResult(obj,'ai');
+    return obj;
+  },function(err){
+    a.busy=false;
+    a.status={msg:'❌ AI 분석 실패 · '+((err&&err.message)||'네트워크 오류'),warn:true};
+    renderAiPanel();
+    return null;
+  });
+}
+
+/* ---------- 일괄 등록 ---------- */
+function aiPermForType(tx){
+  if(isAdmin())return true;
+  if(!canEdit())return false;
+  if(tx==='expense')return perm('hr_expense')&&roleCanSave('expenses');
+  return perm('vendors')&&roleCanSave('vendorTxns');
+}
+function aiNewVendorId(){
+  var c='VN'+uid().slice(-5).toUpperCase();
+  while(vendorOf(c))c='VN'+uid().slice(-5).toUpperCase();
+  return c;
+}
+function aiNewMatCode(){
+  var n=db.materials.length+1,c;
+  do{c='AIM'+('000'+n).slice(-3);n++;}while(itemOf(c));
+  return c;
+}
+function aiResolveVendor(r){
+  var a=aiState();
+  var vid=String(r.vendorId||'');
+  if(vid&&vid!=='__new__'&&vendorOf(vid))return vendorOf(vid);
+  if(!vid&&!(String(r.vendorName||'').trim())&&a.defaultVendorId&&vendorOf(a.defaultVendorId))return vendorOf(a.defaultVendorId);
+  var nm=String(r.vendorName||'').trim();
+  if(!nm&&r.vendorId==='__new__')nm=String(r.vendorName||'').trim();
+  if(!nm)return null;
+  var hit=aiMatchVendor(nm);
+  if(hit&&vendorOf(hit.id)){r.vendorId=hit.id;r.vendorNew=false;return vendorOf(hit.id);}
+  var v={id:aiNewVendorId(),name:nm.slice(0,40),category:'기타',contact:'',memo:'AI 명세서 자동 등록'};
+  db.vendors.push(v);
+  r.vendorId=v.id;r.vendorNew=false;
+  return v;
+}
+function aiResolveMaterial(r,vid){
+  var code=String(r.matCode||'');
+  if(code&&code!=='__new__'&&itemOf(code))return itemOf(code);
+  var nm=String(r.rawName||'').trim();
+  if(!nm)return null;
+  var hit=aiMatchMaterial(nm,vid);
+  if(hit.code&&itemOf(hit.code)){r.matCode=hit.code;r.matHow='manual';r.matScore=1;return itemOf(hit.code);}
+  var m={code:aiNewMatCode(),name:nm.slice(0,60),cat:'소모품',buy:'개',unit:'개',cap:1,
+    price:Math.max(0,Math.round(Number(r.unitPrice)||0)),stock:0,safe:0,vendorId:vid||''};
+  db.materials.push(m);
+  r.matCode=m.code;r.matHow='manual';r.matScore=1;
+  return m;
+}
+function aiApplySelected(){
+  if(!canEdit()){toast('권한이 없습니다','warn');return false;}
+  var a=aiState();
+  if(!a.preview||!a.preview.length){toast('먼저 파일을 분석해 주세요','warn');return false;}
+  var rows=a.preview.filter(function(r){return r.sel;});
+  if(!rows.length){toast('선택된 항목이 없습니다','warn');return false;}
+  var today=todayStr();
+  var ts=Date.now(),seq=0;
+  var res={purchase:0,expense:0,payment:0,return:0,amount:0,skipped:0,errors:[]};
+  var touched={vendors:false,materials:false,lots:false,stockMoves:false,purchaseOrders:false,vendorTxns:false,expenses:false};
+  var loc=a.loc==='nurse'?'nurse':'wh';
+  var groups={},groupKeys=[];
+  rows.forEach(function(r,idx){
+    var label=String(r.rawName||r.vendorName||('행 '+(idx+1))).slice(0,30);
+    if(!validISODate(r.date)){res.skipped++;res.errors.push('날짜 없음 · '+label);return;}
+    if(r.date>today){res.skipped++;res.errors.push('미래 날짜 차단 · '+label);return;}
+    var tx=r.txType;
+    if(!aiPermForType(tx)){res.skipped++;res.errors.push('권한 없음 · '+aiTypeLabel(tx));return;}
+    var amt=Math.abs(Math.round(Number(r.amount)||0));
+    if(tx==='expense'){
+      if(!(amt>0)){res.skipped++;res.errors.push('금액 0원 · '+label);return;}
+      var vn=String(r.vendorName||'').trim();
+      if(r.vendorId&&r.vendorId!=='__new__'&&vendorOf(r.vendorId))vn=vendorName(r.vendorId);
+      var memoParts=[];if(vn)memoParts.push(vn);if(r.rawName)memoParts.push(r.rawName);if(r.memo)memoParts.push(r.memo);
+      var memo=(memoParts.join(' · ')||'명세서 즉시결제').slice(0,80);
+      db.expenses.push({id:uid()+'-'+((seq++)+1),ts:ts+(seq++),date:r.date,cat:aiExpenseCat(r),memo:memo,amount:amt,pay:aiPayFromText(r.memo||'','계좌이체'),note:String(r.memo||'').slice(0,80)});
+      res.expense++;res.amount+=amt;touched.expenses=true;return;
+    }
+    var v=aiResolveVendor(r);
+    if(!v){res.skipped++;res.errors.push('거래처 없음 · '+label);return;}
+    touched.vendors=true;
+    if(tx==='payment'){
+      if(!(amt>0)){res.skipped++;res.errors.push('금액 0원 · '+label);return;}
+      db.vendorTxns.push({id:uid()+'-'+((seq++)+1),ts:ts+(seq++),vendorId:v.id,date:r.date,type:'payment',amount:amt,method:aiPayFromText(r.memo||'','계좌이체'),
+        note:('AI 명세서 대금결제'+(r.rawName?' · '+r.rawName:'')+(r.memo?' · '+r.memo:'')).slice(0,120),lotId:''});
+      res.payment++;res.amount+=amt;touched.vendorTxns=true;return;
+    }
+    if(tx==='return'){
+      if(!(amt>0)){res.skipped++;res.errors.push('금액 0원 · '+label);return;}
+      db.vendorTxns.push({id:uid()+'-'+((seq++)+1),ts:ts+(seq++),vendorId:v.id,date:r.date,type:'refund',amount:amt,method:'반품',
+        note:('AI 명세서 반품'+(r.rawName?' · '+r.rawName:'')+(r.memo?' · '+r.memo:'')).slice(0,120),lotId:''});
+      res.return++;res.amount-=amt;touched.vendorTxns=true;return;
+    }
+    var m=aiResolveMaterial(r,v.id);
+    if(!m){res.skipped++;res.errors.push('품목 미지정 · '+label);return;}
+    if(matNoStock(m)){res.skipped++;res.errors.push('재고 관리 안함 품목 · '+label);return;}
+    var qty=roundQty(Number(r.qty)||0,4);if(!(qty>0))qty=1;
+    var cost=Math.round(Number(r.unitPrice)||0);
+    if(!(cost>0)&&amt>0)cost=Math.round(amt/qty);
+    if(!(cost>0)){res.skipped++;res.errors.push('단가 0원 · '+label);return;}
+    var lineAmt=Math.round(qty*cost);
+    var key=String(v.id)+'|'+r.date;
+    if(!groups[key]){groups[key]={vid:v.id,date:r.date,items:[]};groupKeys.push(key);}
+    groups[key].items.push({m:m,qty:qty,cost:cost,amount:lineAmt});
+    touched.materials=true;
+  });
+  groupKeys.forEach(function(key){
+    var g=groups[key];
+    var v=vendorOf(g.vid);
+    if(!v)return;
+    var poId=poNewId();
+    var now=Date.now()+(seq++);
+    var lines=[],total=0,prev=[];
+    g.items.forEach(function(it){
+      var amt=Math.round(it.qty*it.cost);
+      lines.push({code:it.m.code,name:it.m.name,qty:it.qty,cost:it.cost,amount:amt,buy:buyShort(it.m),unit:unitNameOf(it.m)});
+      total+=amt;
+    });
+    if(!(total>0))return;
+    var note='AI 명세서 자동 등록';
+    var order={id:poId,ts:now,date:g.date,vendorId:v.id,vendorName:v.name,items:lines,amount:total,note:note,
+      status:'ordered',createdAt:now,createdBy:myName(),createdByEmail:myEmail(),
+      receivedAt:0,receiveDate:'',receiveLoc:'',receivedBy:'',lots:[],moveIds:[],txnId:''};
+    var txn={id:uid()+'-'+((seq++)+1),ts:now+1,vendorId:v.id,date:g.date,type:'purchase',amount:total,method:'외상',
+      note:'발주 '+poId+' · '+poItemsSummary(lines),lotId:'',poId:poId};
+    order.txnId=txn.id;
+    if(!Array.isArray(db.purchaseOrders))db.purchaseOrders=[];
+    db.purchaseOrders.push(order);
+    db.vendorTxns.push(txn);
+    var newLots=[],moveIds=[];
+    lines.forEach(function(it){
+      var mm=itemOf(it.code);
+      if(!mm||matNoStock(mm))return;
+      ensureLots(mm);
+      var prevPrice=Number(mm.price)||0;
+      var lot=makeLot(mm,it.qty,it.cost,g.date,'AI 명세서 입고 '+poId,loc);
+      if(v.id)lot.vendorId=String(v.id);
+      db.lots.push(lot);
+      mm.price=it.cost;
+      if(!String(mm.vendorId||'').trim()&&v.id)mm.vendorId=String(v.id);
+      syncStock(mm.code);
+      var mv=stockMovePush({type:'in',materialId:mm.code,from:'vendor',to:loc,units:lot.qtyUnits,packs:roundQty(it.qty),amount:it.amount,vendorId:v.id,date:g.date,note:'AI 명세서 입고 '+poId,poId:poId,lotId:lot.id});
+      newLots.push({lotId:lot.id,code:mm.code,name:mm.name,qty:roundQty(it.qty),cost:it.cost,units:lot.qtyUnits,loc:loc,prevPrice:prevPrice});
+      moveIds.push(mv.id);
+    });
+    order.status='received';order.receiveDate=g.date;order.receiveLoc=loc;order.receivedAt=Date.now();order.receivedBy=myName();order.lots=newLots;order.moveIds=moveIds;
+    res.purchase+=lines.length;res.amount+=total;
+    touched.lots=true;touched.stockMoves=true;touched.purchaseOrders=true;touched.vendorTxns=true;
+    try{portalCleanupPendingOrders(lines.map(function(l){return l.code;}));}catch(x){}
+  });
+  if(touched.vendors)save('vendors');
+  if(touched.materials)save('materials');
+  if(touched.lots)save('lots');
+  if(touched.stockMoves)save('stockMoves');
+  if(touched.purchaseOrders)save('purchaseOrders');
+  if(touched.vendorTxns)save('vendorTxns');
+  if(touched.expenses)save('expenses');
+  if(touched.vendors||touched.materials||touched.lots||touched.stockMoves||touched.purchaseOrders||touched.vendorTxns||touched.expenses){
+    try{cloudFlushNow();}catch(e){}
+  }
+  var applied=res.purchase+res.expense+res.payment+res.return;
+  a.preview=(a.preview||[]).filter(function(r){return !r.sel;});
+  var msg='✅ '+applied+'건 등록 완료 · 합계 '+won(res.amount)+'원'
+   +(res.purchase?' · 외상매입 '+res.purchase+'건(발주·입고)':'')
+   +(res.expense?' · 지출 '+res.expense+'건':'')
+   +(res.payment?' · 대금결제 '+res.payment+'건':'')
+   +(res.return?' · 반품 '+res.return+'건':'')
+   +(res.skipped?' · 건너뜀 '+res.skipped+'건':'');
+  a.done={cnt:applied,msg:msg,errors:res.errors};
+  a.status={msg:msg,warn:res.skipped>0};
+  renderAiPanel();
+  render();
+  toast(msg,res.skipped?'warn':'ok');
+  return {ok:true,result:res};
+}
+
 /* =========================================================================
    13. 이벤트
    ========================================================================= */
@@ -20742,6 +21990,19 @@ function onClick(e){
     case 'pConfirmPay': if(view.pconfirm){var pcpay=el.getAttribute('data-v');if(SALE_PAYS.indexOf(payKey(pcpay))>=0){view.pconfirm.pay=salePayCanon(pcpay);render();}} break;
     case 'pConfirmRateReset': if(view.pconfirm){var pcag=agencyOf(view.pconfirm.agencyId);view.pconfirm.commRate=String(clamp(Number(pcag&&pcag.rate)||0,0,30));render();} break;
     case 'pConfirmSave': pConfirmSave(); break;
+    /* ---- 🤖 AI 만능 명세서·엑셀 자동 등록 · Gemini API 키 설정 ---- */
+    case 'aiOpen': aiOpenPanel(el.getAttribute('data-src')); break;
+    case 'aiClose': aiClosePanel(); break;
+    case 'aiGoSettings': aiClosePanel(); openSettingsPage(); break;
+    case 'aiLoc': aiSetLoc(el.getAttribute('data-v')); break;
+    case 'aiSelAll': aiSelAll(el.getAttribute('data-v')==='1'); break;
+    case 'aiAnalyzeAI': aiAnalyzeExcelWithAI(); break;
+    case 'aiApply': aiApplySelected(); break;
+    case 'aiReset': aiResetFile(); break;
+    case 'geminiShowToggle': geminiToggleShow(); break;
+    case 'geminiKeySave': geminiSaveKey(); break;
+    case 'geminiKeyTest': geminiTestKey(); break;
+    case 'geminiKeyDel': geminiDeleteKey(); break;
     default: break;
   }
 }
@@ -20750,6 +22011,8 @@ function onInput(e){
   if(!t)return;
   if(!canEdit()&&!roInputAllowed(t))return;
   if(!roleInputAllowed(t))return;
+  if(t.hasAttribute&&t.hasAttribute('data-aif')){aiFieldInput(t);return;}
+  if(t.id==='geminiKey'){if(isAdmin())geminiDraftSet(t.value);return;}
   if(t.id==='mResetPw'){if(view.mPwReset)view.mPwReset.pw=String(t.value||'');return;}
   if(t.id==='reqTitle'){if(view.req)view.req.title=String(t.value||'');return;}
   if(t.id==='reqContent'){if(view.req)view.req.content=String(t.value||'');return;}
@@ -21167,6 +22430,15 @@ function onChange(e){
   if(!t)return;
   if(!canEdit()&&!roInputAllowed(t))return;
   if(!roleInputAllowed(t))return;
+  /* ---- 🤖 AI 만능 명세서·엑셀 자동 등록 · Gemini 키 ---- */
+  if(t.hasAttribute&&t.hasAttribute('data-aif')){aiFieldChange(t);return;}
+  if(t.id==='aiFile'){if(t.files&&t.files[0])aiHandleFile(t.files[0]);return;}
+  if(t.id==='aiSheet'){aiPickSheet(Number(t.value)||0);return;}
+  if(t.id==='aiHeaderRow'){aiSetHeaderRow(Number(t.value)||0);return;}
+  if(t.hasAttribute&&t.hasAttribute('data-aimap')){aiSetMap(t.getAttribute('data-aimap'),t.value);return;}
+  if(t.id==='aiDefaultDate'){aiState().defaultDate=String(t.value||'')||todayStr();aiRebuildPreview();return;}
+  if(t.id==='aiDefaultVendor'){var __aivs=aiState();__aivs.defaultVendorId=String(t.value||'');__aivs.defaultVendorAuto=false;aiRebuildPreview();return;}
+  if(t.id==='geminiKey'){if(isAdmin())geminiDraftSet(t.value);return;}
   if(t.hasAttribute&&t.hasAttribute('data-pf')){
     var cpf=t.getAttribute('data-pf'),cpd=view.pconfirm;
     if(cpd&&cpf==='agency'){cpd.agencyId=String(t.value||'');var cpa=agencyOf(cpd.agencyId);cpd.commRate=String(clamp(Number(cpa&&cpa.rate)||0,0,30));render();}
@@ -21562,6 +22834,26 @@ function bootApp(){
   document.addEventListener('click',onClick);
   document.addEventListener('input',onInput);
   document.addEventListener('change',onChange);
+  /* 🤖 AI 만능 명세서·엑셀 등록 — 드래그 앤 드롭 */
+  document.addEventListener('dragover',function(e){
+    if(!view||!view.ai||!view.ai.open)return;
+    var tg=e&&e.target&&e.target.closest?e.target.closest('#aiDrop'):null;
+    if(tg){if(e.preventDefault)e.preventDefault();tg.className='ai-drop ai-over';}
+  });
+  document.addEventListener('dragleave',function(e){
+    if(!view||!view.ai||!view.ai.open)return;
+    var tg=e&&e.target&&e.target.closest?e.target.closest('#aiDrop'):null;
+    if(tg)tg.className='ai-drop';
+  });
+  document.addEventListener('drop',function(e){
+    if(!view||!view.ai||!view.ai.open)return;
+    var tg=e&&e.target&&e.target.closest?e.target.closest('#aiDrop'):null;
+    if(!tg)return;
+    if(e.preventDefault)e.preventDefault();
+    tg.className='ai-drop';
+    var f=e.dataTransfer&&e.dataTransfer.files&&e.dataTransfer.files[0];
+    if(f)aiHandleFile(f);
+  });
   /* 발주 거래처·품목 검색에서 Enter: 결과가 하나뿐이면 바로 선택(모바일 키보드 검색 버튼 포함) */
   document.addEventListener('keydown',function(e){
     var t=e&&e.target;if(!t||!t.id)return;
