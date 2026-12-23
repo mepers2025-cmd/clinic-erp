@@ -749,6 +749,8 @@ main{min-width:0}
 .vnums[data-act]{cursor:pointer}
 .vnums[data-act]:active{opacity:.72}
 .vmg{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 6px;padding:7px 0;border-bottom:1px solid var(--line)}
+.vmg>.remf{grid-column:1/-1}
+.vcard>.remf{margin-top:8px}
 .vmg:last-child{border-bottom:0}
 .vmg .n{font-size:11.5px;font-weight:600;letter-spacing:-.01em;word-break:keep-all}
 .vmg .s{font-size:9.6px;color:var(--sub);margin-top:1px;line-height:1.4;word-break:keep-all}
@@ -976,6 +978,8 @@ body.wz-open{overflow:hidden}
 .proc-addbar .cnt{font-size:10.5px;color:var(--sub);line-height:1.45;word-break:keep-all}
 .proc-new{border-color:var(--teal);box-shadow:0 3px 12px rgba(13,148,136,.10);margin-top:10px}
 .proc-new .card-h{align-items:center}
+/* 시술 수정 폼은 누른 카드 자리에 인라인으로 — 목록 그리드 전체 너비 차지 */
+.procs>.proc-new{grid-column:1/-1;margin-top:0}
 .prm-rows{display:flex;flex-direction:column;gap:6px;margin-top:8px}
 .prm-row{display:grid;grid-template-columns:minmax(0,1fr) 92px auto;gap:6px;align-items:center;border:1px solid var(--line);border-radius:10px;padding:7px;background:var(--chip)}
 .prm-row select,.prm-row input{width:100%;min-width:0;padding:7px 8px;font-size:12px}
@@ -3348,8 +3352,18 @@ function saleSplitFieldsHTML(scope,ps){
   if(scope==='pconfirm')h+='<div class="spay-note" id="pPaySum">'+saleSplitNoteAt(saleSplitTotal(ps),Number(digits((view.pconfirm||{}).total)))+'</div>';
   return h;
 }
+/* 매출 날짜 입력칸(#saleDate)의 현재 값을 장부 상태(view.form.sale.date)로 먼저 동기화한다.
+   모바일에서 날짜를 고른 직후 change 이벤트가 늦게 와도, 복합결제·결제수단·총액 모드처럼
+   매출 폼을 다시 그리는(render) 동작에서 날짜가 오늘로 돌아가지 않게 한다. */
+function syncSaleDateFromDom(){
+  var f=view.form&&view.form.sale;if(!f)return;
+  var sd=document.getElementById('saleDate');
+  if(sd&&validISODate(sd.value)&&sd.value!==f.date){f.date=sd.value;saleRepriceCart(f.date);}
+}
 function saleSplitToggle(){
-  var f=view.form.sale,t=totals();
+  var f=view.form.sale;
+  syncSaleDateFromDom();
+  var t=totals();
   f.split=!f.split;
   if(f.split){
     f.paySplit=f.paySplit||{};
@@ -4113,6 +4127,8 @@ function hrSummary(base){
 /* =========================================================================
    5. 공통 렌더
    ========================================================================= */
+/* 현재 창 스크롤 위치 — 전체 다시 그리기(render)에서 목록 수정 중 스크롤이 맨 위로 튀지 않게 보존한다 */
+function pageScrollY(){try{var y=(typeof window!=='undefined'&&typeof window.scrollY==='number')?window.scrollY:Number(window&&window.pageYOffset);return isFinite(y)?y:0;}catch(e){return 0;}}
 function render(){
   if(myRole()==='director'){var elD=document.getElementById('view');if(elD)elD.innerHTML=directorBlockHTML();renderNav();return;}
   var __allow=roleTabs();
@@ -4120,6 +4136,9 @@ function render(){
   if(view.tab==='report'&&__allow.indexOf('report')>=0)chartCache=bucketData(view.period);
   var el=document.getElementById('view');
   if(!el)return;
+  /* 매출 화면: 다시 그리기 직전에 날짜 입력칸의 최신 값(#saleDate)을 상태로 동기화
+     — 복합결제·결제수단 등 무엇을 눌러 render가 일어나도 고른 날짜가 오늘로 되돌아가지 않게 */
+  if(view.tab==='sales'&&view.form&&view.form.sale)syncSaleDateFromDom();
   var html='';
   if(!__allow.length)html='<section class="pane"><div class="card"><div class="empty"><b>부여된 권한이 없습니다</b><span>관리자에게 이 계정의 권한(메뉴 접근)을 요청해 주세요.</span></div></div></section>';
   else if(view.tab==='sales')html=paneSales();
@@ -4134,7 +4153,10 @@ function render(){
   /* 전체 다시 그리기 전에 시술 칩 스크롤 위치를 기억했다가 복원 — 스크롤이 맨 위로 튀지 않게 */
   var __chipScroll=0,__cw0=document.getElementById('nProcChips');
   if(__cw0&&__cw0.scrollTop)__chipScroll=__cw0.scrollTop;
+  var __pageY=pageScrollY();
   el.innerHTML=html;
+  /* [✏️ 수정] 열기·완료·취소로 화면을 다시 그려도 보던 자리(window.scrollY)를 그대로 유지 */
+  if(__pageY>0){try{if(typeof window.scrollTo==='function')window.scrollTo(0,__pageY);}catch(e){}}
   if(__chipScroll){var __cw1=document.getElementById('nProcChips');if(__cw1)__cw1.scrollTop=__chipScroll;}
   renderNav();
   renderBell();
@@ -4171,12 +4193,18 @@ function renderBell(){
   if(!p)return;
   if(!view.bell.open){p.hidden=true;p.innerHTML='';return;}
   p.hidden=false;
+  /* 알림 센터 내부 스크롤 위치 보존 — 고정지출 [수정]을 눌러도 보던 자리 유지 */
+  var __bellScroll=0;try{var __bc0=p.querySelector?p.querySelector('.bell-card'):null;if(__bc0)__bellScroll=Number(__bc0.scrollTop)||0;}catch(e){}
   p.innerHTML='<div class="bell-back" data-act="bellClose" aria-hidden="true"></div>'
    +'<div class="bell-card" role="dialog" aria-modal="true" aria-label="알림 센터">'+bellHTML(n)+'</div>';
+  if(__bellScroll){try{var __bc1=p.querySelector?p.querySelector('.bell-card'):null;if(__bc1)__bc1.scrollTop=__bellScroll;}catch(e){}}
 }
 function bellHTML(c){
   var low=lowMaterials(),urg=bellUrgentRems(),others=bellOtherRems();
   var more=!!(view.bell&&view.bell.more);
+  var remRows=more?urg.concat(others):urg;
+  /* 고정지출 [수정]은 누른 그 행 자리에 인라인으로 — 목록에 없을 때만 아래 공용 폼으로 */
+  var remInline=!!(view.rem&&view.rem.open&&view.rem.id&&remRows.some(function(x){return String(x.r.id)===String(view.rem.id);}));
   var total=low.length+urg.length;
   var h='<div class="set-h bell-head"><b>🔔 알림 센터</b><span class="bell-cnt">발주 필요 '+low.length+' · 임박 일정 '+urg.length+' · 총 '+total+'건</span>'
    +'<button class="bell-x" type="button" data-act="bellClose" aria-label="알림 닫기">✕ 닫기</button></div>'
@@ -4199,8 +4227,8 @@ function bellHTML(c){
       h+='<div class="bell-other"><div class="bell-h"><b>기준 밖 일정</b><span>알림 D-N 기준 밖 · 배지 숫자에 포함되지 않음</span></div>'+others.map(remRowHTML).join('')+'</div>';
     }
   }
-  h+=remFormHTML()
-   +(view.rem.open?'':'<div class="bell-add"><button class="mini plus" type="button" data-act="remNew">＋ 고정지출·일정 추가</button></div>')
+  if(!remInline)h+=remFormHTML();
+  h+=(view.rem.open?'':'<div class="bell-add"><button class="mini plus" type="button" data-act="remNew">＋ 고정지출·일정 추가</button></div>')
    +'</div>';
   return h;
 }
@@ -4248,7 +4276,9 @@ function remRowHTML(x){
      :'<button class="mini" type="button" data-act="remActiveAsk" data-id="'+esc(r.id)+'">'+(off?'알림 켜기':'알림 끄기')+'</button>')
    +'<button class="mini danger" type="button" data-act="confirmRem" data-id="'+esc(r.id)+'">삭제</button>'
    +askHTML('rem',r.id,'이 항목을 삭제할까요?')
-   +'</div>'+fixConfHTML(r)+'</div>';
+   +'</div>'+fixConfHTML(r)
+   +(view.rem&&view.rem.open&&String(view.rem.id)===String(r.id)?remFormHTML():'')
+   +'</div>';
 }
 
 function remFormHTML(){
@@ -4308,6 +4338,7 @@ function renderSettings(){
     try{if(document.body&&document.body.classList)document.body.classList.remove('settings-open');}catch(e){}
     return;
   }
+  var __setScrollTop=0;try{if(!p.hidden)__setScrollTop=Number(p.scrollTop)||0;}catch(e){}
   p.hidden=false;p.className='settings settings-page';
   try{if(document.body&&document.body.classList)document.body.classList.add('settings-open');}catch(e){}
   var s=db.settings;
@@ -4334,6 +4365,8 @@ function renderSettings(){
    +cloudSettingsHTML()
    +securitySettingsHTML()
    +dangerZoneHTML();
+  /* 설정(전체 화면) 내부 스크롤 위치 보존 — 에이전시 ✏️ 수정→완료 시 보던 자리 유지 */
+  if(__setScrollTop){try{p.scrollTop=__setScrollTop;}catch(e){}}
 }
 /* 에이전시 순서 이동 버튼(▲/▼) — AG0 제외, 맨 위 ▲·맨 아래 ▼ 비활성 */
 function agMoveBoundary(a,dir){
@@ -5093,6 +5126,7 @@ function tnoteHTML(t){
 }
 function setSaleTotalMode(v){
   var f=view.form.sale;
+  if(view.tab==='sales')syncSaleDateFromDom();
   if(v==='manual'){
     f.totalMode='manual';f.totalEdited=false;f.total=cartBaseAmt();
   }else{
@@ -6791,6 +6825,7 @@ function updatePConfirmPay(){
 }
 function saleCommReset(){
   var f=view.form.sale;
+  syncSaleDateFromDom();
   f.commRate=String(clamp(Number(curAgency().rate)||0,0,30));
   render();
 }
@@ -7943,6 +7978,7 @@ function nurseProcCardsHTML(){
   return list.map(procCardNurse).join('');
 }
 function procCardNurse(p){
+  if(procInlineEdit(p))return procNewCard();
   var ms=procMats(p);
   var priceRow=canViewCost()?('<div class="proc-f ro">'+roFld('수가 (원)','<span class="num">'+won(procPriceAt(p,todayStr()))+'</span>원')+'</div>'):'';
   var conv='';
@@ -7963,10 +7999,11 @@ function procCardNurse(p){
 }
 function nurseProcsHTML(){
   var n=nurseState();
-  var bar='<div class="proc-addbar"><button class="mini plus" type="button" id="procNewBtn" data-act="procNewToggle" aria-expanded="'+(view.newProcOpen?'true':'false')+'">'+(view.newProcOpen?'✕ 새 시술 등록 닫기':'＋ 새 시술 추가')+'</button>'
+  var topForm=view.newProcOpen&&!view.newProcEditCode;
+  var bar='<div class="proc-addbar"><button class="mini plus" type="button" id="procNewBtn" data-act="procNewToggle" aria-expanded="'+(topForm?'true':'false')+'">'+(topForm?'✕ 새 시술 등록 닫기':'＋ 새 시술 추가')+'</button>'
    +'<span class="cnt">시술명·분류·재료만 입력해 등록 · 수가는 관리자가 설정합니다</span></div>'
    +prbBarHTML();
-  var form=view.newProcOpen?procNewCard():'';
+  var form=topForm?procNewCard():'';
   var prb=(view.prb&&view.prb.open)?prbCard():'';
   var h='<div class="sec-h"><b>💉 시술·수가</b><span class="cnt">'+db.procedures.length+'종 · 재료 연결·1회 소모량 수정</span></div>'
    +'<div class="ltools"><div class="psearch"><input type="text" id="nProcListQ" data-nf="procListQ" value="'+esc(n.procListQ||'')+'" placeholder="시술명 검색" autocomplete="off" aria-label="시술명 검색"></div></div>'
@@ -8426,12 +8463,13 @@ function fixCard(){
    +'<div class="card-h"><b>📌 고정지출 등록 (마감일 설정)</b><span class="cnt">'+list.length+'개 · 이번 달 반영 '+applied+' · 기간 종료 '+ended+(soonEnd?' · 만기 임박 '+soonEnd:'')+' · 🔔 알림 센터 연동</span></div>'
    +'<p class="note" style="margin-top:0">매월 납부할 고정지출은 <b>매월 납부일(1~31일)</b>을, 장비 할부·리스·약정처럼 끝나는 날이 있는 항목은 <b>기간 마감일 / 종료일(YYYY-MM-DD, 선택)</b>을 함께 적습니다. 급여·세금처럼 매월 금액이 달라지는 항목은 <b>매월 변동금액 (확정 시 입력)</b>을 체크해 두면 금액 0원으로 저장되고, 매월 [이번 달 지출 반영]에서 그 달 확정 금액을 입력해 반영합니다. 등록·수정한 내용은 우측 상단 🔔 알림 센터의 D-Day·만기 알림에 바로 반영됩니다.</p>'
    +commSettleBarHTML()+commSettlePanelHTML();
+  var fixInline=!!(view.fix&&view.fix.open&&view.fix.id&&list.some(function(x){return String(x.r.id)===String(view.fix.id);}));
   if(!list.length){
     h+='<div class="empty" style="margin-top:8px"><b>등록된 고정지출이 없습니다</b><span>아래 ＋ 고정지출 추가로 매월 납부일·기간 마감일을 등록해 보세요.</span></div>';
   }else{
     h+='<div style="margin-top:9px">'+list.map(fixRowHTML).join('')+'</div>';
   }
-  h+=fixFormHTML();
+  if(!fixInline)h+=fixFormHTML();
   h+=(view.fix&&view.fix.open?'':'<div class="bell-add"><button class="mini plus" type="button" data-act="fixNew">＋ 고정지출 추가</button></div>');
   h+='</div>';
   return h;
@@ -8463,7 +8501,9 @@ function fixRowHTML(x){
      :'<button class="mini" type="button" data-act="remActiveAsk" data-id="'+esc(r.id)+'">'+(off?'알림 켜기':'알림 끄기')+'</button>')
    +'<button class="mini danger" type="button" data-act="confirmRem" data-id="'+esc(r.id)+'">삭제</button>'
    +askHTML('rem',r.id,'이 고정지출 항목을 삭제할까요?')
-   +'</div>'+fixConfHTML(r)+'</div>';
+   +'</div>'+fixConfHTML(r)
+   +(view.fix&&view.fix.open&&String(view.fix.id)===String(r.id)?fixFormHTML():'')
+   +'</div>';
 }
 
 function fixFormHTML(){
@@ -9635,10 +9675,11 @@ function matStockSection(){
    +buyHistoryCard();
 }
 function procStockSection(){
-  var bar='<div class="proc-addbar"><button class="mini plus" type="button" id="procNewBtn" data-act="procNewToggle" aria-expanded="'+(view.newProcOpen?'true':'false')+'">'+(view.newProcOpen?'✕ 새 시술 등록 닫기':'＋ 새 시술 추가')+'</button>'
+  var topForm=view.newProcOpen&&!view.newProcEditCode;
+  var bar='<div class="proc-addbar"><button class="mini plus" type="button" id="procNewBtn" data-act="procNewToggle" aria-expanded="'+(topForm?'true':'false')+'">'+(topForm?'✕ 새 시술 등록 닫기':'＋ 새 시술 추가')+'</button>'
    +'<span class="cnt">시술명·분류·수가만 입력해도 바로 등록 · 재료는 여러 개 연결하거나 재료 없이(재고·원가 미관리) 등록</span></div>'
    +prbBarHTML();
-  var form=view.newProcOpen?procNewCard():'';
+  var form=topForm?procNewCard():'';
   var prb=(view.prb&&view.prb.open)?prbCard():'';
   if(!db.procedures.length)return bar+form+prb+'<div class="card" style="margin-top:12px">'+emptyGuideHTML('procedures',true)+'</div>';
   return bar+form+prb
@@ -9667,6 +9708,8 @@ function procEditDraft(p){
     defVol:(Number(p.defVol)>0?String(p.defVol):''),
     noMat:!ms.length,noCost:!!p.noCost,mats:rows,priceHistory:ph};
 }
+/* 시술 수정(procEdit)은 누른 카드 자리에서 인라인으로 — 그 코드의 카드만 수정 폼으로 바꿔 렌더한다 */
+function procInlineEdit(p){return !!(p&&view.newProcOpen&&view.newProcEditCode&&String(p.code)===String(view.newProcEditCode));}
 function procNewOpen(code){
   view.stockView='procs';
   if(isNurse())nurseState().sub='procs';
@@ -9674,6 +9717,17 @@ function procNewOpen(code){
   view.newProcOpen=true;view.newProcErr='';view.newProcEditCode=p?p.code:'';view.prmQuick='';
   view.form.newProc=p?procEditDraft(p):blankNewProc();
   render();
+  /* 수정 모드는 누른 카드 자리에 폼이 열린다 — 스크롤은 render()가 그대로 보존하고,
+     폼이 화면 밖이면 그때만 살짝 끌어온다(새 시술 추가는 상단 폼이라 종전처럼 그 자리로 포커스) */
+  if(p){
+    try{
+      var pe=document.getElementById('procNewCard');
+      if(pe&&pe.getBoundingClientRect&&pe.scrollIntoView&&typeof window.innerHeight==='number'){
+        var prc=pe.getBoundingClientRect();
+        if(prc.bottom<=0||prc.top>=window.innerHeight)pe.scrollIntoView({block:'nearest'});
+      }
+    }catch(e){}
+  }
   var el=document.getElementById('prName');
   if(el&&el.focus){try{el.focus({preventScroll:true});}catch(e){try{el.focus();}catch(e2){}}}
 }
@@ -9941,7 +9995,7 @@ function procNewCard(){
   var pEdit=edit?procOf(f.code):null;
   var pieceIt=(!nm&&(f.mats||[]).length===1&&f.mats[0].item)?itemOf(f.mats[0].item):null;
   var pieceVol=(pieceIt&&hasPieceDef(pieceIt))?pieceSizeOf(pieceIt):0;
-  return '<div class="card proc-new mat-new" id="procNewCard">'
+  return '<div class="card proc-new mat-new" id="procNewCard"'+(edit?(' data-edit-code="'+esc(f.code)+'"'):'')+'>'
    +'<div class="card-h"><b>'+(edit?'✎ 시술 수정 · '+esc(f.name):'＋ 새 시술 등록')+'</b><span class="cnt">'+(edit?('코드 '+esc(f.code)+' · 분류·'+(isNurse()?'재료':'수가·재료')+' 수정'):(isNurse()?'시술 코드는 자동 생성 · 시술 목록에 바로 표시':'시술 코드는 자동 생성 · 매출 입력에 바로 표시'))+'</span>'
    +'<button class="np-close" type="button" data-act="procNewCancel" aria-label="새 시술 등록 닫기">✕ 닫기</button></div>'
    +'<div class="grid2">'
@@ -12131,6 +12185,7 @@ function costFixOpen(code){
   }else render();
 }
 function procCard(p){
+  if(procInlineEdit(p))return procNewCard();
   var c=procCost(p),dp=procDefPrice(p),rate=dp>0?(c/dp*100):0;
   var cls=rate>=50?'neg':(rate>=35?'warn':'pos');
   var it=p.item?itemOf(p.item):null;
@@ -13475,6 +13530,19 @@ function clearVendQ(){
   var i=document.getElementById('vendQ');if(i){i.value='';if(i.focus)i.focus();}
   refreshVendList();
 }
+/* 거래처 ✏️ 수정 — 상단 공용 폼이 아니라 누른 거래처 카드(또는 거래처 관리 행) 자리에 인라인으로 연다.
+   · 'card' = 왼쪽 거래처별 잔액 카드, 'manage' = 오른쪽 거래처 관리 목록 행, 'top' = 둘 다에 없을 때만 목록 상단 */
+function vendEditIs(vId){return !!(view.vendEdit&&String(view.vendEdit.id)===String(vId));}
+function vendEditPlacement(){
+  var fe=view.vendEdit;if(!fe||!fe.id)return '';
+  var id=String(fe.id);
+  var list=vendFiltered(vRange());
+  var more=!!view.vendMore,show=more?list:list.slice(0,VEND_LIMIT);
+  for(var i=0;i<show.length;i++){if(String(show[i].id)===id)return 'card';}
+  var allV=db.vendors||[],mgMore=!!view.vendMgMore,mg=mgMore?allV:allV.slice(0,8);
+  for(var j=0;j<mg.length;j++){if(String(mg[j].id)===id)return 'manage';}
+  return 'top';
+}
 function vendorList(r){
   if(!(db.vendors||[]).length)return '<div class="card-h" style="margin:2px 2px 7px"><b>거래처별 잔액</b><span class="cnt">이름을 누르면 상세 내역</span></div>'
    +'<div class="empty"><b>등록된 거래처가 없습니다</b><span>거래처 관리에서 매입처를 먼저 추가해 주세요.</span></div>';
@@ -13491,7 +13559,7 @@ function vendorList(r){
    +'</div>';
   return '<div class="card-h" style="margin:2px 2px 7px"><b>거래처별 잔액</b><span class="cnt">이름을 누르면 상세 내역 · ✏️ 수정에서 정보·잔액 입력</span></div>'
    +tool
-   +vendEditHTML()
+   +(vendEditPlacement()==='top'?vendEditHTML():'')
    +'<div class="vlist" id="vendList">'+vendCardsHTML(r)+'</div>';
 }
 function vcardHTML(v,r){
@@ -13500,7 +13568,7 @@ function vcardHTML(v,r){
   var unconf=vendorUnconfirmed(v);
   var balNone=unconf&&bal<=0;
   var hint=vendorSheetHint(v);
-  return '<div class="vcard'+(open?' open':'')+(unconf?' unconf':'')+'">'
+  return '<div class="vcard'+(open?' open':'')+(unconf?' unconf':'')+'" id="vcard-'+esc(v.id)+'">'
    +'<button class="vhead" type="button" data-act="vendDetailOpen" data-id="'+esc(v.id)+'">'
    +'<span><span class="vname">'+esc(v.name)+(unconf?' <span class="badge amber">미확인</span>':'')+'</span><span class="vmeta">'+esc(v.category||'기타')+(v.contact?' · '+esc(v.contact):'')+'</span></span>'
    +'<span class="vchev">›</span>'
@@ -13522,6 +13590,7 @@ function vcardHTML(v,r){
    +(isCarecampVendor(v)?'<button class="btn-line" type="button" data-act="freeOpen" data-id="'+esc(v.id)+'">🎁 공팁 반납</button>':'')
    +(bal>0?'<button class="btn-line" type="button" data-act="apprFromVendor" data-id="'+esc(v.id)+'">💸 원장님께 이체 요청</button>':'')
    +'</div>'
+   +(vendEditPlacement()==='card'&&vendEditIs(v.id)?vendEditHTML():'')
    +(open?vdetailHTML(v,r):'')
    +'</div>';
 }
@@ -13958,7 +14027,7 @@ function vendorManageCard(){
   var allV=db.vendors||[],more=!!view.vendMgMore,shown=more?allV:allV.slice(0,8);
   var rows=shown.map(function(v){
     var n=vendorTxnsOf(v.id).length;
-    return '<div class="vmg"><div style="min-width:0">'
+    return '<div class="vmg" id="vmg-'+esc(v.id)+'"><div style="min-width:0">'
      +'<div class="n">'+esc(v.name)+' <span class="badge">'+esc(v.category||'기타')+'</span>'+(vendorUnconfirmed(v)?' <span class="badge amber">미확인</span>':'')+'</div>'
      +'<div class="s">'+(v.contact?esc(v.contact)+' · ':'')+'대금 기록 '+(n?n+'건':'0건')+'</div>'
      +(v.memo?'<div class="s">'+acctTextHTML(v.memo,'vendor',v.id)+'</div>':'')
@@ -13966,6 +14035,7 @@ function vendorManageCard(){
      +'<span style="display:flex;gap:4px;align-items:flex-start"><button class="mini" type="button" data-act="vendEdit" data-id="'+esc(v.id)+'">수정</button>'
      +'<button class="x" type="button" data-act="del" data-kind="vendor" data-id="'+esc(v.id)+'" aria-label="거래처 삭제">✕</button></span>'
      +askHTML('vendor',v.id,'이 거래처를 삭제할까요? 대금 기록 '+(n?n+'건도 함께':'(없음)')+' 지워집니다.')
+     +(vendEditPlacement()==='manage'&&vendEditIs(v.id)?vendEditHTML():'')
      +'</div>';
   }).join('');
   if(!rows)rows='<div class="empty"><b>거래처가 없습니다</b><span>아래에서 매입처를 추가하세요.</span></div>';
@@ -14069,11 +14139,19 @@ function vendEditHTML(){
 function vendEditOpen(id){
   if(!vendorOf(id))return;
   view.vendEdit={id:id};
-  view.vend.open=id;
+  /* 걸러진 목록·더보기 밖에 있어 카드가 안 보이면 그 카드가 보이도록 펼친다(상단으로 끌어올리지 않음) */
+  var __vl=vendFiltered(vRange());
+  if(!view.vendMore){for(var __vi=VEND_LIMIT;__vi<__vl.length;__vi++){if(String(__vl[__vi].id)===String(id)){view.vendMore=true;break;}}}
   render();
+  /* 누른 카드 자리에 인라인으로 열리므로 스크롤은 그대로 — 폼이 화면 밖일 때만 살짝 끌어온다 */
   setTimeout(function(){
-    var el=document.getElementById('vendEditForm');
-    if(el&&el.scrollIntoView){try{el.scrollIntoView({block:'start'});}catch(e){}}
+    try{
+      var el=document.getElementById('vendEditForm');
+      if(el&&el.getBoundingClientRect&&el.scrollIntoView&&typeof window.innerHeight==='number'){
+        var rc=el.getBoundingClientRect();
+        if(rc.bottom<=0||rc.top>=window.innerHeight)el.scrollIntoView({block:'nearest'});
+      }
+    }catch(e){}
   },0);
 }
 function vendEditCancel(){view.vendEdit=null;render();}
@@ -17439,6 +17517,7 @@ function remToggleActive(id){
 function addProc(code){
   var p=procOf(code);
   if(!p)return;
+  syncSaleDateFromDom();
   var ex=null,step=procStep(p),pd=salePriceDate();
   view.cart.forEach(function(l){if(l.code===code)ex=l;});
   if(ex){ex.qty=roundQty((Number(ex.qty)||0)+step,6);if(procHasVol(p))ex.vol=volForQty(p,ex.qty);if(!ex.edited)ex.amt=cartLineBaseAmt(ex,pd);}
@@ -20006,7 +20085,7 @@ function onClick(e){
     case 'matNewCancel': matNewClose(); break;
     case 'matNewSave': saveNewMat(); break;
     case 'npStockMode': { var __nsm=view.form.newMat||(view.form.newMat=blankNewMat()); __nsm.stockMode=el.getAttribute('data-v')==='pack'?'pack':'piece'; render(); break; }
-    case 'procNewToggle': if(view.newProcOpen)procNewClose();else procNewOpen(''); break;
+    case 'procNewToggle': if(view.newProcOpen&&!view.newProcEditCode)procNewClose();else procNewOpen(''); break;
     case 'procNewCancel': procNewClose(); break;
     case 'procNewSave': saveNewProc(); break;
     case 'procEdit': procNewOpen(code); break;
@@ -20210,7 +20289,7 @@ function onClick(e){
     case 'nurseSub': if(view.nurse){
         var nsv=el.getAttribute('data-v')||'chart';
         if(!nurseSubAllowed(nsv)){toast('이 계정에는 허용되지 않은 화면입니다','warn');break;}
-        view.nurse.sub=nsv;view.newProcOpen=false;view.pcancelAsk='';render();
+        view.nurse.sub=nsv;view.newProcOpen=false;view.newProcEditCode='';view.prmQuick='';view.form.newProc=blankNewProc();view.pcancelAsk='';render();
         if(nsv==='req'&&sbOk()&&AUTH.session)reqSync(false);
       } break;
     case 'mPreset': {var mpv=el.getAttribute('data-v')||'nurse';var mfP=mNewState();mfP.preset=mpv;mfP.role=(mpv==='custom')?'staff':mpv;mfP.perms=clone(normPerms(mpv==='admin'?allPerms():(mpv==='director'?null:(PERM_PRESETS[mpv]||PERM_PRESETS.custom))));if(mpv==='director'){mfP.mode='password';}renderSettings();break;}
@@ -20564,6 +20643,8 @@ function onInput(e){
   if(id==='bulkPaste'){bulkState().text=t.value;return;}
   if(id==='saleName'){view.form.sale.name=t.value;return;}
   if(id==='saleChart'){view.form.sale.chart=t.value;return;}
+  /* 날짜 선택 즉시 상태에 반영(render 없이) — change 이벤트가 늦게 와도 복합결제 등에서 날짜가 유지됨 */
+  if(id==='saleDate'){if(validISODate(t.value)&&t.value!==view.form.sale.date){view.form.sale.date=t.value;saleRepriceCart(t.value);}return;}
   if(id==='saleCommRate'){
     var sfr=view.form.sale;
     sfr.commRate=String(t.value==null?'':t.value);
@@ -21030,7 +21111,7 @@ function setPeriod(p){
 }
 function setPay(form,pay){
   if((form==='sale'?SALE_PAYS:PAYS).indexOf(pay)<0)return;
-  if(form==='sale')view.form.sale.pay=pay;
+  if(form==='sale'){syncSaleDateFromDom();view.form.sale.pay=pay;}
   else view.form.exp.pay=pay;
   render();
 }
