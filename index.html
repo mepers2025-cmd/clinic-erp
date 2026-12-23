@@ -3843,6 +3843,14 @@ function rankUnitName(name,qty){
 /* 시술별 매출 집계 — ① 매출(s)마다 실수납액(s.total)을 줄 정가(amt) 비율로 안분(할인 반영, 단수 보정)
    ② 시술명 숫자+단위에 수량(qty)을 곱해 환산한 이름으로 합산
    ③ 같은 매출 안에서 같은 (환산)시술명은 건수 1건으로 합산 (cnt·qty) */
+/* 매출 줄이 '원가 관리안함'(noCost) 시술인지 — 줄 코드의 시술이 원가 관리안함이거나(procNoCost: 시술 noCost=true 또는 구성 재료가 모두 noCost),
+   줄에 noCost=true 가 붙은 경우. 원가 관리안함 시술은 재료원가 0원·마진율 100%가 정상이다. */
+function lineProcNoCost(l){
+  if(!l)return false;
+  if(l.noCost===true)return true;
+  var p=l.code?procOf(l.code):null;
+  return !!(p&&procNoCost(p));
+}
 function rankData(r){
   var map={},arr=[];
   (db.sales||[]).forEach(function(s){
@@ -3867,9 +3875,10 @@ function rankData(r){
     alloc.forEach(function(x){
       var l=x.l;
       var key=rankUnitName(l.name,Number(l.qty)||1);
-      if(!map[key])map[key]={name:key,amt:0,cost:0,qty:0,cnt:0};
+      if(!map[key])map[key]={name:key,amt:0,cost:0,qty:0,cnt:0,noCost:false};
       map[key].amt+=x.amt;
       map[key].cost+=Number(l.cost)||0;
+      if(lineProcNoCost(l))map[key].noCost=true;
       if(!seen[key]){seen[key]=1;map[key].cnt+=1;map[key].qty+=1;}
     });
   });
@@ -16658,6 +16667,21 @@ function hrLastDataDate(start,end){
   (db.staff||[]).forEach(function(s){if(!s)return;(s.leaveAdj||[]).forEach(function(aj){if(aj&&aj.kind==='comp')take(aj.date);});});
   return last;
 }
+/* OT 현황 기준 데이터일 — db.attendance 의 실제 근태(OT) 기록(OT 시간·휴가 모드·보상 적립/사용·출퇴근 시각 중 하나) 중
+   해당 기간 내 마지막 date (없으면 ''). 연차(db.leaves)는 OT 기준일에서 제외한다(hrLastDataDate 는 근태·연차 전체 기준). */
+function otLastDataDate(start,end){
+  var last='';
+  (db.attendance||[]).forEach(function(a){
+    if(!a)return;
+    var d=String(a.date||'').slice(0,10);
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(d))return;
+    if(start&&d<start)return;
+    if(end&&d>end)return;
+    if(!(otMinutes(a)>0||a.mode==='휴가'||attAccruedHours(a)>0||attUsedHours(a)>0||a.in||a.out))return;
+    if(d>last)last=d;
+  });
+  return last;
+}
 function otUnsettledSummary(baseDate){
   var end=(baseDate&&/^\d{4}-\d{2}-\d{2}$/.test(baseDate))?baseDate:todayStr();
   var info=otSettleInfo(),start=info.nextStart||''; /* '' = 전체 기간 */
@@ -16710,20 +16734,24 @@ function otUnsettledSummary(baseDate){
   tot.accrued=Math.round(tot.accrued*100)/100;tot.used=Math.round(tot.used*100)/100;
   tot.left=Math.round((tot.accrued-tot.used)*100)/100;tot.otHours=Math.round(tot.otMin/60*100)/100;tot.staffCnt=rows.length;
   var hasSettle=!!info.lastSettledMonth,periodStart=start||dataStart||end;
-  var lastDataDate=hrLastDataDate(start||'',end);
-  var asOf=lastDataDate||end;
+  /* OT 현황 기준일은 오늘(todayStr)이나 기간 말일(end)이 아니라 실제 근태(OT) 데이터가 마지막으로 입력된 날짜.
+     근태 OT 기록이 없으면 근태·연차 전체의 마지막 데이터일을, 그것도 없으면 기간 끝(end)을 쓴다. */
+  var lastDataDate=otLastDataDate(start||'',end)||hrLastDataDate(start||'',end);
+  var effectiveEnd=lastDataDate||end;
+  var asOf=effectiveEnd;
   var asOfNote=lastDataDate?('최종 데이터 기준: '+lastDataDate):('최종 데이터 기준: '+end+' (기간 내 근태·연차 기록 없음)');
-  var rangeLabel=hasSettle?((start<=end)?(start+' ~ '+end):(start+' 이후')):(periodStart+' ~ '+end);
+  var dataSuffix=(lastDataDate&&effectiveEnd!==end)?' (마지막 데이터 기준)':'';
+  var rangeLabel=(hasSettle?((start<=effectiveEnd)?(start+' ~ '+effectiveEnd):(start+' 이후')):(periodStart+' ~ '+effectiveEnd))+dataSuffix;
   return {mode:hasSettle?'since-settle':'all',hasSettle:hasSettle,settledCount:info.settledCount,
     lastSettledMonth:info.lastSettledMonth,lastSettledEnd:info.lastSettledEnd,lastSettledTs:info.lastSettledTs,lastSettledBy:info.lastSettledBy,
-    start:start,end:end,dataStart:dataStart||periodStart,periodStart:periodStart,rangeLabel:rangeLabel,
+    start:start,end:end,effectiveEnd:effectiveEnd,dataStart:dataStart||periodStart,periodStart:periodStart,rangeLabel:rangeLabel,
     lastDataDate:lastDataDate,asOf:asOf,asOfNote:asOfNote,
     label:hasSettle?('최종 정산 '+info.lastSettledMonth+' 이후 누적'):'정산 이력 없음 · 전체 누적',
     basisNote:hasSettle
-      ?(start>end
+      ?(start>effectiveEnd
         ?('최종 정산 '+info.lastSettledMonth+' 완료분('+info.lastSettledEnd+'까지) 이후인 '+start+'부터의 미정산 OT 기록이 아직 없습니다.')
-        :('최종 정산 '+info.lastSettledMonth+' 완료분('+info.lastSettledEnd+'까지) 다음 날인 '+start+'부터 기준일 '+end+'까지의 미정산 OT 적립·사용입니다.'))
-      :('아직 정산 완료된 월이 없어 전체 기록('+rangeLabel+')의 미정산 OT 적립·사용을 누적한 값입니다.'),
+        :('최종 정산 '+info.lastSettledMonth+' 완료분('+info.lastSettledEnd+'까지) 다음 날인 '+start+'부터 기준일 '+effectiveEnd+'까지의 미정산 OT 적립·사용입니다.'))
+      :('아직 정산 완료된 월이 없어 전체 기록('+rangeLabel+')을 기준일 '+effectiveEnd+'까지 누적한 미정산 OT 적립·사용 값입니다.'),
     staff:rows,total:tot};
 }
 function hrAccumulatedSummary(baseDate){
@@ -16762,10 +16790,16 @@ function hrPeriodSummary(r){
     tot.leaveAnnual+=b.leaveAnnual;tot.leaveHalf+=b.leaveHalf;tot.leaveCompH+=b.leaveCompH;
     staffs.push(b);
   });
-  var hpLast=hrLastDataDate(r.start,r.end);
-  var hpAsOf=hpLast||r.end;
-  var hpAsOfNote=hpLast?('최종 데이터 기준: '+hpLast):('최종 데이터 기준: '+r.end+' (기간 내 입력 기록 없음)');
-  return {start:r.start,end:r.end,lastDataDate:hpLast,asOf:hpAsOf,asOfNote:hpAsOfNote,staff:staffs,leaves:leaves.slice(0,80),attendance:atts.slice(0,120),
+  /* 기간 내 기록이 있으면 그 마지막 날짜, 없으면 기간 말일(r.end)이 아니라 전체 최종 데이터일(hrLastDataDate('', r.end))을 asOf 로 쓰고
+     hasDataInPeriod=false 로 명확히 구분한다. 데이터가 하나도 없으면 asOf·lastDataDate 는 ''. */
+  var hpIn=hrLastDataDate(r.start,r.end);
+  var hpGlobal=hrLastDataDate('',r.end);
+  var hpHas=!!hpIn;
+  var hpLast=hpIn||hpGlobal||'';
+  var hpAsOf=hpLast;
+  var hpAsOfNote=hpIn?('최종 데이터 기준: '+hpIn)
+    :(hpGlobal?('최종 데이터 기준: '+hpGlobal+' (이 기간 입력 기록 없음 · 마지막 데이터 기준)'):'최종 데이터 기준: (근태·연차 기록 없음)');
+  return {start:r.start,end:r.end,lastDataDate:hpLast,asOf:hpAsOf,hasDataInPeriod:hpHas,asOfNote:hpAsOfNote,staff:staffs,leaves:leaves.slice(0,80),attendance:atts.slice(0,120),
     leavesCount:leaves.length,attendanceCount:atts.length,
     total:{otMin:tot.otMin,otHours:Math.round(tot.otMin/60*100)/100,otDays:tot.otDays,accrued:Math.round(tot.accrued*100)/100,used:Math.round(tot.used*100)/100,leaveAnnual:tot.leaveAnnual,leaveHalf:tot.leaveHalf,leaveCompH:Math.round(tot.leaveCompH*100)/100}};
 }
@@ -16847,8 +16881,9 @@ function buildPortalPayload(type,per){
     nextFixed={total:tot,shown:shown.length,allCount:nf.length,items:shown};
   }
   var fxd=fixedReportSummary();
-  /* 시술별 마진 Top — 원가 미관리 등으로 마진율 100%(cost 0)인 시술은 반드시 제외 */
-  var marginAll=rank.filter(function(x){var amt=Number(x.amt)||0,cost=Number(x.cost)||0;return amt>0&&cost>0;}).map(function(x){var amt=Number(x.amt)||0,cost=Number(x.cost)||0,mg=amt-cost;return {name:x.name,cnt:(x.cnt!=null?x.cnt:x.qty),amt:amt,cost:cost,margin:mg,rate:Math.round(mg/amt*1000)/10};}).filter(function(x){return x.rate<100;});
+  /* 시술별 마진 Top — '원가 관리안함'(noCost) 시술은 재료원가 0원·마진율 100%가 정상이라 그대로 포함하고,
+     원가 관리안함이 아닌데 원가가 0원(원가 미입력)이거나 마진율 100%인 시술만 제외한다 */
+  var marginAll=rank.filter(function(x){var amt=Number(x.amt)||0,cost=Number(x.cost)||0;return amt>0&&(cost>0||x.noCost===true);}).map(function(x){var amt=Number(x.amt)||0,cost=Number(x.cost)||0,mg=amt-cost,rate=Math.round(mg/amt*1000)/10;return {name:x.name,cnt:(x.cnt!=null?x.cnt:x.qty),amt:amt,cost:cost,margin:mg,rate:rate,noCost:x.noCost===true};}).filter(function(x){return x.noCost===true||x.rate<100;});
   marginAll.sort(function(x,y){return y.margin-x.margin;});
   var marginTop=marginAll.slice(0,8);
   /* 원장님께 요청사항 — 발행 기간(일/주/월)에 등록된 요청 + 전체 미결정 요청 */

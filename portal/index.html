@@ -1186,28 +1186,32 @@ function normMarginTop(src){
     var rev = Number(x.amt != null ? x.amt : x.rev) || 0, cost = Number(x.cost) || 0;
     var margin = x.margin != null ? (Number(x.margin) || 0) : (rev - cost);
     var rate = x.rate != null ? (Number(x.rate) || 0) : (rev > 0 ? Math.round(margin / rev * 1000) / 10 : 0);
-    if (!(rev > 0) || !(cost > 0) || rate >= 100) continue;
-    out.push({name: x.name || '', cnt: Number(x.cnt != null ? x.cnt : x.qty) || 0, rev: rev, amt: rev, cost: cost, margin: margin, rate: rate});
+    var noCost = (x.noCost === true || x.noCost === 1 || x.noCost === 'true');
+    if (!(rev > 0)) continue;
+    /* '원가 관리안함'(noCost) 시술은 원가 0원·마진율 100%가 정상이라 포함. 그 밖에 원가가 0원(원가 미입력)이거나 마진율 100%인 시술만 제외한다 */
+    if (!(cost > 0) && !noCost) continue;
+    if (!noCost && rate >= 100) continue;
+    out.push({name: x.name || '', cnt: Number(x.cnt != null ? x.cnt : x.qty) || 0, rev: rev, amt: rev, cost: cost, margin: margin, rate: rate, noCost: noCost});
   }
   return out;
 }
 function marginTopCardHTML(list, title){
   list = list || [];
   var h = '<section class="card" id="sec-margintop">';
-  h += '<div class="card-h"><h2>' + esc(title) + '</h2><span class="cnt">마진율 100% 제외 · ' + list.length + '종</span></div>';
-  if (!list.length) h += '<p class="empty-line">마진을 계산할 수 있는 시술이 없습니다. 재료원가가 입력된 시술만 표시하며, 원가 미관리 등 마진율 100%인 시술은 제외합니다.</p>';
+  h += '<div class="card-h"><h2>' + esc(title) + '</h2><span class="cnt">원가 미입력 제외 · ' + list.length + '종</span></div>';
+  if (!list.length) h += '<p class="empty-line">마진을 계산할 수 있는 시술이 없습니다. 재료원가가 입력된 시술과 \'원가 관리안함\' 시술만 표시하며, 원가 미입력(0원) 시술은 제외합니다.</p>';
   else {
     h += '<div class="list">';
     for (var i = 0; i < list.length; i++) {
       var pr = list[i] || {};
-      h += '<div class="lrow"><div class="lr-main"><span class="lr-name">' + (i + 1) + '. ' + esc(pr.name || '') + '</span>' +
+      h += '<div class="lrow"><div class="lr-main"><span class="lr-name">' + (i + 1) + '. ' + esc(pr.name || '') + (pr.noCost ? ' <span class="hr-pill">원가 관리안함</span>' : '') + '</span>' +
            '<span class="lr-sub">' + (Number(pr.cnt) || 0) + '건 · 매출 ' + won(pr.rev != null ? pr.rev : pr.amt) + ' · 원가 ' + won(pr.cost || 0) + '</span></div>' +
            '<div class="lr-side"><span class="lr-amt">' + won(pr.margin || 0) + '</span>' +
-           '<span class="lr-mini">마진율 ' + pct(pr.rate || 0) + '</span></div></div>';
+           '<span class="lr-mini">마진율 ' + pct(pr.rate || 0) + (pr.noCost ? ' · 원가 관리안함' : '') + '</span></div></div>';
     }
     h += '</div>';
   }
-  h += '<p class="card-note">원가 미입력·원가 미관리 등으로 마진율이 100%인 시술은 제외했습니다. 재료원가는 표준단가 기준 추정치이며 커미션·결제수수료는 시술별로 배분하지 않았습니다.</p>';
+  h += '<p class="card-note">원가 미입력 시술은 제외했습니다. (온다·피코토닝 등 \'원가 관리안함\' 시술은 마진율 100%로 포함) 재료원가는 표준단가 기준 추정치이며 커미션·결제수수료는 시술별로 배분하지 않았습니다.</p>';
   h += '</section>';
   return h;
 }
@@ -1353,14 +1357,16 @@ function mapReportToHr(rep){
       tot.left = Math.round((tot.accrued - tot.used) * 100) / 100; tot.otHours = Math.round(tot.otMin / 60 * 100) / 100; tot.staffCnt = kept.length;
       ots = {mode: ots.mode, hasSettle: ots.hasSettle, settledCount: ots.settledCount, lastSettledMonth: ots.lastSettledMonth,
         lastSettledEnd: ots.lastSettledEnd, lastSettledTs: ots.lastSettledTs, lastSettledBy: ots.lastSettledBy,
-        start: ots.start, end: ots.end, dataStart: ots.dataStart, periodStart: ots.periodStart, rangeLabel: ots.rangeLabel,
+        start: ots.start, end: ots.end, effectiveEnd: ots.effectiveEnd, dataStart: ots.dataStart, periodStart: ots.periodStart, rangeLabel: ots.rangeLabel,
         lastDataDate: ots.lastDataDate, asOf: ots.asOf, asOfNote: ots.asOfNote,
         label: ots.label, basisNote: ots.basisNote, staff: kept, total: tot};
     }
   }
+  /* 기준일은 미정산 OT 기준일(ots.asOf = 실제 근태·OT 마지막 입력일) 우선 — 월간 집계 기준일·기간 말일보다 먼저 표시한다 */
+  var otsAsOf = (ots && ots.asOf) || '';
   return {
-    label: rep.title || '', asOf: (month && month.asOf) || (ots && ots.asOf) || (p.range && p.range.end) || rep.period_key || '',
-    asOfNote: (month && month.asOfNote) || (ots && ots.asOfNote) || '', headline: hh.headline || '',
+    label: rep.title || '', asOf: otsAsOf || (month && month.asOf) || (p.range && p.range.end) || rep.period_key || '',
+    asOfNote: (otsAsOf && ots && ots.asOfNote) || (month && month.asOfNote) || '', headline: hh.headline || '',
     staff: staff, leaves: month.leaves || [], attendance: month.attendance || [], total: month.total || {},
     range: month.start ? {start: month.start, end: month.end} : null,
     otUnsettled: ots, legacy: !hasDetail
