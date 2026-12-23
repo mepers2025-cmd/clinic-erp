@@ -168,6 +168,12 @@ main{min-width:0}
 .seg button{border:0;background:none;color:var(--sub);font-size:11.5px;font-weight:600;padding:7px 7px;border-radius:8px;cursor:pointer;white-space:nowrap;min-width:0}
 .seg button[aria-pressed="true"]{background:var(--card);color:var(--ink);box-shadow:0 1px 2px rgba(16,32,48,.14)}
 .seg.wide{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));width:100%}
+/* 출생연대 원탭 칩 (선택) */
+.bdec-chips{display:flex;flex-wrap:wrap;gap:5px}
+.bdec-chip{border:1px solid var(--line);background:var(--chip);color:var(--sub);font-size:12px;font-weight:600;padding:7px 9px;border-radius:8px;cursor:pointer;white-space:nowrap;min-width:0;-webkit-user-select:none;user-select:none;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.bdec-chip[aria-pressed="true"]{background:var(--teal);border-color:var(--teal);color:#fff;font-weight:700;box-shadow:0 1px 2px rgba(13,148,136,.25)}
+.bdec-chip:active{background:var(--teal-soft)}
+.badge.bdec{background:var(--navy-soft);color:var(--navy)}
 .btn-primary{width:100%;padding:13px;border:0;border-radius:11px;background:var(--teal);color:#fff;font-weight:700;font-size:14.5px;
   letter-spacing:-.02em;box-shadow:0 6px 14px rgba(13,148,136,.20);cursor:pointer}
 .btn-primary:active{transform:translateY(1px)}
@@ -1358,6 +1364,8 @@ var PAYS=['카드','현금','계좌이체'];
 var SALE_PAYS=['카드','해외카드','알리페이','위챗페이','예약금','현금','계좌이체'];
 /* 결제수단 표시 라벨·호환 키 — 기존 실데이터의 pay:'카드'/paySplit['카드']는 국내카드로 표시·집계하고, '국내카드' 입력도 같은 키('카드')로 합친다 */
 var PAY_LABELS={'카드':'국내카드','국내카드':'국내카드','해외카드':'해외카드','알리페이':'알리페이','위챗페이':'위챗페이','예약금':'예약금','현금':'현금','계좌이체':'계좌이체'};
+/* 고객 출생연대(선택) — 차트 주민번호 앞자리를 보고 현장에서 계산 없이 한 번에 누르는 원탭 칩. 미선택('') 허용, 연령대별 매출 통계용 */
+var BIRTH_DECADES=['~00년대','90년대','80년대','70년대','60년대~'];
 /* 결제수수료율 기본값(%) — 국내카드 1.8 · 해외카드 4.0 · 알리페이 1.9 · 위챗페이 1.3 · 예약금(위챗페이로 결제) 1.3 · 현금/계좌이체 0 */
 var DEFAULT_PAY_FEE_RATES={'카드':1.8,'국내카드':1.8,'해외카드':4.0,'알리페이':1.9,'위챗페이':1.3,'예약금':1.3,'현금':0,'계좌이체':0};
 function payKey(p){var s=String(p==null?'':p).trim();return s==='국내카드'?'카드':s;}
@@ -1997,7 +2005,7 @@ function matRep(m){
 var db={sales:[],expenses:[],materials:[],procedures:[],settings:clone(DEFAULT_SETTINGS),staff:[],attendance:[],leaves:[],lots:[],agencies:[],vendors:[],vendorTxns:[],reminders:[],approvals:[],trash:[],stockMoves:[],pendingSales:[],purchaseOrders:[],requests:[]};
 var view={
   tab:'sales',period:'day',cart:[],openLots:{},
-  nurse:{sub:'chart',name:'',chart:'',memo:'',date:todayStr(),procQ:'',cart:[],extras:[],extraCode:'',extraUnits:'',stockQ:'',stockF:'all',matMore:false,procListQ:'',qsOpen:false,qsQ:'',qsSel:{}},
+  nurse:{sub:'chart',name:'',chart:'',birthDecade:'',memo:'',date:todayStr(),procQ:'',cart:[],extras:[],extraCode:'',extraUnits:'',stockQ:'',stockF:'all',matMore:false,procListQ:'',qsOpen:false,qsQ:'',qsSel:{}},
   confirmPendingId:'',pconfirm:null,pcancelAsk:'',mNew:null,mPwReset:null,
   salesMode:'single',daily:null,bulk:null,saleEdit:null,
   chipQ:'',stockView:'mats',matQ:'',matSel:{},matAsk:false,procQ2:'',procSel:{},procAsk:false,
@@ -2028,7 +2036,7 @@ var view={
   diarAsk:false,
   expBulk:null,
   form:{
-    sale:{date:'',name:'',chart:'',pay:'카드',split:false,paySplit:null,agencyId:'',commRate:'',totalMode:'manual',total:0,totalEdited:false},
+    sale:{date:'',name:'',chart:'',birthDecade:'',pay:'카드',split:false,paySplit:null,agencyId:'',commRate:'',totalMode:'manual',total:0,totalEdited:false},
     exp:{date:'',cat:'소모품',memo:'',amount:0,pay:'카드'},
     leave:{staffId:'',date:'',type:'연차',half:'오후',hours:'4',bonus:'',memo:''},
     newStaff:{name:'',role:'',start:'09:30',end:'18:30',joinDate:'',compBase:'0',carryoverLeave:'0',annualExempt:false},
@@ -2263,6 +2271,8 @@ function normalize(k,v){
       if(Array.isArray(x.editHistory)){x.editHistory=x.editHistory.filter(function(h){return h&&h.at;}).slice(-30);if(!x.editHistory.length)delete x.editHistory;}
       else delete x.editHistory;
       if(x.pendingId)x.pendingId=String(x.pendingId);else delete x.pendingId;
+      /* 출생연대(선택) — '' 또는 '~00년대'·'90년대'·'80년대'·'70년대'·'60년대~'. 기존 매출은 ''로 호환 */
+      x.birthDecade=birthDecadeVal(x.birthDecade);
       return x;
     });
   }
@@ -2560,6 +2570,7 @@ function normalize(k,v){
         var lc={lotId:String(c.lotId),materialId:String(c.materialId||''),units:roundQty(Number(c.units)||0),unitCost:round4(Number(c.unitCost)||0),loc:(c.loc==='wh'?'wh':'nurse')};
         if(c.noCost)lc.noCost=true;return lc;
       });
+      o.birthDecade=birthDecadeVal(x.birthDecade);
       return o;
     }).slice(-500);
   }
@@ -5089,6 +5100,54 @@ function paneSales(){
    +'<div class="col col-side">'+cardReceipt()+cardRecent()+'</div>'
    +'</div></section>'+(saleQSState().open&&canSetSaleQuick()?saleQsModalHTML():'');
 }
+/* ---------- 고객 출생연대(선택) 원탭 칩 ---------- */
+function birthDecadeVal(v){var s=String(v==null?'':v).trim();return BIRTH_DECADES.indexOf(s)>=0?s:'';}
+function birthDecadeChipsInner(scope,cur){
+  cur=birthDecadeVal(cur);
+  return BIRTH_DECADES.map(function(d){
+    return '<button type="button" class="bdec-chip" data-act="birthDecade" data-form="'+esc(scope)+'" data-v="'+esc(d)+'" aria-pressed="'+(cur===d?'true':'false')+'">'+esc(d)+'</button>';
+  }).join('');
+}
+function birthDecadeChipsHTML(scope,cur){
+  return '<div class="fld span2 bdec-fld"><span>출생연대 (선택)</span><div class="bdec-chips" id="bdec-'+esc(scope)+'" role="group" aria-label="출생연대">'+birthDecadeChipsInner(scope,cur)+'</div></div>';
+}
+function birthDecadeBadge(v){
+  var d=birthDecadeVal(v);
+  return d?'<span class="badge bdec" title="출생연대">🎂 '+esc(d)+'</span>':'';
+}
+function birthDecadeSyncDom(scope,cur){
+  try{
+    var box=document.getElementById('bdec-'+scope);
+    if(!box)return;
+    if(typeof box.querySelectorAll==='function'){
+      var bs=box.querySelectorAll('[data-act="birthDecade"]');
+      for(var i=0;i<bs.length;i++){var b=bs[i];if(b&&b.setAttribute)b.setAttribute('aria-pressed',(b.getAttribute&&b.getAttribute('data-v')===cur)?'true':'false');}
+    }else if(Object.prototype.hasOwnProperty.call(box,'innerHTML')){
+      box.innerHTML=birthDecadeChipsInner(scope,cur);
+    }
+  }catch(e){}
+}
+/* 선택한 칩을 다시 누르면 해제(토글). 저장 전 편집 상태만 바꾸고 화면 전체 render()는 하지 않는다(입력·스크롤 유지) */
+function birthDecadeToggle(scope,v){
+  var val=birthDecadeVal(v);
+  if(!val)return '';
+  var cur='';
+  if(scope==='sale'){
+    var f=view.form&&view.form.sale;if(!f)return '';
+    f.birthDecade=(birthDecadeVal(f.birthDecade)===val?'':val);cur=f.birthDecade;
+  }else if(scope==='nurse'){
+    var n=nurseState();
+    n.birthDecade=(birthDecadeVal(n.birthDecade)===val?'':val);cur=n.birthDecade;
+  }else if(scope==='pconfirm'){
+    var pf=view.pconfirm;if(!pf)return '';
+    pf.birthDecade=(birthDecadeVal(pf.birthDecade)===val?'':val);cur=pf.birthDecade;
+  }else if(scope==='saleEdit'){
+    var se=view.saleEdit;if(!se)return '';
+    se.birthDecade=(birthDecadeVal(se.birthDecade)===val?'':val);cur=se.birthDecade;
+  }else return '';
+  birthDecadeSyncDom(scope,cur);
+  return cur;
+}
 function cardVisit(f){
   var charts=db.sales.slice().sort(byNew).slice(0,25).map(function(s){
     return '<option value="'+esc(s.chart)+'">'+esc(maskName(s.name))+'</option>';
@@ -5106,6 +5165,7 @@ function cardVisit(f){
    +'<label class="fld"><span>차트번호</span><input type="text" id="saleChart" maxlength="16" list="chartList" value="'+esc(f.chart)+'" placeholder=""><datalist id="chartList">'+charts+'</datalist></label>'
    +'<div class="fld span2"><span>방문경로</span><div class="rowline"><select id="saleAgency" aria-label="방문경로">'+agOpts+'</select>'
    +(isDesk()?'':'<button class="mini" type="button" data-act="openAgencies">관리</button>')+'</div></div>'
+   +birthDecadeChipsHTML('sale',f.birthDecade)
    +(canViewCost()?('<div class="fld span2"><span id="saleCommLbl">커미션율 (%)'+(fov?' · 기본값과 다름':'')+'</span>'
    +'<div class="commr"><input type="number" id="saleCommRate" min="0" max="30" step="0.5" inputmode="decimal" value="'+esc(frate)+'" class="'+(fov?'ov':'')+'" aria-label="커미션율 (%)"><b class="pct">%</b>'
    +'<button class="mini" type="button" data-act="saleCommReset">기본값 '+esc(num(agDef,1))+'%</button></div>'
@@ -6935,7 +6995,7 @@ function saleRow(s){
   return '<div class="rec'+(editing?' rec-editing':'')+'">'
    +'<div class="rec-m"><div class="rec-n">'+(isDaily?'⚡ ':'')+(isDaily?esc(s.name||'일일 합계 마감'):patNameHTML(s.name,s.id))+' <span class="chart num">'+esc(s.chart||'')+'</span></div>'
    +'<div class="rec-s">'+esc(names||'-')+'</div>'
-   +'<div class="rec-t">'+badges+agBadges+'<span class="num">'+won(s.total)+'</span>'
+   +'<div class="rec-t">'+badges+agBadges+birthDecadeBadge(s.birthDecade)+'<span class="num">'+won(s.total)+'</span>'
    +(comm>0&&canViewCost()?'<span class="com">−'+won(comm)+'</span>':'')+(s.modifiedAt?'<span class="badge edited" title="마지막 수정">✏️ '+esc(s.modifiedBy||'수정')+' · '+esc(fmtTS(s.modifiedAt))+'</span>':'')+'</div></div>'
    +'<div class="rec-act">'+(saleEditAllowed(s)?'<button class="mini" type="button" data-act="saleEdit" data-id="'+esc(s.id)+'" aria-expanded="'+(editing?'true':'false')+'">✏️ 수정</button>':'<span class="badge" title="데스크팀은 최근 3일 매출만 수정할 수 있습니다">🔒 3일 경과</span>')
    +(canDelete()?'<button class="x" type="button" data-act="del" data-kind="sale" data-id="'+esc(s.id)+'" aria-label="매출 삭제">✕</button>':'')+'</div>'
@@ -6972,7 +7032,7 @@ function saleEditOpen(id){
   var agId=s.agencyId||'';
   if(!isDaily&&(!agId||!agencyOf(agId)))agId=defaultAgencyId();
   view.saleEdit={
-    id:s.id,date:s.date||'',name:s.name||'',chart:s.chart||'',memo:s.memo||'',daily:isDaily,
+    id:s.id,date:s.date||'',name:s.name||'',chart:s.chart||'',birthDecade:birthDecadeVal(s.birthDecade),memo:s.memo||'',daily:isDaily,
     pay:salePayCanon(s.pay),paySplit:ps,split:isDaily?true:hasSplit,agencyId:agId,agencies:ags,
     commRate:(isDaily?'':String((s.agencyId&&agencyOf(s.agencyId))?saleCommRateOf(s):clamp(Number((agencyOf(agId)||{}).rate)||0,0,30))),
     total:String(Math.max(0,Math.round(Number(s.total)||0))),
@@ -7052,6 +7112,7 @@ function saleEditHTML(s){
   h+='<label class="fld"><span>날짜</span><input type="date" id="saleEDate" data-se="date" max="'+esc(todayStr())+'" value="'+esc(d.date)+'"></label>';
   h+='<label class="fld"><span>고객명</span><input type="text" id="saleEName" data-se="name" maxlength="20" value="'+esc(d.name)+'" placeholder="예: 김서연"></label>';
   h+='<label class="fld"><span>차트번호</span><input type="text" id="saleEChart" data-se="chart" maxlength="16" value="'+esc(d.chart)+'" placeholder=""></label>';
+  h+=birthDecadeChipsHTML('saleEdit',d.birthDecade);
   if(isDaily||d.split){
     h+='<div class="fld span2"><span>결제수단'+(isDaily?' · 일일 마감 결제수단별':' · 복합 결제 (분할·예약금)')+'</span>'
      +saleSplitFieldsHTML('saleEdit',d.paySplit)
@@ -7361,6 +7422,7 @@ function saleEditSave(){
   s.date=d.date;
   s.name=name||'(이름 없음)';
   s.chart=chart;
+  s.birthDecade=birthDecadeVal(d.birthDecade);
   s.memo=String(d.memo==null?'':d.memo).trim();
   s.pay=pay;
   if(paySplit)s.paySplit=paySplit;else delete s.paySplit;
@@ -7463,7 +7525,7 @@ function pendingQueueCard(){
 function pendingCardHTML(p,admin){
   var ask=view.pcancelAsk===p.id;
   return '<div class="rec pending-card" id="ps-'+esc(p.id)+'">'
-   +'<div class="rec-m"><div class="rec-n">'+patNameHTML(p.name,p.id)+' <span class="chart num">'+esc(p.chart||'')+'</span></div>'
+   +'<div class="rec-m"><div class="rec-n">'+patNameHTML(p.name,p.id)+' <span class="chart num">'+esc(p.chart||'')+'</span> '+birthDecadeBadge(p.birthDecade)+'</div>'
    +'<div class="rec-s">'+pendingLineNames(p)+'</div>'
    +(p.memo?'<div class="pending-meta">메모: '+esc(p.memo)+'</div>':'')
    +'<div class="pending-meta">'+esc(p.date)+' '+esc(pendingTimeText(p.createdTs||p.ts))+(p.createdByName?' · '+esc(p.createdByName):'')+' · 재고 차감 완료</div>'
@@ -7487,7 +7549,7 @@ function pConfirmOpen(id){
   var base=0;(p.lines||[]).forEach(function(l){base+=Number(l.baseAmt!=null?l.baseAmt:l.amt)||0;});
   /* 간호팀이 고른 시술 날짜(p.date, 과거 날짜 가능)를 그대로 매출 날짜로 쓴다 */
   var pdate=validISODate(p.date)?String(p.date).slice(0,10):todayStr();
-  view.pconfirm={id:id,date:pdate,agencyId:defaultAgencyId(),commRate:'',pay:'카드',split:false,paySplit:null,total:String(Math.max(0,Math.round(base)))};
+  view.pconfirm={id:id,date:pdate,birthDecade:birthDecadeVal(p.birthDecade),agencyId:defaultAgencyId(),commRate:'',pay:'카드',split:false,paySplit:null,total:String(Math.max(0,Math.round(base)))};
   render();
   try{window.scrollTo(0,0);}catch(e){}
 }
@@ -7498,7 +7560,7 @@ function panePendingConfirm(){
   var f=view.pconfirm;
   if(!f||f.id!==p.id){
     var b0=0;(p.lines||[]).forEach(function(l){b0+=Number(l.baseAmt!=null?l.baseAmt:l.amt)||0;});
-    f=view.pconfirm={id:p.id,date:validISODate(p.date)?String(p.date).slice(0,10):todayStr(),agencyId:defaultAgencyId(),commRate:'',pay:'카드',split:false,paySplit:null,total:String(Math.max(0,Math.round(b0)))};
+    f=view.pconfirm={id:p.id,date:validISODate(p.date)?String(p.date).slice(0,10):todayStr(),birthDecade:birthDecadeVal(p.birthDecade),agencyId:defaultAgencyId(),commRate:'',pay:'카드',split:false,paySplit:null,total:String(Math.max(0,Math.round(b0)))};
   }
   var ag=agencyOf(f.agencyId)||agencyOf(defaultAgencyId())||{id:'',name:'직접 내원 / 일반',rate:0};
   var defRate=clamp(Number(ag.rate)||0,0,30);
@@ -7509,13 +7571,14 @@ function panePendingConfirm(){
   var agOpts=db.agencies.map(function(a){return '<option value="'+esc(a.id)+'"'+(a.id===f.agencyId?' selected':'')+'>'+esc(agencyLabel(a))+'</option>';}).join('');
   return '<section class="pane">'
    +'<div class="pane-head"><div><h2>🧾 수납 대기 → 매출 확정</h2><p class="hint">간호팀이 시술과 재고 차감을 끝낸 건입니다. '+ (canViewCost()?'방문경로·커미션율과 최종 결제금액만 확인해':'방문경로와 최종 결제금액만 확인해') +' [매출 확정]을 눌러 주세요. 재고는 다시 차감되지 않습니다.</p></div></div>'
-   +'<div class="card pending-card"><div class="card-h"><b>'+patNameHTML(p.name,p.id)+' <span class="chart num">'+esc(p.chart||'')+'</span></b><span class="cnt">'+esc(p.date)+' '+esc(pendingTimeText(p.createdTs||p.ts))+'</span></div>'
+   +'<div class="card pending-card"><div class="card-h"><b>'+patNameHTML(p.name,p.id)+' <span class="chart num">'+esc(p.chart||'')+'</span> '+birthDecadeBadge(p.birthDecade)+'</b><span class="cnt">'+esc(p.date)+' '+esc(pendingTimeText(p.createdTs||p.ts))+'</span></div>'
    +'<div class="rec-s">'+pendingLineNames(p)+'</div>'
    +(p.memo?'<p class="note" style="margin:5px 0 0">메모: '+esc(p.memo)+'</p>':'')
    +'<p class="note" style="margin:5px 0 0">시술 단가 합계 <b>'+won(base)+'</b>원 · 수납 대기 올린 사람 '+(p.createdByName?esc(p.createdByName):'간호팀')+'</p></div>'
    +'<div class="cols"><div class="col"><div class="card"><div class="card-h"><b>방문경로 · 결제</b><span class="cnt">데스크 확인</span></div>'
    +'<div class="grid2">'
    +'<label class="fld span2"><span>방문경로 (에이전시)</span><select id="pAgency" data-pf="agency">'+agOpts+'</select></label>'
+   +birthDecadeChipsHTML('pconfirm',f.birthDecade)
    +(canViewCost()?('<div class="fld span2"><span id="pRateLbl">커미션율 (%)'+(fov?' · 기본값과 다름':'')+'</span><div class="commr"><input type="number" id="pRate" data-pf="rate" min="0" max="30" step="0.5" inputmode="decimal" value="'+esc(rate)+'" class="'+(fov?'ov':'')+'" aria-label="커미션율 (%)"><b class="pct">%</b>'
    +'<button class="mini" type="button" data-act="pConfirmRateReset">기본값 '+esc(num(defRate,1))+'%</button></div>'
    +'<p class="cnote">예약금 결제 금액과 상담비(상담) 시술은 커미션 대상에서 자동 제외됩니다.</p></div>'):'')
@@ -7568,7 +7631,7 @@ function pConfirmSave(){
   var fee=saleFeeFor(pPaySplit,total,pay,!!f.split);
   var cf=commSaveFields(null,ag,rate);
   var comm=Math.round(commBaseAmount(total,lines,pay,pPaySplit,!!f.split)*rate/100);
-  var nrec={id:uid(),ts:Date.now(),date:validISODate(p.date)?String(p.date).slice(0,10):todayStr(),name:p.name||'(이름 없음)',chart:String(p.chart||''),memo:String(p.memo||''),
+  var nrec={id:uid(),ts:Date.now(),date:validISODate(p.date)?String(p.date).slice(0,10):todayStr(),name:p.name||'(이름 없음)',chart:String(p.chart||''),birthDecade:birthDecadeVal(f.birthDecade),memo:String(p.memo||''),
     pay:pay,lines:lines,total:total,baseTotal:baseTotal,totalMode:(total!==baseTotal?'manual':'auto'),cost:cost,fee:fee,
     agencyId:ag.id||'',agencyName:ag.name||'직접 내원 / 일반',agencyRate:cf.agencyRate,commission:comm,
     lotConsumptions:clone(p.lotConsumptions||[]),stockDone:true,stockDeducted:true,pendingId:p.id,
@@ -7596,9 +7659,10 @@ function nurseSubAllowed(sub){
   return false;
 }
 function nurseState(){
-  if(!view.nurse)view.nurse={sub:'chart',name:'',chart:'',memo:'',date:todayStr(),procQ:'',cart:[],extras:[],extraCode:'',extraUnits:'',stockQ:'',stockF:'all',matMore:false,procListQ:'',qsOpen:false,qsQ:'',qsSel:{}};
+  if(!view.nurse)view.nurse={sub:'chart',name:'',chart:'',birthDecade:'',memo:'',date:todayStr(),procQ:'',cart:[],extras:[],extraCode:'',extraUnits:'',stockQ:'',stockF:'all',matMore:false,procListQ:'',qsOpen:false,qsQ:'',qsSel:{}};
   var n=view.nurse;
   if(!n.date||!validISODate(n.date))n.date=todayStr();
+  if(n.birthDecade==null||BIRTH_DECADES.indexOf(String(n.birthDecade))<0)n.birthDecade='';
   if(!Array.isArray(n.cart))n.cart=[];
   if(!Array.isArray(n.extras))n.extras=[];
   if(!n.qsSel||typeof n.qsSel!=='object'||Array.isArray(n.qsSel))n.qsSel={};
@@ -7788,6 +7852,7 @@ function nurseChartHTML(){
    +'<label class="fld"><span>환자명</span><input type="text" id="nName" data-nf="name" maxlength="20" value="'+esc(n.name)+'" placeholder="예: 김서연"></label>'
    +'<label class="fld"><span>차트번호</span><input type="text" id="nChart" data-nf="chart" maxlength="16" value="'+esc(n.chart)+'" placeholder=""></label>'
    +'<label class="fld span2"><span>시술 날짜</span><input type="date" id="nDate" data-nf="date" max="'+esc(todayStr())+'" value="'+esc(ndate)+'"></label>'
+   +birthDecadeChipsHTML('nurse',n.birthDecade)
    +'</div></div>'
    +'<div class="card"><div class="card-h"><b>오늘 시행한 시술</b><span class="cnt" id="nCartCnt">'+(n.cart.length?('담김 '+n.cart.length+'종'):'눌러서 담기')+'</span></div>'
    +'<div class="psearch"><input type="text" id="nProcQ" data-nf="procQ" value="'+esc(n.procQ||'')+'" placeholder="시술명·분류·코드 검색 (예: 울쎄라, 레이저, P001)" autocomplete="off" aria-label="시술명 검색"><button class="x" type="button" id="nProcQClear" data-act="nProcQClear" aria-label="검색어 지우기"'+(n.procQ?'':' hidden')+'>✕</button></div>'
@@ -7980,14 +8045,14 @@ function nursePushPending(){
   if(!lines.length){fail('재고에 반영할 시술·품목이 없습니다.');return false;}
   if(!Array.isArray(db.pendingSales))db.pendingSales=[];
   var rec={id:'PS'+uid(),ts:Date.now(),createdTs:Date.now(),date:dstr,
-    name:String(n.name||'').trim()||'(이름 없음)',chart:String(n.chart||'').trim(),memo:String(n.memo||'').trim(),
+    name:String(n.name||'').trim()||'(이름 없음)',chart:String(n.chart||'').trim(),birthDecade:birthDecadeVal(n.birthDecade),memo:String(n.memo||'').trim(),
     lines:lines,lotConsumptions:cons,stockDeducted:true,cost:totalCost,
     createdBy:myUid(),createdByEmail:myEmail(),createdByName:myName()};
   db.pendingSales.push(rec);
   Object.keys(touched).forEach(function(code){var m=itemOf(code);if(m)syncStock(code);});
   saveMany(['lots','materials','pendingSales']);
   cloudFlushNow(); /* 수납 대기는 데스크 화면에 바로 보여야 하므로 800ms 디바운스 없이 즉시 저장 */
-  n.name='';n.chart='';n.memo='';n.cart=[];n.extras=[];n.procQ='';n.date=todayStr();
+  n.name='';n.chart='';n.birthDecade='';n.memo='';n.cart=[];n.extras=[];n.procQ='';n.date=todayStr();
   n.sub='queue';
   render();
   var msg='수납 대기를 올렸습니다 · 재고 차감 완료';
@@ -16160,7 +16225,7 @@ var ADMIN_ACTS={settings:1,settingsClose:1,resetAsk:1,resetYes:1,resetYes2:1,cle
   trashRestore:1,trashPurge:1,trashEmptyAsk:1,trashEmptyYes:1,trashEmptyNo:1,
   mPreset:1,mPwGen:1,memberEdit:1,memberEditDone:1,memberPresetEdit:1,memberPwResetAsk:1,memberPwResetGen:1,memberPwResetYes:1,memberPwResetNo:1};
 var DELETE_ACTS={del:1,delYes:1,confirmLot:1,confirmAg:1,confirmRem:1,matBulkAsk:1,matBulkYes:1,procBulkAsk:1,procBulkYes:1};
-var NURSE_ACTS={tab:1,nurseSub:1,authLogout:1,nProcQClear:1,nAddProc:1,nQtyInc:1,nQtyDec:1,nLineDel:1,nExtraAdd:1,nExtraDel:1,nPushPending:1,nCartClear:1,nqsOpen:1,nqsClose:1,nqsQClear:1,nqsClear:1,nqsSave:1,
+var NURSE_ACTS={tab:1,nurseSub:1,authLogout:1,birthDecade:1,nProcQClear:1,nAddProc:1,nQtyInc:1,nQtyDec:1,nLineDel:1,nExtraAdd:1,nExtraDel:1,nPushPending:1,nCartClear:1,nqsOpen:1,nqsClose:1,nqsQClear:1,nqsClear:1,nqsSave:1,
   nMatMore:1,nMatLess:1,nStockFilter:1,
   mvOpen:1,mvClose:1,mvKind:1,mvSrc:1,mvSave:1,cntApply:1,stockPeriod:1,lotToggle:1,
   dspOpen:1,dspClose:1,dspLoc:1,dspSave:1,dspQClear:1,disposeUndo:1,disposeUndoBar:1,
@@ -16168,7 +16233,7 @@ var NURSE_ACTS={tab:1,nurseSub:1,authLogout:1,nProcQClear:1,nAddProc:1,nQtyInc:1
   prbOpen:1,prbClose:1,prbDownload:1,prbAnalyze:1,prbClear:1,prbApply:1,prbDup:1,prbSkipUnmatched:1,
   pcancelAsk:1,pcancelYes:1,pcancelNo:1,editCancel:1,undoDismiss:1,
   reqNew:1,reqCancel:1,reqCat:1,reqSubmit:1};
-var DESK_ACTS={tab:1,authLogout:1,pay:1,saleSplit:1,addProc:1,qtyInc:1,qtyDec:1,lineDel:1,saveSale:1,saleTotalMode:1,saleCommReset:1,procQClear:1,
+var DESK_ACTS={tab:1,authLogout:1,birthDecade:1,pay:1,saleSplit:1,addProc:1,qtyInc:1,qtyDec:1,lineDel:1,saveSale:1,saleTotalMode:1,saleCommReset:1,procQClear:1,
   salePeriod:1,salePrevDay:1,saleHistMore:1,saleHistLess:1,saleEdit:1,saleEditCancel:1,saleEditSave:1,saleEditPay:1,saleEditSplit:1,saleEditAddAg:1,saleEditDelAg:1,saleEditCommReset:1,saleEditAddLine:1,saleEditDelLine:1,
   pConfirmOpen:1,pConfirmCancel:1,pConfirmPay:1,pConfirmSplit:1,pConfirmRateReset:1,pConfirmSave:1,
   editCancel:1,undoDismiss:1,reqNew:1,reqCancel:1,reqCat:1,reqSubmit:1};
@@ -17908,7 +17973,7 @@ function saveSale(){
   var rate=saleFormRate();
   var cf=commSaveFields(null,ag,rate);
   var comm=Math.round(commBaseAmount(total,lines,payOut,paySplit,!!f.split)*rate/100);
-  var nrec={id:uid(),ts:Date.now(),date:f.date,name:String(f.name||'').trim()||'(이름 없음)',chart:String(f.chart||'').trim(),
+  var nrec={id:uid(),ts:Date.now(),date:f.date,name:String(f.name||'').trim()||'(이름 없음)',chart:String(f.chart||'').trim(),birthDecade:birthDecadeVal(f.birthDecade),
     pay:payOut,lines:lines,total:total,baseTotal:baseTotal,totalMode:(f.totalMode==='manual'?'manual':'auto'),cost:cost,fee:fee,
     agencyId:ag.id||'',agencyName:ag.name||'직접 내원 / 일반',agencyRate:cf.agencyRate,commission:comm,
     lotConsumptions:lotConsumptions,stockDone:auto,createdBy:myUid(),createdByName:myName(),createdByEmail:myEmail()};
@@ -17928,7 +17993,7 @@ function saveSale(){
   save('sales');
   cloudFlushNow(); /* 매출 저장은 다른 기기에 바로 보여야 하므로 800ms 디바운스 없이 즉시 저장 */
   view.cart=[];
-  f.name='';f.chart='';f.agencyId=defaultAgencyId();f.commRate='';f.totalMode='manual';f.total=0;f.totalEdited=false;f.split=false;f.paySplit=null;
+  f.name='';f.chart='';f.birthDecade='';f.agencyId=defaultAgencyId();f.commRate='';f.totalMode='manual';f.total=0;f.totalEdited=false;f.split=false;f.paySplit=null;
   render();
   var payTxt=paySplit?salePayText(paySplit,payOut):payLabel(payOut);
   var msg=!canViewCost()?('매출 저장 '+won(total)+'원 · '+payTxt):('매출 저장 '+won(total)+'원 · 재료원가 '+won(cost)+'원'+(fee?' · 결제수수료 '+won(fee):'')+(comm?' · 커미션 '+won(comm):''));
@@ -18674,7 +18739,7 @@ function clearAll(){
   view.salesMode='single';view.daily=blankDaily();view.bulk=blankBulk();view.saleEdit=null;
   view.crm.text='';view.crm.status=null;
   view.form.paste='';
-  view.form.sale.name='';view.form.sale.chart='';
+  view.form.sale.name='';view.form.sale.chart='';view.form.sale.birthDecade='';
   view.form.exp.memo='';view.form.exp.amount=0;
   view.form.leave.memo='';view.form.leave.staffId='';
   view.form.sale.agencyId=defaultAgencyId();
@@ -18735,7 +18800,7 @@ function doReset(){
   view.cart=[];view.pending=null;view.imp=null;view.impEnc='';view.openLots={};
   view.salesMode='single';view.daily=blankDaily();view.bulk=blankBulk();view.saleEdit=null;
   view.form.paste='';
-  view.form.sale.name='';view.form.sale.chart='';
+  view.form.sale.name='';view.form.sale.chart='';view.form.sale.birthDecade='';
   view.form.exp.memo='';view.form.exp.amount=0;
   view.form.leave.memo='';
   view.form.leave.staffId=db.staff.length?db.staff[0].id:'';
@@ -20328,6 +20393,7 @@ function onClick(e){
     case 'repPrevDay': repPrevDay(); break;
     case 'saleHistMore': view.saleHistMore=true; render(); break;
     case 'saleHistLess': view.saleHistMore=false; render(); break;
+    case 'birthDecade': birthDecadeToggle(el.getAttribute('data-form'),el.getAttribute('data-v')); break;
     case 'saleEdit': saleEditOpen(id); break;
     case 'saleEditCancel': saleEditCancel(); break;
     case 'saleEditSave': saleEditSave(); break;
