@@ -20246,11 +20246,16 @@ function wizUndo(){
 /* =========================================================================
    12b. 🤖 AI 만능 명세서·엑셀 자동 등록 + 관리자 전용 Gemini API 키 설정
    · 엑셀/CSV 로우데이터(상단 빈 줄·제목 행, 컬럼 순서 무관) → 헤더 자동 탐지 + 열 자동 매핑 → 미리보기 → 일괄 등록 (API 키 없이 동작)
-   · PDF·명세서 사진·비정형 엑셀 → Gemini gemini-2.5-flash REST(generateContent, inline_data + vendors/materials 컨텍스트) JSON 스키마 추출
+   · PDF·명세서 사진·비정형 엑셀 → Gemini gemini-3.5-flash-lite REST(generateContent, inline_data + vendors/materials 컨텍스트, 모델 미지원 404/400 시 gemini-3.5-flash 폴백) JSON 스키마 추출
    · API 키는 관리자 전용 localStorage(meppers_erp_gemini_key_{clinicCode})에만 보관 — meppers_erp_state 공용 JSON에 넣지 않는다
    ========================================================================= */
-var GEMINI_MODEL='gemini-2.5-flash';
-var GEMINI_API_URL='https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent';
+var GEMINI_MODEL='gemini-3.5-flash-lite';
+var GEMINI_MODEL_FALLBACKS=['gemini-3.5-flash'];
+var GEMINI_API_BASE='https://generativelanguage.googleapis.com/v1beta/models/';
+var GEMINI_API_URL=GEMINI_API_BASE+GEMINI_MODEL+':generateContent';
+function geminiApiUrl(model){return GEMINI_API_BASE+(model||GEMINI_MODEL)+':generateContent';}
+function geminiModelList(){return [GEMINI_MODEL].concat(GEMINI_MODEL_FALLBACKS);}
+function geminiModelFallback(status,msg){var m=String(msg||'');if(status===404)return true;return status===400&&/model/i.test(m)&&/no longer available|not found|not supported|unsupported|not available|does not exist|deprecated/i.test(m);}
 var GEMINI_KEY_LINK='https://aistudio.google.com/apikey';
 var AI_TYPES=[['purchase','외상매입(발주입고)'],['expense','즉시결제(지출)'],['payment','대금결제'],['return','반품']];
 var AI_FIELDS=[
@@ -20315,14 +20320,14 @@ function geminiKeyMasked(k){
   if(k.length<=8)return '••••••••';
   return k.slice(0,4)+'••••••••'+k.slice(-4);
 }
-function geminiKeyLooksValid(k){k=String(k||'').trim();return /^AIza[0-9A-Za-z_\-]{16,}$/.test(k);}
+function geminiKeyLooksValid(k){k=String(k||'').trim();return /^AIza[0-9A-Za-z_\-]{16,}$/.test(k)||/^AQ\.[0-9A-Za-z_\-\.]{12,}$/.test(k);}
 function geminiSettingsHTML(){
   if(!isAdmin())return '';
   var g=geminiState(),saved=geminiKeyGet(),has=!!saved;
   return '<div class="set-h" style="margin-top:15px;padding-top:11px;border-top:1px solid var(--line)"><b>🤖 AI 만능 인식 설정 (Gemini API)</b><span style="font-size:10px;color:var(--sub);font-weight:500">관리자 전용 · 이 브라우저에만 저장</span></div>'
    +'<p class="note">거래명세서 사진(JPG·PNG·WEBP)·PDF·비정형 엑셀을 Gemini AI로 읽어 날짜·거래처·품목·수량·단가·금액을 자동 추출합니다. API 키는 이 브라우저(localStorage · <code>meppers_erp_gemini_key_'+esc(portalCode()||'local')+'</code>)에만 관리자 전용으로 저장되며 클라우드 장부(meppers_erp_state)에는 담기지 않아 다른 계정에 내려가지 않습니다. <b>API 키가 없어도 엑셀/CSV 로우데이터 자동 매핑은 그대로 동작합니다.</b></p>'
    +'<div class="gkeyrow">'
-   +'<input type="'+(g.show?'text':'password')+'" id="geminiKey" class="gkeyin" autocomplete="new-password" spellcheck="false" placeholder="Google Gemini API 키 (AIza…)" value="'+esc(g.draft!=null?g.draft:(has?saved:''))+'">'
+   +'<input type="'+(g.show?'text':'password')+'" id="geminiKey" class="gkeyin" autocomplete="new-password" spellcheck="false" placeholder="Google Gemini API 키 (AIza… 또는 AQ.…)" value="'+esc(g.draft!=null?g.draft:(has?saved:''))+'">'
    +'<button type="button" class="mini" data-act="geminiShowToggle" aria-pressed="'+(g.show?'true':'false')+'">'+(g.show?'🙈 숨기기':'👁 보기')+'</button>'
    +'</div>'
    +'<div class="gkeybtns">'
@@ -20342,7 +20347,7 @@ function geminiSaveKey(){
   if(!k){g.status={ok:false,msg:'API 키를 입력해 주세요.'};renderSettings();return false;}
   if(!geminiKeySet(k)){g.status={ok:false,msg:'이 브라우저에 저장하지 못했습니다.'};renderSettings();return false;}
   g.draft=k;
-  g.status={ok:true,msg:'✅ Gemini API 키를 이 브라우저에 저장했습니다 ('+geminiKeyMasked(k)+'). 클라우드 장부에는 저장되지 않습니다.'+(geminiKeyLooksValid(k)?'':' · ⚠️ AIza로 시작하는 Gemini API 키인지 확인해 주세요.')};
+  g.status={ok:true,msg:'✅ Gemini API 키를 이 브라우저에 저장했습니다 ('+geminiKeyMasked(k)+'). 클라우드 장부에는 저장되지 않습니다.'+(geminiKeyLooksValid(k)?'':' · ⚠️ AIza 또는 AQ.로 시작하는 Gemini API 키인지 확인해 주세요.')};
   renderSettings();
   toast('Gemini API 키를 저장했습니다','ok');
   return true;
@@ -20360,16 +20365,22 @@ function geminiDeleteKey(){
 function geminiTestConnection(key){
   var k=String(key==null?'':key).trim();
   var body={contents:[{role:'user',parts:[{text:'Reply with OK only.'}]}],generationConfig:{maxOutputTokens:1,temperature:0}};
-  return fetch(GEMINI_API_URL,{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':k},body:JSON.stringify(body)})
-    .then(function(res){
-      return Promise.resolve(res.json?res.json():null).then(function(j){
-        if(res&&res.ok)return {ok:true,status:res.status};
-        var m=(j&&j.error&&j.error.message)||('HTTP '+(res&&res.status));
-        return {ok:false,status:res&&res.status,msg:String(m).slice(0,200)};
+  var models=geminiModelList();
+  function attempt(i){
+    var model=models[i];
+    return fetch(geminiApiUrl(model),{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':k},body:JSON.stringify(body)})
+      .then(function(res){
+        return Promise.resolve(res.json?res.json():null).then(function(j){
+          if(res&&res.ok)return {ok:true,status:res.status,model:model};
+          var m=(j&&j.error&&j.error.message)||('HTTP '+(res&&res.status));
+          if(i+1<models.length&&geminiModelFallback(res&&res.status,m))return attempt(i+1);
+          return {ok:false,status:res&&res.status,msg:String(m).slice(0,200),model:model};
+        });
+      },function(err){
+        return {ok:false,msg:String((err&&err.message)||err||'네트워크 오류').slice(0,200),model:model};
       });
-    },function(err){
-      return {ok:false,msg:String((err&&err.message)||err||'네트워크 오류').slice(0,200)};
-    });
+  }
+  return attempt(0);
 }
 function geminiTestKey(){
   if(!isAdmin())return false;
@@ -20381,7 +20392,7 @@ function geminiTestKey(){
   renderSettings();
   return geminiTestConnection(k).then(function(res){
     g.busy=false;
-    g.status={ok:!!res.ok,msg:res.ok?('✅ 연결 성공 · '+GEMINI_MODEL+' 응답 확인'):('❌ 연결 실패 · '+(res.msg||'알 수 없는 오류'))};
+    g.status={ok:!!res.ok,msg:res.ok?('✅ 연결 성공 · '+(res.model||GEMINI_MODEL)+' 응답 확인'):('❌ 연결 실패 · '+(res.msg||'알 수 없는 오류'))};
     renderSettings();
     return res;
   },function(err){
@@ -20391,32 +20402,45 @@ function geminiTestKey(){
     return {ok:false};
   });
 }
-function geminiRequestRaw(parts,key,useSchema){
+function geminiRequestRaw(parts,key,useSchema,model){
+  var mdl=model||GEMINI_MODEL;
   var gen={temperature:0,responseMimeType:'application/json'};
   if(useSchema)gen.responseSchema=AI_GEMINI_SCHEMA;
   var req={contents:[{role:'user',parts:parts}],generationConfig:gen};
-  return fetch(GEMINI_API_URL,{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':String(key||'')},body:JSON.stringify(req)})
+  return fetch(geminiApiUrl(mdl),{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':String(key||'')},body:JSON.stringify(req)})
     .then(function(res){
       return Promise.resolve(res.json?res.json():null).then(function(j){
         if(!res||!res.ok){
           var m=(j&&j.error&&j.error.message)||('HTTP '+(res&&res.status));
-          return Promise.reject({code:'http',status:res&&res.status,message:String(m).slice(0,300)});
+          return Promise.reject({code:'http',status:res&&res.status,message:String(m).slice(0,300),model:mdl});
         }
         var txt=aiGeminiText(j);
-        if(!txt)return Promise.reject({code:'empty',message:'Gemini 응답에 분석 결과가 없습니다.'});
+        if(!txt)return Promise.reject({code:'empty',message:'Gemini 응답에 분석 결과가 없습니다.',model:mdl});
         var obj=aiParseJsonText(txt);
-        if(!obj)return Promise.reject({code:'json',message:'Gemini 응답을 JSON으로 읽지 못했습니다.'});
+        if(!obj)return Promise.reject({code:'json',message:'Gemini 응답을 JSON으로 읽지 못했습니다.',model:mdl});
+        if(obj&&typeof obj==='object')obj.__geminiModel=mdl;
         return obj;
       });
     },function(err){
-      return Promise.reject({code:'net',message:String((err&&err.message)||err||'네트워크 오류').slice(0,200)});
+      return Promise.reject({code:'net',message:String((err&&err.message)||err||'네트워크 오류').slice(0,200),model:mdl});
     });
 }
 function geminiGenerate(parts,key){
-  return geminiRequestRaw(parts,key,true).then(null,function(err){
-    if(err&&err.code==='http'&&err.status===400&&/schema|json payload|invalid/i.test(String(err.message||'')))return geminiRequestRaw(parts,key,false);
-    return Promise.reject(err);
-  });
+  var models=geminiModelList();
+  function attemptModel(i){
+    var mdl=models[i];
+    function attemptSchema(useSchema){
+      return geminiRequestRaw(parts,key,useSchema,mdl).then(null,function(err){
+        if(useSchema&&err&&err.code==='http'&&err.status===400&&/schema|json payload|invalid/i.test(String(err.message||'')))return attemptSchema(false);
+        return Promise.reject(err);
+      });
+    }
+    return attemptSchema(true).then(null,function(err){
+      if(err&&err.code==='http'&&geminiModelFallback(err.status,err.message)&&i+1<models.length)return attemptModel(i+1);
+      return Promise.reject(err);
+    });
+  }
+  return attemptModel(0);
 }
 function aiGeminiText(j){
   try{
@@ -21217,7 +21241,7 @@ function aiApplyGeminiResult(obj,how){
   a.busy=false;a.guide=false;a.done=null;
   var rows=aiRowsFromGemini(obj,how);
   a.preview=rows;
-  if(rows.length)a.status={msg:'🤖 AI 분석 완료 · '+rows.length+'건을 추출했습니다. 미리보기에서 확인·수정 후 등록하세요.',warn:false};
+  if(rows.length)a.status={msg:'🤖 AI 분석 완료 · '+rows.length+'건을 추출했습니다 (모델 '+((obj&&obj.__geminiModel)||GEMINI_MODEL)+'). 미리보기에서 확인·수정 후 등록하세요.',warn:false};
   else a.status={msg:'AI가 추출한 내역이 없습니다. 문서를 확인하거나 엑셀·CSV로 올려 주세요.',warn:true};
   renderAiPanel();
   return rows;
