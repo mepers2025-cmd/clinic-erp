@@ -2274,6 +2274,8 @@ function normalize(k,v){
       if(p.noMat===true||p.noMat==='true'||p.noMat===1)p.noMat=true;else delete p.noMat;
       /* 원가 관리안함(원가 0원이 정상) 플래그 보존 — 마감 체크리스트 '원가 0원 시술'에서 제외 */
       if(p.noCost===true||p.noCost==='true'||p.noCost===1)p.noCost=true;else delete p.noCost;
+      /* 에이전시 커미션 제외(상담비 등) 플래그 보존 — 이름·분류에 '상담'이 있으면 플래그 없이도 자동 제외 */
+      if(p.noComm===true||p.noComm==='true'||p.noComm===1)p.noComm=true;else delete p.noComm;
       /* 1회 기본 용량 — 예전 저장본에는 없다. 표준표가 1회 기본을 알고 있으면 그 값으로 매운다 */
       if(p.defVol==null){
         var sd=seedProcByCode(p.code);
@@ -3389,8 +3391,9 @@ function totals(){
   var ag=curAgency();
   var baseRate=clamp(Number(ag.rate)||0,0,30);
   var rate=saleFormRate();
-  var comm=Math.round(amt*rate/100);
-  return {amt:amt,base:base,manual:manual,cost:cost,fee:fee,comm:comm,ag:ag,rate:rate,baseRate:baseRate,override:Math.abs(rate-baseRate)>1e-9,margin:amt-cost-fee-comm};
+  var commBase=commBaseAmount(amt,view.cart,sf.pay,sf.paySplit,!!sf.split);
+  var comm=Math.round(commBase*rate/100);
+  return {amt:amt,base:base,manual:manual,cost:cost,fee:fee,comm:comm,commBase:commBase,commExcl:(amt>0&&commBase<amt),ag:ag,rate:rate,baseRate:baseRate,override:Math.abs(rate-baseRate)>1e-9,margin:amt-cost-fee-comm};
 }
 /* 직접 입력할 총 수납액을 시매 시술에 비례해 나누는 함수 (합계 = 총 수납액 보장) */
 function allocSaleTotal(lines,total,base){
@@ -3447,7 +3450,59 @@ function dailyAgRateOf(a){
   var ag=agencyOf(a.id);
   return ag?clamp(Number(ag.rate)||0,0,30):0;
 }
-function dailyAgCommOf(a){return Math.round((Number(a&&a.amount)||0)*dailyAgRateOf(a)/100);}
+/* ---------- 에이전시 커미션 대상에서 자동 제외: 예약금 결제 · 상담비(상담) 시술 ----------
+   · 예약금: 단일 결제 pay==='예약금'이면 전액, 복합 결제면 paySplit['예약금'] 제외
+   · 상담비: 시술명·분류에 '상담'이 있거나 시술 noComm 체크 → 그 시술 금액 비율만큼 제외
+   · 커미션 대상 금액 = (총 수납액 − 예약금) × (일반 시술 금액 / 전체 시술 금액) */
+function procConsultName(s){return String(s==null?'':s).indexOf('상담')>=0;}
+function procCommExcluded(p){
+  if(!p)return false;
+  if(p.noComm===true)return true;
+  return procConsultName(p.name)||procConsultName(p.cat);
+}
+function lineCommExcluded(l){
+  if(!l)return false;
+  var p=l.code?procOf(l.code):null;
+  if(p)return procCommExcluded(p);
+  if(l.noComm===true)return true;
+  return procConsultName(l.name);
+}
+function payReserveOf(pay,paySplit,split,total){
+  total=Math.max(0,Math.round(Number(total)||0));
+  if(split&&paySplit)return Math.min(total,salePayNum(paySplit['예약금']));
+  if(pay==='예약금')return total;
+  return 0;
+}
+function commBaseAmount(total,lines,pay,paySplit,split){
+  total=Math.max(0,Math.round(Number(total)||0));
+  if(total<=0)return 0;
+  var after=Math.max(0,total-payReserveOf(pay,paySplit,split,total));
+  if(after<=0)return 0;
+  var all=0,normal=0;
+  (lines||[]).forEach(function(l){
+    if(!l)return;
+    var a=Number(l.amt!=null?l.amt:(l.baseAmt!=null?l.baseAmt:l.base))||0;
+    if(a<0)a=0;
+    all+=a;
+    if(!lineCommExcluded(l))normal+=a;
+  });
+  if(!(all>0))return after;
+  if(!(normal>0))return 0;
+  if(normal>=all)return after;
+  return Math.round(after*normal/all);
+}
+function dailyCommBaseRatio(s){
+  if(!s)return 1;
+  var total=Number(s.total)||0;
+  if(!(total>0))return 0;
+  var b=commBaseAmount(total,s.lines||[],s.pay||'',s.paySplit||null,!!s.paySplit);
+  return Math.max(0,Math.min(1,b/total));
+}
+function dailyAgCommOf(a,ratio){
+  var r=(ratio==null)?1:Number(ratio);
+  if(!isFinite(r)||r<0)r=1;
+  return Math.round((Number(a&&a.amount)||0)*dailyAgRateOf(a)/100*r);
+}
 function dailyAgOverrideOf(a){
   if(!a)return null;
   if(a.commissionRate!=null&&a.commissionRate!==''&&isFinite(Number(a.commissionRate)))return clamp(Number(a.commissionRate),0,30);
@@ -3456,11 +3511,12 @@ function dailyAgOverrideOf(a){
 function saleCommOf(s){
   if(!s)return 0;
   if(s.agencyList&&s.agencyList.length){
+    var ratio=dailyCommBaseRatio(s);
     var c=0;
-    s.agencyList.forEach(function(a){c+=dailyAgCommOf(a);});
+    s.agencyList.forEach(function(a){c+=dailyAgCommOf(a,ratio);});
     return c;
   }
-  return Math.round((Number(s.total)||0)*saleCommRateOf(s)/100);
+  return Math.round(commBaseAmount(Number(s.total)||0,s.lines||[],s.pay||'',s.paySplit||null,!!s.paySplit)*saleCommRateOf(s)/100);
 }
 /* 저장 시 요율 필드 결정 — 기본값과 같으면 override 없음, 다르면 commissionRate 로만 저장 */
 function commSaveFields(prev, ag, rate){
@@ -3492,6 +3548,7 @@ function commLabelHTML(t){
   var s='';
   if(Number(t.rate)>0)s+=' <em id="rcCommRate">'+num(t.rate,1)+'%</em>';
   if(t.override)s+=' <em class="rc-ov" id="rcCommOv">기본 '+num(t.baseRate,1)+'% →</em>';
+  if(t.commExcl)s+=' <em class="rc-ov" id="rcCommExcl">상담비 · 예약금 제외 대상</em>';
   return s;
 }
 function rangeFor(period){
@@ -4935,7 +4992,8 @@ function cardVisit(f){
    +(canViewCost()?('<div class="fld span2"><span id="saleCommLbl">커미션율 (%)'+(fov?' · 기본값과 다름':'')+'</span>'
    +'<div class="commr"><input type="number" id="saleCommRate" min="0" max="30" step="0.5" inputmode="decimal" value="'+esc(frate)+'" class="'+(fov?'ov':'')+'" aria-label="커미션율 (%)"><b class="pct">%</b>'
    +'<button class="mini" type="button" data-act="saleCommReset">기본값 '+esc(num(agDef,1))+'%</button></div>'
-   +'<p class="cnote" id="saleCommNote">'+saleCommNoteHTML(frate,agDef)+'</p></div>'):'')
+   +'<p class="cnote" id="saleCommNote">'+saleCommNoteHTML(frate,agDef)+'</p>'
+   +'<p class="cnote" id="saleCommExclNote">예약금 결제 금액과 상담비(상담) 시술은 커미션 대상에서 자동 제외됩니다.</p></div>'):'')
    +'<label class="fld"><span>날짜</span><input type="date" id="saleDate" max="'+esc(todayStr())+'" value="'+esc(f.date)+'"></label>'
    +'<div class="fld span2"><span>결제수단'+(f.split?' · 복합 결제 (분할·예약금)':'')+'</span>'
    +(f.split? saleSplitFieldsHTML('sale',f.paySplit)
@@ -5890,6 +5948,9 @@ function dailyPayAmounts(d){
 function dailyAgencies(d){
   d=d||dailyState();
   var out=[];
+  var lines=dailyBaseLines(d),pay=dailyPayAmounts(d),total=saleSplitTotal(pay);
+  var cbase=commBaseAmount(total,lines,'',pay,true);
+  var ratio=total>0?(cbase/total):0;
   (d.agencies||[]).forEach(function(r){
     if(!r)return;
     var ag=agencyOf(r.agencyId);
@@ -5900,7 +5961,7 @@ function dailyAgencies(d){
     var defRate=clamp(Number(ag.rate)||0,0,30);
     var rr=(r.rate==null||r.rate==='')?defRate:Number(r.rate);
     var rate=isFinite(rr)?clamp(rr,0,30):defRate;
-    var it={id:ag.id,name:ag.name,rate:defRate,count:cnt,amount:amt,commission:Math.round(amt*rate/100)};
+    var it={id:ag.id,name:ag.name,rate:defRate,count:cnt,amount:amt,commission:Math.round(amt*rate/100*ratio)};
     if(Math.abs(rate-defRate)>1e-9)it.commissionRate=rate;
     out.push(it);
   });
@@ -5926,7 +5987,8 @@ function dailyInfo(d){
   var comm=0;
   ags.forEach(function(a){comm+=a.commission;});
   var rateOv=false;ags.forEach(function(a){if(dailyAgOverrideOf(a)!=null)rateOv=true;});
-  return {lines:lines,baseSum:baseSum,lineCount:lineCount,cost:cost,pay:pay,total:total,fee:fee,agencies:ags,comm:comm,rateOv:rateOv};
+  var cbase=commBaseAmount(total,lines,'',pay,true);
+  return {lines:lines,baseSum:baseSum,lineCount:lineCount,cost:cost,pay:pay,total:total,fee:fee,agencies:ags,comm:comm,rateOv:rateOv,commExcl:(total>0&&cbase<total)};
 }
 function updateDailySummary(){
   var d=view.daily;
@@ -6034,7 +6096,7 @@ function dailyModeHTML(){
    +'<div class="rc-row big"><span>총 수납액</span><b class="num" id="dailyTotal">'+won(info.total)+'</b></div>'
    +(canViewCost()?('<div class="rc-row"><span>재료원가 <em>FIFO 예상</em></span><span class="num" id="dailyCost">'+won(info.cost)+'</span></div>'
    +'<div class="rc-row"><span>카드수수료 <em>'+pct(db.settings.cardFee)+'%</em></span><span class="num" id="dailyFee">'+won(info.fee)+'</span></div>'
-   +'<div class="rc-row"><span>에이전시 커미션'+(info.rateOv?' <em class="rc-ov">건별 요율</em>':'')+'</span><span class="num" id="dailyComm">'+won(info.comm)+'</span></div>'
+   +'<div class="rc-row"><span>에이전시 커미션'+(info.rateOv?' <em class="rc-ov">건별 요율</em>':'')+(info.commExcl?' <em class="rc-ov" id="dailyCommExcl">상담비 · 예약금 제외</em>':'')+'</span><span class="num" id="dailyComm">'+won(info.comm)+'</span></div>'
    +'<div class="rc-row"><span>예상 마진</span><span><b class="num" id="dailyMargin">'+won(margin)+'</b> <em class="num" id="dailyMarginRate">'+(info.total>0?('('+pct(100*margin/info.total)+'%)'):'')+'</em></span></div>'):'')
    +'<button class="btn-primary" type="button" data-act="dailySave" style="margin-top:9px">일일 마감 일괄 저장</button>'
    +'<p class="err" id="dailyErr"></p>'
@@ -6677,7 +6739,7 @@ function bulkApply(){
     var fee=r.pay==='카드'?Math.round(amt*db.settings.cardFee/100):0;
     var ag=agencyOf(r.agencyId)||agencyOf('AG0')||{id:'AG0',name:'직접 내원 / 일반',rate:0};
     var rate=Number(ag.rate)||0;
-    var comm=Math.round(amt*rate/100);
+    var comm=Math.round(commBaseAmount(amt,[{code:p.code,name:p.name,amt:amt}],r.pay,null,false)*rate/100);
     db.sales.push({id:uid(),ts:Date.now()+added,date:r.date,name:r.name||'(이름 없음)',chart:r.chart||'',
       pay:r.pay,kind:'bulk',memo:r.note||'',
       lines:[{code:p.code,name:p.name,qty:qty,vol:(procHasVol(p)?roundQty(units):0),amt:amt,cost:cost,matCode:'',useUnits:0}],
@@ -6913,7 +6975,8 @@ function saleEditHTML(s){
     h+='<div class="fld span2"><span id="saleECommLbl">커미션율 (%)'+(eov?' · 기본값과 다름':'')+'</span>'
      +'<div class="commr"><input type="number" id="saleECommRate" min="0" max="30" step="0.5" inputmode="decimal" data-se="commRate" value="'+esc(ecur)+'" class="'+(eov?'ov':'')+'" aria-label="커미션율 (%)"><b class="pct">%</b>'
      +'<button class="mini" type="button" data-act="saleEditCommReset">기본값 '+esc(num(edef,1))+'%</button></div>'
-     +'<p class="cnote" id="saleECommNote">'+saleCommNoteHTML(ecur,edef)+'</p></div>';
+     +'<p class="cnote" id="saleECommNote">'+saleCommNoteHTML(ecur,edef)+'</p>'
+     +'<p class="cnote">예약금 결제 금액과 상담비(상담) 시술은 커미션 대상에서 자동 제외됩니다.</p></div>';
     }
   }
   h+='<div class="sale-elist span2"><b>시술 항목별 수량·용량</b>';
@@ -7124,10 +7187,11 @@ function saleEditSave(){
   var comm=0,agList=null,agId='',agName='',agRate=0,commRateOut=null;
   if(isDaily){
     agList=[];
+    var dailyRatio=(total>0)?(commBaseAmount(total,newLines,pay,paySplit,true)/total):0;
     if(!canViewCost()&&Array.isArray(s.agencyList)){
       /* 데스크: 요율·에이전시 소개 입력칸이 없으므로 기존 소개·커미션 정보를 그대로 보존 */
       agList=clone(s.agencyList);
-      agList.forEach(function(a){comm+=dailyAgCommOf(a);});
+      agList.forEach(function(a){a.commission=dailyAgCommOf(a,dailyRatio);comm+=a.commission;});
     }else{
     (d.agencies||[]).forEach(function(r){
       var ag=agencyOf(r.agencyId);
@@ -7141,7 +7205,7 @@ function saleEditSave(){
       var oldItem=null;
       (s.agencyList||[]).forEach(function(o){if(!oldItem&&o&&String(o.id||'')===ag.id)oldItem=o;});
       var cf2=commSaveFields(oldItem?{agencyId:oldItem.id,agencyRate:oldItem.rate}:null,ag,rate);
-      var it={id:ag.id,name:ag.name,rate:cf2.agencyRate,count:cnt,amount:amt,commission:Math.round(amt*rate/100)};
+      var it={id:ag.id,name:ag.name,rate:cf2.agencyRate,count:cnt,amount:amt,commission:Math.round(amt*rate/100*dailyRatio)};
       if(cf2.commissionRate!=null)it.commissionRate=cf2.commissionRate;
       agList.push(it);
     });
@@ -7171,7 +7235,7 @@ function saleEditSave(){
       agId=ag.id||'';agName=ag.name||'직접 내원 / 일반';agRate=cf3.agencyRate;
       if(cf3.commissionRate!=null)commRateOut=cf3.commissionRate;
     }
-    comm=Math.round(total*erate/100);
+    comm=Math.round(commBaseAmount(total,newLines,pay,paySplit,!!d.split)*erate/100);
   }
   s.date=d.date;
   s.name=name||'(이름 없음)';
@@ -7332,7 +7396,8 @@ function panePendingConfirm(){
    +'<div class="grid2">'
    +'<label class="fld span2"><span>방문경로 (에이전시)</span><select id="pAgency" data-pf="agency">'+agOpts+'</select></label>'
    +(canViewCost()?('<div class="fld span2"><span id="pRateLbl">커미션율 (%)'+(fov?' · 기본값과 다름':'')+'</span><div class="commr"><input type="number" id="pRate" data-pf="rate" min="0" max="30" step="0.5" inputmode="decimal" value="'+esc(rate)+'" class="'+(fov?'ov':'')+'" aria-label="커미션율 (%)"><b class="pct">%</b>'
-   +'<button class="mini" type="button" data-act="pConfirmRateReset">기본값 '+esc(num(defRate,1))+'%</button></div></div>'):'')
+   +'<button class="mini" type="button" data-act="pConfirmRateReset">기본값 '+esc(num(defRate,1))+'%</button></div>'
+   +'<p class="cnote">예약금 결제 금액과 상담비(상담) 시술은 커미션 대상에서 자동 제외됩니다.</p></div>'):'')
    +'<div class="fld span2"><span>결제수단'+(f.split?' · 복합 결제 (분할·예약금)':'')+'</span>'
    +(f.split? saleSplitFieldsHTML('pconfirm',f.paySplit)
      : '<div class="seg wide" role="group" aria-label="결제수단">'+SALE_PAYS.map(function(pp){return '<button type="button" data-act="pConfirmPay" data-v="'+pp+'" aria-pressed="'+(f.pay===pp?'true':'false')+'">'+pp+'</button>';}).join('')+'</div>')
@@ -7381,7 +7446,7 @@ function pConfirmSave(){
   if(total!==baseTotal)allocSaleTotal(lines,total,baseTotal);
   var fee=f.split?saleFeeFor(pPaySplit,total,pay,true):(pay==='카드'?Math.round(total*(Number(db.settings.cardFee)||0)/100):0);
   var cf=commSaveFields(null,ag,rate);
-  var comm=Math.round(total*rate/100);
+  var comm=Math.round(commBaseAmount(total,lines,pay,pPaySplit,!!f.split)*rate/100);
   var nrec={id:uid(),ts:Date.now(),date:validISODate(p.date)?String(p.date).slice(0,10):todayStr(),name:p.name||'(이름 없음)',chart:String(p.chart||''),memo:String(p.memo||''),
     pay:pay,lines:lines,total:total,baseTotal:baseTotal,totalMode:(total!==baseTotal?'manual':'auto'),cost:cost,fee:fee,
     agencyId:ag.id||'',agencyName:ag.name||'직접 내원 / 일반',agencyRate:cf.agencyRate,commission:comm,
@@ -8271,7 +8336,7 @@ function commissionSettle(ym){
         if(!a)return;
         var rate=dailyAgRateOf(a);
         var amt=Number(a.amount)||0;
-        var c=Math.round(amt*rate/100);
+        var c=dailyAgCommOf(a,dailyCommBaseRatio(sl));
         if(!(c>0))return;
         var aid=String(a.id||'');if(aid==='AG0')aid='';
         var nm=String(a.name||'에이전시');
@@ -8287,7 +8352,7 @@ function commissionSettle(ym){
     }
     var rate2=saleCommRateOf(sl);
     var total2=Number(sl.total)||0;
-    var c2=Math.round(total2*rate2/100);
+    var c2=saleCommOf(sl);
     if(!(c2>0))return;
     var aid2=String(sl.agencyId||'');if(aid2==='AG0')aid2='';
     var cur=aid2?agencyOf(aid2):null;
@@ -9690,7 +9755,7 @@ function procStockSection(){
 }
 /* ---------- 새 시술 추가 · 수정 폼 (다중 재료 · 재료 없이 등록) ---------- */
 function blankNewProc(){
-  return {code:'',name:'',cat:'',price:'',sub:'',noMat:false,noCost:false,mats:[{item:'',qty:'',q:''}],priceHistory:[]};
+  return {code:'',name:'',cat:'',price:'',sub:'',noMat:false,noCost:false,noComm:false,mats:[{item:'',qty:'',q:''}],priceHistory:[]};
 }
 function procDraft(){
   if(!view.form.newProc)view.form.newProc=blankNewProc();
@@ -9706,7 +9771,7 @@ function procEditDraft(p){
   var ph=(Array.isArray(p.priceHistory)?p.priceHistory:[]).map(function(h){return {effectiveDate:String(h&&h.effectiveDate||''),price:String(Number(h&&h.price)||0),memo:String(h&&h.memo||'')};});
   return {code:p.code,name:p.name||'',cat:p.cat||'',price:String(Number(p.price)||0),sub:String(Number(p.sub)||0),
     defVol:(Number(p.defVol)>0?String(p.defVol):''),
-    noMat:!ms.length,noCost:!!p.noCost,mats:rows,priceHistory:ph};
+    noMat:!ms.length,noCost:!!p.noCost,noComm:!!p.noComm,mats:rows,priceHistory:ph};
 }
 /* 시술 수정(procEdit)은 누른 카드 자리에서 인라인으로 — 그 코드의 카드만 수정 폼으로 바꿔 렌더한다 */
 function procInlineEdit(p){return !!(p&&view.newProcOpen&&view.newProcEditCode&&String(p.code)===String(view.newProcEditCode));}
@@ -10008,6 +10073,7 @@ function procNewCard(){
    +(isNurse()?'':procHisSectionHTML())
    +'<div class="npchk'+(isNurse()?' one':'')+'"><label class="'+(nm?'on':'')+'"><input type="checkbox" id="prNoMat"'+(nm?' checked':'')+'><span>'+(isNurse()?'재료 없이 등록 (재고 미관리)':'재고·원가 미관리 (재료 없이 등록)')+'</span></label>'
    +(!isNurse()?('<label class="'+(f.noCost?'on':'')+'" title="상담료·진찰료·기본관리처럼 원가 0원이 정상인 시술 — 마감 체크리스트 제외"><input type="checkbox" id="prNoCost" data-pe="noCost"'+(f.noCost?' checked':'')+'><span>원가 관리안함 (0원 정상)</span></label>'):'')
+   +(!isNurse()?('<label class="'+(f.noComm?'on':'')+'" title="상담비처럼 에이전시 커미션을 주지 않는 시술 — 시술명·분류에 상담이 있으면 체크 없이도 자동 제외"><input type="checkbox" id="prNoComm" data-pe="noComm"'+(f.noComm?' checked':'')+'><span>에이전시 커미션 제외</span></label>'):'')
    +'</div>'
    +(!nm?('<div class="prm-rows">'+(matRows||'')+'</div>'
      +'<div class="prm-add" style="display:flex;gap:6px;flex-wrap:wrap"><button class="mini plus" type="button" data-act="procMatAdd">＋ 빈 재료 행 추가</button>'
@@ -10023,7 +10089,7 @@ function procNewCard(){
    +'<datalist id="prCatList">'+catOpts+'</datalist>'
    +'<p class="note">'+(edit?('코드 '+esc(f.code)+' · '):'코드는 기존 시술·품목과 겹치지 않게 자동으로 붙습니다 · ')
    +'분류는 목록에서 고르거나 새로 입력해도 됩니다. 재료의 1회 소모량은 품목 사용단위(개·샷·U 등) 기준입니다.'
-   +(!isNurse()?' 상담료·진찰료·기본관리처럼 원가 0원이 정상인 시술은 <b>원가 관리안함</b>을 체크하면 마감 전 점검의 \'원가 0원 시술\'에서 빠집니다.':'')+'</p>'
+   +(!isNurse()?' 상담료·진찰료·기본관리처럼 원가 0원이 정상인 시술은 <b>원가 관리안함</b>을 체크하면 마감 전 점검의 \'원가 0원 시술\'에서 빠집니다. 상담비처럼 에이전시 커미션을 주지 않는 시술은 시술명·분류에 <b>상담</b>이 들어가면 자동으로 커미션 대상에서 제외되며, <b>에이전시 커미션 제외</b>를 체크해 명시적으로 뺄 수도 있습니다.':'')+'</p>'
    +'</div>';
 }
 function saveNewProc(){
@@ -10051,6 +10117,7 @@ function saveNewProc(){
   var cat=String(f.cat||'').trim().slice(0,20);
   var noMat=!!f.noMat;
   var noCost=!!f.noCost;
+  var noComm=!!f.noComm;
   var mats=[];
   if(!noMat){
     var seen={};
@@ -10075,7 +10142,7 @@ function saveNewProc(){
   if(editCode){
     var p=procOf(editCode);
     if(!p){view.newProcEditCode='';fail('수정할 시술을 찾을 수 없습니다. 다시 골라 주세요.','prName');return false;}
-    p.name=name;if(!isNurse()){p.price=price;p.sub=sub;if(phRes.list.length)p.priceHistory=phRes.list;else delete p.priceHistory;if(noCost)p.noCost=true;else delete p.noCost;}
+    p.name=name;if(!isNurse()){p.price=price;p.sub=sub;if(phRes.list.length)p.priceHistory=phRes.list;else delete p.priceHistory;if(noCost)p.noCost=true;else delete p.noCost;if(noComm)p.noComm=true;else delete p.noComm;}
     if(cat)p.cat=cat;else delete p.cat;
     p.item=mats.length?mats[0].item:'';
     p.qty=mats.length?mats[0].qty:0;
@@ -10094,6 +10161,7 @@ function saveNewProc(){
   if(phRes.list.length)np.priceHistory=phRes.list;
   if(cat)np.cat=cat;
   if(!isNurse()&&noCost)np.noCost=true;
+  if(!isNurse()&&noComm)np.noComm=true;
   if(mats.length)np.mats=mats;else np.noMat=true;
   db.procedures.unshift(np);
   save('procedures');
@@ -12148,7 +12216,7 @@ function syncSaleCostsForLot(lot){
         if(add)l.cost=Math.max(0,Math.round((Number(l.cost)||0)+add));
       });
     }
-    s.margin=Math.round((Number(s.total)||0)-(Number(s.cost)||0)-(Number(s.fee)||0)-(s.commission!=null?(Number(s.commission)||0):saleCommOf(s)));
+    s.margin=Math.round((Number(s.total)||0)-(Number(s.cost)||0)-(Number(s.fee)||0)-saleCommOf(s));
     n++;
   });
   return n;
@@ -12213,6 +12281,7 @@ function procCard(p){
   }
   var fflags='';
   if(p.noCost)fflags+='<span class="badge" title="원가 관리안함 — 원가 0원이 정상인 시술로 마감 체크리스트에서 제외">원가 관리안함</span>';
+  if(procCommExcluded(p))fflags+='<span class="badge" title="에이전시 커미션 대상에서 자동 제외 (상담비 또는 커미션 제외 체크)">커미션 제외</span>';
   if(!ms.length)fflags+='<span class="badge" title="연결된 소모 품목 없음 — 재고 차감·재료원가 없음">재고·원가 미관리</span>';
   else{
     var hasNS=false,hasNC=false;
@@ -16488,7 +16557,7 @@ function buildPortalPayload(type,per){
       s.agencyList.forEach(function(x){
         var k=x.id||x.name||'기타';
         if(!agMap[k])agMap[k]={name:x.name||k,rate:dailyAgRateOf(x),cnt:0,amt:0,commission:0};
-        agMap[k].cnt+=Number(x.count)||0;agMap[k].amt+=Number(x.amount)||0;agMap[k].commission+=dailyAgCommOf(x);
+        agMap[k].cnt+=Number(x.count)||0;agMap[k].amt+=Number(x.amount)||0;agMap[k].commission+=dailyAgCommOf(x,dailyCommBaseRatio(s));
       });
     }else if((s.agencyId&&s.agencyId!=='AG0')||saleCommOf(s)>0){
       var k2=s.agencyId||s.agencyName||'기타';
@@ -17626,7 +17695,7 @@ function saveSale(){
   var ag=curAgency();
   var rate=saleFormRate();
   var cf=commSaveFields(null,ag,rate);
-  var comm=Math.round(total*rate/100);
+  var comm=Math.round(commBaseAmount(total,lines,payOut,paySplit,!!f.split)*rate/100);
   var nrec={id:uid(),ts:Date.now(),date:f.date,name:String(f.name||'').trim()||'(이름 없음)',chart:String(f.chart||'').trim(),
     pay:payOut,lines:lines,total:total,baseTotal:baseTotal,totalMode:(f.totalMode==='manual'?'manual':'auto'),cost:cost,fee:fee,
     agencyId:ag.id||'',agencyName:ag.name||'직접 내원 / 일반',agencyRate:cf.agencyRate,commission:comm,
@@ -20822,6 +20891,10 @@ function onChange(e){
   }
   if(id==='prNoCost'||(t.hasAttribute&&t.hasAttribute('data-pe')&&t.getAttribute('data-pe')==='noCost')){
     var __npc=procDraft();__npc.noCost=!!t.checked;
+    view.newProcErr='';render();return;
+  }
+  if(id==='prNoComm'||(t.hasAttribute&&t.hasAttribute('data-pe')&&t.getAttribute('data-pe')==='noComm')){
+    var __npc2=procDraft();__npc2.noComm=!!t.checked;
     view.newProcErr='';render();return;
   }
   if(t.hasAttribute&&t.hasAttribute('data-prmat')){
