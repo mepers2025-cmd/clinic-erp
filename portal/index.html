@@ -1216,9 +1216,6 @@ function hrPeriodCardHTML(hp, title, rangeText){
   var legacyCard = (!hp.start && !hp.end && !Array.isArray(hp.staff) && !hp.total);
   var h = '<section class="card" id="sec-hrperiod">';
   h += '<div class="card-h"><h2>' + esc(title) + '</h2><span class="cnt">' + esc(rangeText || ((hp.start || '') + ' ~ ' + (hp.end || ''))) + '</span></div>';
-  if (!legacyCard && (hp.asOf || hp.end)) {
-    h += '<p class="card-note" style="margin-top:0"><b>최종 데이터 기준: ' + esc(hp.asOf || hp.end) + '</b>' + (hp.asOf && hp.end && hp.asOf !== hp.end ? ' · 집계 기간 ' + esc((hp.start || '') + ' ~ ' + (hp.end || '')) : '') + '</p>';
-  }
   if (legacyCard) {
     h += '<p class="empty-line">이 리포트는 구버전 형식으로 발행되어 기간별 연차·OT 현황이 없습니다. 새 형식으로 발행된 최신 리포트 또는 인사·근태 탭에서 확인하세요.</p></section>';
     return h;
@@ -1243,6 +1240,9 @@ function hrPeriodCardHTML(hp, title, rangeText){
   if (!any && !leavesList.length && !attList.length) {
     h += '<p class="empty-line">이 기간의 연차·OT 기록이 없습니다.</p></section>';
     return h;
+  }
+  if (hp.asOf || hp.end) {
+    h += '<p class="card-note" style="margin-top:0"><b>최종 데이터 기준: ' + esc(hp.asOf || hp.end) + '</b>' + (hp.asOf && hp.end && hp.asOf !== hp.end ? ' · 집계 기간 ' + esc((hp.start || '') + ' ~ ' + (hp.end || '')) : '') + '</p>';
   }
   h += '<div class="cols two">';
   h += '<div><div class="sub-h">연차 · 휴가</div>' +
