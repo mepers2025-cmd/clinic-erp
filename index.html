@@ -1573,7 +1573,7 @@ var SEED_LEAVE=[
 /* 해외환자 소개 에이전시 · 커미션율(%) */
 var SEED_AGENCIES=[
   {id:'AG0',name:'직접 내원 / 일반',rate:0},
-  {id:'AG1',name:'도쿄 뷰티 에이전시',rate:20},
+  {id:'AG1',name:'라티스',rate:20},
   {id:'AG2',name:'타이베이 메디투어',rate:15},
   {id:'AG3',name:'상하이 컨시어지',rate:25}
 ];
@@ -4890,7 +4890,7 @@ function cardVisit(f){
    +'<div class="card-h"><b>환자 · 방문 정보</b><span class="cnt">'+esc(labelMDW(parseISO(f.date||iso(today()))))+'</span></div>'
    +'<div class="grid2">'
    +'<label class="fld"><span>환자명</span><input type="text" id="saleName" maxlength="20" value="'+esc(f.name)+'" placeholder="예: 김서연"></label>'
-   +'<label class="fld"><span>차트번호</span><input type="text" id="saleChart" maxlength="16" list="chartList" value="'+esc(f.chart)+'" placeholder="2026-0412"><datalist id="chartList">'+charts+'</datalist></label>'
+   +'<label class="fld"><span>차트번호</span><input type="text" id="saleChart" maxlength="16" list="chartList" value="'+esc(f.chart)+'" placeholder=""><datalist id="chartList">'+charts+'</datalist></label>'
    +'<div class="fld span2"><span>방문경로</span><div class="rowline"><select id="saleAgency" aria-label="방문경로">'+agOpts+'</select>'
    +(isDesk()?'':'<button class="mini" type="button" data-act="openAgencies">관리</button>')+'</div></div>'
    +(canViewCost()?('<div class="fld span2"><span id="saleCommLbl">커미션율 (%)'+(fov?' · 기본값과 다름':'')+'</span>'
@@ -5312,7 +5312,7 @@ function cardRecent(){
    +'<div class="tilde">~</div>'
    +'<label class="fld"><span>종료일</span><input type="date" id="saleFEnd" value="'+esc(d.to)+'"></label>'
    +'</div>'
-   +'<label class="fld" style="margin-top:7px"><span>검색 (고객 · 시술 · 에이전시)</span><input type="text" id="saleFQ" maxlength="30" value="'+esc(st.q||'')+'" placeholder="예: 김서연, 울쎄라, 도쿄"></label>'
+   +'<label class="fld" style="margin-top:7px"><span>검색 (고객 · 시술 · 에이전시)</span><input type="text" id="saleFQ" maxlength="30" value="'+esc(st.q||'')+'" placeholder="예: 김서연, 울쎄라, 라티스"></label>'
    +'<div id="saleHistSum">'+saleHistSumHTML(sum)+'</div>'
    +'<div id="saleHistBody">'+saleHistBodyHTML()+'</div>'
    +'</div>';
@@ -6469,7 +6469,7 @@ function bulkSampleRows(){
     ['날짜','차트번호','고객명','시술명','건수','결제수단','수납액','에이전시','비고'],
     [t,'2026-0501','김하늘','울쎄라 600샷','1','카드','2800000','',''],
     [t,'2026-0502','이서준','리쥬란힐러 2cc','2','카드','800000','',''],
-    [t,'2026-0503','박지민','사각턱 보톡스 (국산 50U)','1','현금','100000','도쿄 뷰티 에이전시',''],
+    [t,'2026-0503','박지민','사각턱 보톡스 (국산 50U)','1','현금','100000','라티스',''],
     [y,'2026-0499','최유진','써마지 600샷','1','계좌이체','2600000','','']
   ];
 }
@@ -6827,7 +6827,7 @@ function saleEditHTML(s){
   h+='<div class="grid2">';
   h+='<label class="fld"><span>날짜</span><input type="date" id="saleEDate" data-se="date" max="'+esc(todayStr())+'" value="'+esc(d.date)+'"></label>';
   h+='<label class="fld"><span>고객명</span><input type="text" id="saleEName" data-se="name" maxlength="20" value="'+esc(d.name)+'" placeholder="예: 김서연"></label>';
-  h+='<label class="fld"><span>차트번호</span><input type="text" id="saleEChart" data-se="chart" maxlength="16" value="'+esc(d.chart)+'" placeholder="2026-0412"></label>';
+  h+='<label class="fld"><span>차트번호</span><input type="text" id="saleEChart" data-se="chart" maxlength="16" value="'+esc(d.chart)+'" placeholder=""></label>';
   if(isDaily||d.split){
     h+='<div class="fld span2"><span>결제수단'+(isDaily?' · 일일 마감 결제수단별':' · 복합 결제 (분할·예약금)')+'</span>'
      +saleSplitFieldsHTML('saleEdit',d.paySplit)
@@ -7559,7 +7559,7 @@ function nurseChartHTML(){
   return '<div class="cols"><div class="col">'
    +'<div class="card"><div class="card-h"><b>환자 정보</b><span class="cnt">'+esc(labelMDW(parseISO(ndate)))+'</span></div><div class="grid2">'
    +'<label class="fld"><span>환자명</span><input type="text" id="nName" data-nf="name" maxlength="20" value="'+esc(n.name)+'" placeholder="예: 김서연"></label>'
-   +'<label class="fld"><span>차트번호</span><input type="text" id="nChart" data-nf="chart" maxlength="16" value="'+esc(n.chart)+'" placeholder="2026-0412"></label>'
+   +'<label class="fld"><span>차트번호</span><input type="text" id="nChart" data-nf="chart" maxlength="16" value="'+esc(n.chart)+'" placeholder=""></label>'
    +'<label class="fld span2"><span>시술 날짜</span><input type="date" id="nDate" data-nf="date" max="'+esc(todayStr())+'" value="'+esc(ndate)+'"></label>'
    +'</div></div>'
    +'<div class="card"><div class="card-h"><b>오늘 시행한 시술</b><span class="cnt" id="nCartCnt">'+(n.cart.length?('담김 '+n.cart.length+'종'):'눌러서 담기')+'</span></div>'
@@ -11896,7 +11896,7 @@ function lotRow(l,m){
   var costBlock='';
   if(zeroCost){
     if(le){
-      costBlock='<div class="lot-cost"><span class="badge warn">단가 미입력</span><input type="text" inputmode="numeric" id="lotcost-'+esc(l.id)+'" data-lotcost="'+esc(l.id)+'" data-code="'+esc(m.code)+'" value="'+esc(won(digits(view.edit.d.cost)))+'" placeholder="1'+esc(m.buy)+' 매입가 (원)" aria-label="'+esc(m.name)+' 로트 매입 단가">'
+      costBlock='<div class="lot-cost"><span class="badge warn">단가 미입력</span><input type="text" inputmode="numeric" id="lotcost-'+esc(l.id)+'" data-lotcost="'+esc(l.id)+'" data-code="'+esc(m.code)+'" value="'+esc(digits(view.edit.d.cost)?won(digits(view.edit.d.cost)):'')+'" placeholder="1'+esc(m.buy)+' 매입가 (원)" aria-label="'+esc(m.name)+' 로트 매입 단가">'
        +'<button class="mini plus" type="button" data-act="lotEditDone" data-id="'+esc(l.id)+'" data-code="'+esc(m.code)+'">완료</button><button class="mini" type="button" data-act="editCancel">취소</button></div>';
     }else{
       costBlock='<div class="lot-cost"><span class="badge warn">단가 미입력</span><b class="num">매입가 '+(Number(l.packCost)?won(l.packCost)+'원':'0원')+'</b><button class="mini" type="button" data-act="lotEdit" data-id="'+esc(l.id)+'" data-code="'+esc(m.code)+'">✏️ 수정</button></div>';
@@ -12007,6 +12007,7 @@ function matCommit(code){
   var rn=String(d.repName||'').trim(),rp=String(d.repPhone||'').trim();
   if(rn!==String(m.repName||'')||rp!==String(m.repPhone||'')){m.repName=rn;m.repPhone=rp;changed=true;}
   if(changed)saveMany(lotsChanged?['lots','materials']:['materials']);
+  if(changed){try{portalCleanupPendingOrders([m.code]);}catch(x){}}
   view.edit=null;view.costAsk=null;render();
   if(!changed){toast('변경된 내용이 없습니다','warn');return;}
   toast(msgs.length?msgs.join(' · '):(m.name+' 수정 저장'),'ok');
@@ -12014,7 +12015,10 @@ function matCommit(code){
 }
 function lotCommit(lotId){
   var e=view.edit;if(!e||e.kind!=='lot'||String(e.id)!==String(lotId))return;
-  var pc=digits(e.d&&e.d.cost);
+  /* DOM 입력값이 있으면 우선 사용하고, 없으면 onInput/onChange 로 동기화한 view.edit.d.cost 를 쓴다 */
+  var inp=null;try{inp=document.getElementById('lotcost-'+lotId);}catch(x){}
+  var raw=(inp&&inp.value!=null&&String(inp.value).trim()!=='')?String(inp.value):String((e.d&&e.d.cost)!=null?e.d.cost:'');
+  var pc=digits(raw);
   if(pc<=0){toast('0원으로는 저장할 수 없습니다 · 매입 단가를 입력해 주세요.','warn');return;}
   var lot=null;(db.lots||[]).forEach(function(l){if(l.id===lotId)lot=l;});
   if(!lot){view.edit=null;render();return;}
@@ -14646,6 +14650,7 @@ function poRecvConfirm(){
   o.status='received';o.receiveDate=rdate;o.receiveLoc=loc;o.receivedAt=Date.now();o.receivedBy=myName();
   o.lots=newLots;o.moveIds=moveIds;
   saveMany(['lots','materials','stockMoves','purchaseOrders']);
+  try{portalCleanupPendingOrders((o.items||[]).map(function(it){return it.code;}));}catch(x){}
   st.recv=null;
   render();
   toast('발주 입고 완료 · '+vendorName(o.vendorId)+' · '+o.items.length+'종 '+locName(loc)+' 입고 · 대금은 발주 시 미지급금에 반영됨(중복 계상 없음)','ok');
@@ -15974,7 +15979,7 @@ function portalPeriod(type){
 function portalLowItems(){
   var out=[];
   (db.materials||[]).forEach(function(m){
-    if(!(Number(m.safe)>0&&Number(m.stock)<=Number(m.safe)))return;
+    if(!(Number(m.safe)>0&&!matNoStock(m)&&Number(m.stock)<Number(m.safe)))return;
     var rep=matRep(m),v=(rep&&rep.vendor)?rep.vendor:null;
     var rec=Math.max(Math.round(Number(m.safe)*2-Number(m.stock)),1);
     var price=Number(m.price)||0;
@@ -15984,6 +15989,44 @@ function portalLowItems(){
   });
   out.sort(function(x,y){var rx=x.safe>0?x.stock/x.safe:9,ry=y.safe>0?y.stock/y.safe:9;if(rx!==ry)return rx-ry;return y.estimate-x.estimate;});
   return out;
+}
+/* 포털 발주 요청(action_type='order') 자동 정리
+   · 재고가 안전재고 이상이거나(현재고 >= 안전재고) 재고 미관리(noStock) 또는 안전재고 0 이하(safe <= 0)면 더 이상 발주 필요 품목이 아니다.
+   · meppers_portal_actions 에 남아 있는 해당 품목의 대기 행({clinic_code}:order:{code})만 DELETE 한다.
+   · 원장님이 이미 처리한 행(done 승인 · hold 보류 · rejected 반려)은 status=eq.pending 조건과 아래 status 검사로 건드리지 않는다. */
+function portalOrderNeedClean(m){
+  if(!m)return false;
+  return !(Number(m.safe)>0&&!matNoStock(m)&&Number(m.stock)<Number(m.safe));
+}
+function portalCleanupPendingOrders(codes){
+  try{
+    if(!sbOk()||!AUTH||!AUTH.session)return Promise.resolve(0);
+    var clinic=portalCode();if(!clinic)return Promise.resolve(0);
+    var want={},any=false;
+    if(codes&&codes.length){
+      codes.forEach(function(c){
+        var m=itemOf(c);if(!m)return;
+        if(portalOrderNeedClean(m)){want[clinic+':order:'+m.code]=1;any=true;}
+      });
+    }else{
+      (db.materials||[]).forEach(function(m){if(portalOrderNeedClean(m)){want[clinic+':order:'+m.code]=1;any=true;}});
+    }
+    if(!any)return Promise.resolve(0);
+    return sbRest('GET','meppers_portal_actions?clinic_code=eq.'+encodeURIComponent(clinic)+'&action_type=eq.order&status=eq.pending&select=id,status,action_type,order_info').then(function(rows){
+      var n=0;
+      (rows||[]).forEach(function(r){
+        if(!r||!r.id||String(r.status||'')!=='pending')return;
+        var oi=r.order_info||{};
+        var mc=String(oi.code||'');
+        if(!mc&&String(r.id).indexOf(clinic+':order:')===0)mc=String(r.id).slice((clinic+':order:').length);
+        if(!want[r.id]&&!want[clinic+':order:'+mc])return;
+        n++;
+        sbRest('DELETE','meppers_portal_actions?id=eq.'+encodeURIComponent(r.id)+'&status=eq.pending',null,'return=minimal').catch(function(){});
+        portalReview.rows=(portalReview.rows||[]).filter(function(x){return !x||x.id!==r.id;});
+      });
+      return n;
+    }).catch(function(){return 0;});
+  }catch(e){return Promise.resolve(0);}
 }
 
 /* =========================================================================
@@ -16418,6 +16461,12 @@ function publishReport(type){
       return a;
     });
     var actIds={};acts.forEach(function(a){actIds[a.id]=1;});
+    /* 현재 발주 필요 목록에 더 이상 없는 품목의 대기 발주 요청(status=pending)은 재고 충족으로 정리 — 원장님 처리(hold/rejected/done) 행은 유지 */
+    var staleOrders={};
+    (existing||[]).forEach(function(x){
+      if(!x||x.action_type!=='order'||String(x.status||'')!=='pending'||actIds[x.id])return;
+      staleOrders[x.id]=1;
+    });
     /* 이미 ERP에서 지급 완료(지출 반영)된 고정지출의 남아 있던 포털 이체 요청은 완료로 정리 */
     (existing||[]).forEach(function(x){
       if(!x||x.status==='done'||actIds[x.id]||!isFixedActionRow(x)||!fixedActionPaid(x))return;
@@ -16428,6 +16477,12 @@ function publishReport(type){
     return sbRest('POST','meppers_reports?on_conflict=id',[row],'resolution=merge-duplicates,return=representation').then(function(){
       if(!acts.length)return null;
       return sbRest('POST','meppers_portal_actions?on_conflict=id',acts,'resolution=merge-duplicates,return=representation');
+    }).then(function(res){
+      Object.keys(staleOrders).forEach(function(id){
+        sbRest('DELETE','meppers_portal_actions?id=eq.'+encodeURIComponent(id)+'&status=eq.pending',null,'return=minimal').catch(function(){});
+        portalReview.rows=(portalReview.rows||[]).filter(function(x){return !x||x.id!==id;});
+      });
+      return res;
     });
   }).then(function(){
     portalLast={kind:'publish',title:per.title,at:new Date().toISOString()};
@@ -16673,6 +16728,15 @@ function portalSyncDone(manual){
     });
     var nR=0;
     if(portalApplyReviews(allRows)){nR=1;saveMany(['approvals','materials']);}
+    /* 재고가 안전재고 이상으로 돌아온 품목의 대기 발주 요청은 자동 삭제(원장님 처리 행은 유지) */
+    (allRows||[]).forEach(function(row){
+      if(!row||row.action_type!=='order'||String(row.status||'')!=='pending')return;
+      var oi=row.order_info||{};var mc=String(oi.code||portalItemId(row));
+      var mm=itemOf(mc);
+      if(mm&&!portalOrderNeedClean(mm))return;
+      sbRest('DELETE','meppers_portal_actions?id=eq.'+encodeURIComponent(row.id)+'&status=eq.pending',null,'return=minimal').catch(function(){});
+      portalReview.rows=(portalReview.rows||[]).filter(function(x){return !x||x.id!==row.id;});
+    });
     var rvN=portalReviewList().length;
     if(nT||nO){
       portalLast={kind:'sync',nT:nT,nO:nO,at:new Date().toISOString()};
@@ -17923,6 +17987,7 @@ function savePurchase(){
   m.price=cost;
   syncStock(m.code);
   saveMany(['lots','materials']);
+  try{portalCleanupPendingOrders([m.code]);}catch(x){}
   var vmsg='';
   if(v){
     var amt=Math.round(packs*cost);
@@ -20495,6 +20560,11 @@ function onInput(e){
   if(id==='mealEditAmount'){
     var mev=String(t.value||'').replace(/[^0-9]/g,'');
     t.value=mev?won(parseInt(mev,10)):'';
+    return;
+  }
+  if(t.hasAttribute&&t.hasAttribute('data-lotcost')){
+    var lce=view.edit;
+    if(lce&&lce.kind==='lot'&&String(lce.id)===String(t.getAttribute('data-lotcost'))&&lce.d)lce.d.cost=String(t.value==null?'':t.value);
     return;
   }
   if(t.hasAttribute&&t.hasAttribute('data-att')){
