@@ -3816,9 +3816,9 @@ function bucketData(period){
   });
   return bs;
 }
-/* 시술명 안의 숫자+단위(100샷·1cc·50U 등) — 수량(qty)이 2 이상이면 숫자를 곱해 환산
-   예: '울쎄라 100샷' × qty 6 → '울쎄라 600샷' · '울쎄라 100샷' × qty 3 → '울쎄라 300샷' · '리쥬란 1cc' × 2 → '리쥬란 2cc' */
-var RANK_UNIT_RE=/(\d+(?:\.\d+)?)\s*(샷|cc|CC|줄|U|u|vial|VIAL|ml|mL|mg|회)/;
+/* 시술명 안의 숫자+단위(100샷·100s·1cc·50U 등) — 수량(qty)이 2 이상이면 숫자를 곱해 환산
+   예: '울쎄라 100샷' × qty 6 → '울쎄라 600샷' · '울쎄라 4.5 100s' × 4 → '울쎄라 4.5 400s' · '리쥬란 1cc' × 2 → '리쥬란 2cc' */
+var RANK_UNIT_RE=/(\d+(?:\.\d+)?)\s*(샷|cc|CC|줄|U|u|vial|VIAL|ml|mL|mg|회|s|S)/;
 function rankUnitName(name,qty){
   var nm=String(name==null?'':name),q=Number(qty)||1;
   if(!(q>1)||!RANK_UNIT_RE.test(nm))return nm;
