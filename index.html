@@ -458,6 +458,9 @@ main{min-width:0}
 .agadd{display:grid;grid-template-columns:minmax(0,1fr) 78px auto;gap:6px;align-items:center;padding-top:9px;margin-top:4px;border-top:1px dashed var(--line)}
 .agadd input{width:100%;min-width:0;padding:7px 8px;border:1px solid var(--line);border-radius:8px;background:var(--field);color:var(--ink);font-size:14px;font-family:inherit}
 .agadd .btn-teal{padding:8px 10px;font-size:11.5px}
+.mini:disabled{opacity:.3;cursor:default}
+.agmv{padding:5px 6px;font-size:10px;line-height:1.1;min-width:24px}
+.agacts{display:flex;gap:4px;align-items:center;justify-content:flex-end;flex-wrap:wrap}
 .varlist{padding:2px 0 4px}
 .varlist .mix-row b{font-family:'JetBrains Mono',ui-monospace,monospace}
 .varlist .mix-row.sum{border-top:1px solid var(--line);margin-top:3px;padding-top:6px;color:var(--ink);font-weight:700}
@@ -2372,10 +2375,12 @@ function normalize(k,v){
       return {id:String(a.id),name:String(a.name).trim(),rate:clamp(Number(a.rate)||0,0,30)};
     });
     if(!ags.length)return seedAgencies();
-    var hasD=false;
-    ags.forEach(function(a){if(a.rate===0&&a.id==='AG0')hasD=true;});
-    if(!hasD)ags.unshift({id:'AG0',name:'직접 내원 / 일반',rate:0});
-    return ags;
+    /* AG0(직접 내원 / 일반)은 항상 맨 위 고정 — 누락 시 보충, 중복 제거, 순서가 밀려 있으면 맨 앞으로. 나머지 에이전시의 상대 순서는 그대로 보존 */
+    var ag0=null,agRest=[];
+    ags.forEach(function(a){if(a.id==='AG0'){if(!ag0)ag0=a;}else agRest.push(a);});
+    if(!ag0)ag0={id:'AG0',name:'직접 내원 / 일반',rate:0};
+    ag0.rate=0;
+    return [ag0].concat(agRest);
   }
   if(k==='vendors'){
     var vs=v.filter(function(x){return x&&x.id&&String(x.name||'').trim();}).map(function(x){
@@ -4324,6 +4329,21 @@ function renderSettings(){
    +securitySettingsHTML()
    +dangerZoneHTML();
 }
+/* 에이전시 순서 이동 버튼(▲/▼) — AG0 제외, 맨 위 ▲·맨 아래 ▼ 비활성 */
+function agMoveBoundary(a,dir){
+  var list=db.agencies||[],i=-1,k;
+  for(k=0;k<list.length;k++){if(list[k].id===a.id){i=k;break;}}
+  if(i<0)return true;
+  var j=i+dir;
+  while(j>=0&&j<list.length&&list[j].id==='AG0')j+=dir;
+  return j<0||j>=list.length;
+}
+function agMoveBtnsHTML(a){
+  if(!a||a.id==='AG0')return '';
+  var up=agMoveBoundary(a,-1),dn=agMoveBoundary(a,1);
+  return '<button class="mini agmv" type="button" data-act="agMove" data-id="'+esc(a.id)+'" data-dir="-1" aria-label="'+esc(a.name)+' 위로 이동" title="위로 이동"'+(up?' disabled':'')+'>▲</button>'
+   +'<button class="mini agmv" type="button" data-act="agMove" data-id="'+esc(a.id)+'" data-dir="1" aria-label="'+esc(a.name)+' 아래로 이동" title="아래로 이동"'+(dn?' disabled':'')+'>▼</button>';
+}
 function agRow(a){
   var fixed=a.id==='AG0';
   if(fixed)return '<div class="ag"><span><b>'+esc(a.name)+'</b> <span class="badge">기본</span></span><div class="agr"><b>'+num(a.rate,1)+'%</b></div><span></span></div>';
@@ -4332,15 +4352,35 @@ function agRow(a){
     return '<div class="ag">'
      +'<input type="text" data-ag="name" data-id="'+esc(a.id)+'" value="'+esc(d.name)+'" maxlength="20" aria-label="업체명">'
      +'<div class="agr"><input type="number" data-ag="rate" data-id="'+esc(a.id)+'" min="0" max="30" step="0.5" value="'+esc(d.rate)+'" aria-label="커미션율"><span>%</span></div>'
-     +'<span style="display:flex;gap:4px"><button class="mini plus" type="button" data-act="agEditDone" data-id="'+esc(a.id)+'">완료</button><button class="mini" type="button" data-act="editCancel">취소</button></span>'
+     +'<span class="agacts"><button class="mini plus" type="button" data-act="agEditDone" data-id="'+esc(a.id)+'">완료</button><button class="mini" type="button" data-act="editCancel">취소</button></span>'
      +'</div>';
   }
   return '<div class="ag">'
    +'<span><b>'+esc(a.name)+'</b></span><div class="agr"><b>'+num(a.rate,1)+'%</b></div>'
-   +'<span style="display:flex;gap:4px"><button class="mini" type="button" data-act="agEdit" data-id="'+esc(a.id)+'">✏️ 수정</button>'
+   +'<span class="agacts">'+agMoveBtnsHTML(a)
+   +'<button class="mini" type="button" data-act="agEdit" data-id="'+esc(a.id)+'">✏️ 수정</button>'
    +'<button class="mini danger" type="button" data-act="confirmAg" data-id="'+esc(a.id)+'">삭제</button></span>'
    +(isPending('ag',a.id)?askHTML('ag',a.id,'이 에이전시를 삭제할까요? 지난 매출 기록은 그대로 남습니다.'):'')
    +'</div>';
+}
+/* 에이전시 순서 위/아래 한 칸 이동 — 배열 내 위치만 바꾸므로 매출·수납대기·수정의 agencyId 매핑(agencyOf)에는 영향 없음 */
+function agMove(id,dir){
+  if(!isAdmin())return;
+  dir=Number(dir)===1?1:-1;
+  var list=db.agencies||[],i=-1,k;
+  id=String(id||'');
+  if(!id||id==='AG0')return;
+  for(k=0;k<list.length;k++){if(list[k].id===id){i=k;break;}}
+  if(i<0)return;
+  var j=i+dir;
+  while(j>=0&&j<list.length&&list[j].id==='AG0')j+=dir;
+  if(j<0||j>=list.length)return;
+  var tmp=list[j];list[j]=list[i];list[i]=tmp;
+  save('agencies');
+  renderSettings();
+  render();
+  var mv=agencyOf(id);
+  toast((mv?mv.name:'')+' 순서를 '+(dir<0?'위':'아래')+'로 옮겼습니다','ok');
 }
 /* =========================================================================
    10a-3. 보안 설정 UI — 계정·권한 / 비밀번호 / 백업·복원 / 휴지통 / 감사 로그
@@ -15742,7 +15782,7 @@ var READ_ACTS={tab:1,period:1,salePeriod:1,expPeriod:1,salePrevDay:1,expPrevDay:
   leaveNegNo:1,undoDismiss:1};
 var ADMIN_ACTS={settings:1,settingsClose:1,resetAsk:1,resetYes:1,resetYes2:1,clearAllAsk:1,clearAllYes:1,clearAllFinal:1,
   cloudSave:1,cloudSaveCancel:1,cloudLoad:1,publishReport:1,portalSync:1,checkGo:1,
-  setEdit:1,setEditDone:1,hrMealEdit:1,hrMealDone:1,hrMealPick:1,hrCompEdit:1,hrCompDone:1,hrCompPick:1,autoStockEdit:1,autoStockDone:1,agEdit:1,agEditDone:1,staffEdit:1,staffEditDone:1,addAgency:1,openAgencies:1,wizOpen:1,wizApply:1,wizUndo:1,
+  setEdit:1,setEditDone:1,hrMealEdit:1,hrMealDone:1,hrMealPick:1,hrCompEdit:1,hrCompDone:1,hrCompPick:1,autoStockEdit:1,autoStockDone:1,agEdit:1,agEditDone:1,agMove:1,staffEdit:1,staffEditDone:1,addAgency:1,openAgencies:1,wizOpen:1,wizApply:1,wizUndo:1,
   apprDone:1,apprUndo:1,dangerToggle:1,undoDelete:1,undoOpenTrash:1,
   backupNow:1,backupRestore:1,backupDel:1,memberCreate:1,memberSave:1,memberDel:1,memberDelYes:1,memberReset:1,
   trashRestore:1,trashPurge:1,trashEmptyAsk:1,trashEmptyYes:1,trashEmptyNo:1,
@@ -19673,6 +19713,7 @@ function onClick(e){
     case 'autoStockDone': if(!isAdmin())break; if(!view.edit||view.edit.kind!=='autostock')break; db.settings.autoStock=!!view.edit.d.autoStock; save('settings'); view.edit=null; render(); toast('재고 자동 차감 '+(db.settings.autoStock?'켜짐':'꺼짐'),'ok'); break;
     case 'agEdit': if(!isAdmin())break; { var agE=agencyOf(id); if(!agE||agE.id==='AG0')break; editSet('ag',id,{name:agE.name,rate:String(agE.rate)}); renderSettings(); } break;
     case 'agEditDone': agCommit(id); break;
+    case 'agMove': agMove(id, el.getAttribute('data-dir')); break;
     /* ---- 📦 원가·재고 ---- */
     case 'matEdit': { var mmE=itemOf(code); if(mmE)matEditStart(mmE); } break;
     case 'matEditDone': matCommit(code); break;
