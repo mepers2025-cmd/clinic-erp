@@ -364,6 +364,11 @@ body.auth-locked .wrap,body.auth-locked .panel,body.auth-locked .overlay,body.au
 .btn-s.is-on{background:var(--key);color:var(--on-key)}
 .hr-pill{display:inline-flex;align-items:center;min-height:22px;padding:0 8px;border-radius:999px;background:var(--fill);font-size:11.5px;font-weight:700;color:var(--quiet)}
 .pa-link{background:none;border:0;color:#0d9488;font-weight:700;font-size:11px;cursor:pointer;text-decoration:underline;padding:0}
+.oneline-memo{display:flex;flex-direction:column;gap:4px}
+.oneline-memo label{font-size:11px;font-weight:700;color:var(--sub)}
+.oneline-memo input{width:100%;padding:9px 11px;border:1px solid var(--line);border-radius:10px;background:var(--card);font:inherit;font-size:13px;color:var(--text)}
+.tcard.is-held{outline:2px solid var(--amber);outline-offset:-2px}
+.tcard.is-rejected{outline:2px solid var(--red);outline-offset:-2px}
 </style>
 </head>
 <body class="auth-locked">
@@ -1450,8 +1455,9 @@ function hrViewHTML(){
 }
 function ordersTabHTML(){
   var pend = pendingOrders(), held = heldOrders();
-  var h = '<section class="card"><div class="card-h"><h2>📦 재고발주요청</h2><span class="cnt">미승인 ' + pend.length + '건 · 보류 ' + held.length + '건 · 전체 ' + DATA.orders.length + '품목</span></div>';
-  h += '<p class="card-note" style="margin-top:0">안전재고 이하 품목의 발주 요청입니다. <b>발주 승인</b>하면 메퍼스가 거래처로 발주를 진행하고, <b>보류</b>한 품목은 보류 상태로 남아 다시 승인할 수 있습니다.</p>';
+  var rej = rejectedOrders();
+  var h = '<section class="card"><div class="card-h"><h2>📦 재고발주요청</h2><span class="cnt">미승인 ' + pend.length + '건 · 보류 ' + held.length + '건' + (rej.length ? ' · 반려 ' + rej.length + '건' : '') + ' · 전체 ' + DATA.orders.length + '품목</span></div>';
+  h += '<p class="card-note" style="margin-top:0">안전재고 이하 품목의 발주 요청입니다. <b>발주 승인</b>하면 메퍼스가 거래처로 발주를 진행하고, <b>보류</b>·<b>반려</b>한 품목은 한 줄 메모와 함께 남아 다시 승인할 수 있습니다.</p>';
   var noPrice = 0;
   for (var i = 0; i < DATA.orders.length; i++) if (!(DATA.orders[i].price > 0)) noPrice++;
   if (noPrice) h += '<p class="card-note">예상 금액은 단가 등록 품목 기준입니다(단가 미등록 ' + noPrice + '건 제외).</p>';
@@ -1509,9 +1515,28 @@ function hasOrderComment(o){
 }
 
 /* ---------- alert collections ---------- */
+function isTransferHeld(t){
+  if (!t) return false;
+  if (t._live) return t._status === 'hold';
+  var v = safeJSON(lsGet('meppers_portal_transfer_hold_' + t.id));
+  return !!(v && v.at);
+}
+function isTransferRejected(t){
+  if (!t) return false;
+  if (t._live) return t._status === 'rejected';
+  var v = safeJSON(lsGet('meppers_portal_transfer_reject_' + t.id));
+  return !!(v && v.at);
+}
+function transferReviewAt(t){
+  if (!t) return '';
+  if (t._live) return (t._status === 'hold' ? (t._holdAt || '') : (t._status === 'rejected' ? (t._rejectAt || '') : ''));
+  var v = safeJSON(lsGet('meppers_portal_transfer_hold_' + t.id)) || safeJSON(lsGet('meppers_portal_transfer_reject_' + t.id));
+  return (v && v.at) ? v.at : '';
+}
+function transferActionable(t){ return !isTransferDone(t) && !isTransferHeld(t) && !isTransferRejected(t); }
 function pendingTransfers(){
   var out = [];
-  for (var i = 0; i < DATA.transfers.length; i++) if (!isTransferDone(DATA.transfers[i])) out.push(DATA.transfers[i]);
+  for (var i = 0; i < DATA.transfers.length; i++) if (transferActionable(DATA.transfers[i])) out.push(DATA.transfers[i]);
   out.sort(function(a, b){ return a.due < b.due ? -1 : a.due > b.due ? 1 : 0; });
   return out;
 }
@@ -1527,14 +1552,31 @@ function orderHeldAt(o){
   var v = safeJSON(lsGet('meppers_portal_order_hold_' + o.code));
   return v && v.at ? v.at : '';
 }
+function isOrderRejected(o){
+  if (!o) return false;
+  if (o._live) return o._status === 'rejected';
+  var v = safeJSON(lsGet('meppers_portal_order_reject_' + o.code));
+  return !!(v && v.at);
+}
+function orderRejectedAt(o){
+  if (!o) return '';
+  if (o._live) return o._rejectAt || '';
+  var v = safeJSON(lsGet('meppers_portal_order_reject_' + o.code));
+  return (v && v.at) ? v.at : '';
+}
 function pendingOrders(){
   var out = [];
-  for (var i = 0; i < DATA.orders.length; i++) if (!isOrderApproved(DATA.orders[i]) && !isOrderHeld(DATA.orders[i])) out.push(DATA.orders[i]);
+  for (var i = 0; i < DATA.orders.length; i++) if (!isOrderApproved(DATA.orders[i]) && !isOrderHeld(DATA.orders[i]) && !isOrderRejected(DATA.orders[i])) out.push(DATA.orders[i]);
   return out;
 }
 function heldOrders(){
   var out = [];
   for (var i = 0; i < DATA.orders.length; i++) if (!isOrderApproved(DATA.orders[i]) && isOrderHeld(DATA.orders[i])) out.push(DATA.orders[i]);
+  return out;
+}
+function rejectedOrders(){
+  var out = [];
+  for (var i = 0; i < DATA.orders.length; i++) if (!isOrderApproved(DATA.orders[i]) && isOrderRejected(DATA.orders[i])) out.push(DATA.orders[i]);
   return out;
 }
 function badgeCount(){
@@ -1581,18 +1623,21 @@ function flashClass(id){
 function transferCardHTML(t){
   var done = isTransferDone(t);
   var doneAt = transferDoneAt(t);
+  var held = !done && isTransferHeld(t);
+  var rejected = !done && isTransferRejected(t);
+  var reviewAt = transferReviewAt(t);
   var di = dueInfo(t.due);
   var cmt = getTransferComment(t);
   var saved = hasTransferComment(t) || (done && !!t.doneComment);
   var id = 'tr-' + t.id;
-  var h = '<article class="tcard' + (done ? ' is-done' : '') + flashClass(id) + '" id="' + esc(id) + '" data-id="' + esc(t.id) + '">';
+  var h = '<article class="tcard' + (done ? ' is-done' : '') + (held ? ' is-held' : '') + (rejected ? ' is-rejected' : '') + flashClass(id) + '" id="' + esc(id) + '" data-id="' + esc(t.id) + '">';
   h += '<div class="tc-top"><span class="tc-cat">' + esc(t.category) + '</span>';
-  h += done ? tagHTML('b-green', '이체 완료') : tagHTML(di.cls, di.text);
+  h += done ? tagHTML('b-green', '이체 완료') : (held ? tagHTML('b-amber', '보류') : (rejected ? tagHTML('b-red', '반려') : tagHTML(di.cls, di.text)));
   h += '</div>';
   h += '<div><h3 class="tc-title">' + esc(t.title) + '</h3></div>';
   h += '<div class="tc-amt">' + fmt(t.amount) + '<span class="unit">원</span></div>';
   h += '<dl class="tc-meta">';
-  h += '<div><dt>' + (isFixedTransfer(t) ? '지출일' : '지급기한') + '</dt><dd>' + esc(dueText(t.due)) + ' · ' + esc(done ? '처리 완료' : di.text) + '</dd></div>';
+  h += '<div><dt>' + (isFixedTransfer(t) ? '지출일' : '지급기한') + '</dt><dd>' + esc(dueText(t.due)) + ' · ' + esc(done ? '처리 완료' : (held ? '원장님 보류' : (rejected ? '원장님 반려' : di.text))) + '</dd></div>';
   if (isFixedTransfer(t) && t.fixedInfo) {
     var fiDd = (t.fixedInfo.oneOff || t.fixedInfo.dueDate)
       ? ('1회성 정산 · 지급일 ' + esc(dueText(t.fixedInfo.dueDate || t.fixedInfo.due || t.due)))
@@ -1619,17 +1664,34 @@ function transferCardHTML(t){
        '<button type="button" class="cmt-save" data-act="saveComment" data-id="' + esc(t.id) + '">코멘트 저장</button></div>';
   h += '</div>';
 
+  // 한 줄 메모 (보류·반려와 함께 저장)
+  var mkey = 'tm:' + t.id;
+  var mval = Object.prototype.hasOwnProperty.call(state.drafts, mkey) ? state.drafts[mkey] : cmt;
+  h += '<div class="oneline-memo"><label for="tmemo-' + esc(t.id) + '">한 줄 메모</label>' +
+       '<input type="text" id="tmemo-' + esc(t.id) + '" data-draft="' + esc(mkey) + '" maxlength="80" placeholder="예) 예산 확인 후 다음 주 이체" value="' + esc(mval) + '"></div>';
+
   if (done) {
     var synced = !!t.erpSynced;
     h += '<div class="done-box">';
     h += '<div class="done-line"><svg class="glyph" aria-hidden="true"><use href="#glyph-check-circle"></use></svg>완료됨' + (doneAt ? ' · ' + esc(shortStamp(doneAt)) : '') + '</div>';
     h += '<div class="done-actions">' + (synced ? tagHTML('b-green', '✅ 클리닉 ERP 반영 완료') : tagHTML('b-amber', '⏳ 클리닉 ERP 자동 집계 대기')) +
-         '<span class="done-sub">' + (synced ? '클리닉 ERP 지출·거래처 대금에 반영되었습니다' : '다음 ERP 동기화 시 지출로 반영됩니다') + '</span></div>';
+         '<span class="done-sub">' + (synced ? '클리닉 ERP 지출·대금에 반영되었습니다' : '다음 ERP 동기화 시 지출로 반영됩니다') + '</span></div>';
     h += '<div class="done-actions"><button type="button" class="undo" data-act="undo" data-id="' + esc(t.id) + '">↩ 되돌리기</button></div>';
+    h += '</div>';
+  } else if (held || rejected) {
+    h += '<div class="done-box">';
+    h += '<div class="done-line">' + (held ? '⏸ 보류' : '✕ 반려') + (reviewAt ? ' · ' + esc(shortStamp(reviewAt)) : '') + '</div>';
+    h += '<div class="done-actions">' + (held ? tagHTML('b-amber', '원장님 보류') : tagHTML('b-red', '원장님 반려')) +
+         '<span class="done-sub">' + (held ? '보류한 항목입니다. [이체 완료 체크]로 승인하거나 대기로 되돌릴 수 있습니다' : '반려한 항목입니다. [이체 완료 체크]로 승인하거나 대기로 되돌릴 수 있습니다') + '</span></div>';
+    h += '<div class="btn-row"><button type="button" class="btn-key" data-act="complete" data-id="' + esc(t.id) + '">' +
+         '<svg class="glyph" aria-hidden="true"><use href="#glyph-check"></use></svg>이체 완료 체크</button></div>';
+    h += '<div class="done-actions"><button type="button" class="undo" data-act="transferUndoReview" data-id="' + esc(t.id) + '">↩ ' + (held ? '보류' : '반려') + ' 되돌리기</button></div>';
     h += '</div>';
   } else {
     h += '<div class="btn-row"><button type="button" class="btn-key" data-act="complete" data-id="' + esc(t.id) + '">' +
-         '<svg class="glyph" aria-hidden="true"><use href="#glyph-check"></use></svg>이체 완료 체크</button></div>';
+         '<svg class="glyph" aria-hidden="true"><use href="#glyph-check"></use></svg>이체 완료 체크</button>' +
+         '<button type="button" class="btn-fill" data-act="transferHold" data-id="' + esc(t.id) + '">⏸ 보류</button>' +
+         '<button type="button" class="btn-fill" data-act="transferReject" data-id="' + esc(t.id) + '">✕ 반려</button></div>';
   }
   h += '</article>';
   return h;
@@ -1650,11 +1712,13 @@ function transferCopyText(t){
 function orderCardHTML(o){
   var ok = isOrderApproved(o);
   var held = !ok && isOrderHeld(o);
+  var rejected = !ok && !held && isOrderRejected(o);
   var heldAt = orderHeldAt(o);
+  var rejectedAt = orderRejectedAt(o);
   var at = orderApprovedAt(o);
   var id = 'order-' + o.code;
   var ratio = o.safe > 0 ? o.stock / o.safe : 0;
-  var badge = ok ? tagHTML('b-green', '발주 승인됨') : (held ? tagHTML('b-quiet', '보류됨') : (o.stock <= 0 ? tagHTML('b-red', '재고 0 · 긴급') : (ratio <= 0.5 ? tagHTML('b-red', '안전재고 이하') : tagHTML('b-amber', '안전재고 이하'))));
+  var badge = ok ? tagHTML('b-green', '발주 승인됨') : (held ? tagHTML('b-quiet', '보류됨') : (rejected ? tagHTML('b-red', '반려됨') : (o.stock <= 0 ? tagHTML('b-red', '재고 0 · 긴급') : (ratio <= 0.5 ? tagHTML('b-red', '안전재고 이하') : tagHTML('b-amber', '안전재고 이하')))));
   var h = '<article class="ocard' + flashClass(id) + '" id="' + esc(id) + '" data-code="' + esc(o.code) + '">';
   h += '<div class="oc-head"><div class="oc-name"><span class="oc-code">' + esc(o.code) + ' · ' + esc(o.cat) + '</span>' +
        '<h3 class="oc-title">' + esc(o.name) + '</h3></div>' + badge + '</div>';
@@ -1678,6 +1742,11 @@ function orderCardHTML(o){
        '<button type="button" class="cmt-save" data-act="saveOrderComment" data-code="' + esc(o.code) + '">코멘트 저장</button></div>';
   h += '</div>';
 
+  var mkey = 'om:' + o.code;
+  var mval = Object.prototype.hasOwnProperty.call(state.drafts, mkey) ? state.drafts[mkey] : cmt;
+  h += '<div class="oneline-memo"><label for="omemo-' + esc(o.code) + '">한 줄 메모</label>' +
+       '<input type="text" id="omemo-' + esc(o.code) + '" data-draft="' + esc(mkey) + '" maxlength="80" placeholder="예) 10박스만 진행 · 예산 확인 후" value="' + esc(mval) + '"></div>';
+
   if (ok) {
     h += '<div class="done-box">';
     h += '<div class="done-line"><svg class="glyph" aria-hidden="true"><use href="#glyph-check-circle"></use></svg>승인됨' + (at ? ' · ' + esc(shortStamp(at)) : '') + '</div>';
@@ -1691,13 +1760,24 @@ function orderCardHTML(o){
     h += '<div class="done-line">⏸ 보류' + (heldAt ? ' · ' + esc(shortStamp(heldAt)) : '') + '</div>';
     h += '<div class="done-actions">' + tagHTML('b-quiet', '원장님 보류') + '<span class="done-sub">보류한 품목입니다. 승인하면 메퍼스가 발주를 진행합니다</span></div>';
     h += '<div class="btn-row"><button type="button" class="btn-key" data-act="orderApprove" data-code="' + esc(o.code) + '">' +
-         '<svg class="glyph" aria-hidden="true"><use href="#glyph-check"></use></svg>발주 승인</button></div>';
+         '<svg class="glyph" aria-hidden="true"><use href="#glyph-check"></use></svg>발주 승인</button>' +
+         '<button type="button" class="btn-fill" data-act="orderReject" data-code="' + esc(o.code) + '">✕ 반려</button></div>';
     h += '<div class="done-actions"><button type="button" class="undo" data-act="orderUndoHold" data-code="' + esc(o.code) + '">↩ 보류 되돌리기</button></div>';
+    h += '</div>';
+  } else if (rejected) {
+    h += '<div class="done-box">';
+    h += '<div class="done-line">✕ 반려' + (rejectedAt ? ' · ' + esc(shortStamp(rejectedAt)) : '') + '</div>';
+    h += '<div class="done-actions">' + tagHTML('b-red', '원장님 반려') + '<span class="done-sub">반려한 품목입니다. 승인하면 메퍼스가 발주를 진행합니다</span></div>';
+    h += '<div class="btn-row"><button type="button" class="btn-key" data-act="orderApprove" data-code="' + esc(o.code) + '">' +
+         '<svg class="glyph" aria-hidden="true"><use href="#glyph-check"></use></svg>발주 승인</button>' +
+         '<button type="button" class="btn-fill" data-act="orderHold" data-code="' + esc(o.code) + '">⏸ 보류</button></div>';
+    h += '<div class="done-actions"><button type="button" class="undo" data-act="orderUndoReject" data-code="' + esc(o.code) + '">↩ 반려 되돌리기</button></div>';
     h += '</div>';
   } else {
     h += '<div class="btn-row"><button type="button" class="btn-key" data-act="orderApprove" data-code="' + esc(o.code) + '">' +
          '<svg class="glyph" aria-hidden="true"><use href="#glyph-check"></use></svg>발주 승인</button>' +
-         '<button type="button" class="btn-fill" data-act="orderHold" data-code="' + esc(o.code) + '">보류</button></div>';
+         '<button type="button" class="btn-fill" data-act="orderHold" data-code="' + esc(o.code) + '">⏸ 보류</button>' +
+         '<button type="button" class="btn-fill" data-act="orderReject" data-code="' + esc(o.code) + '">✕ 반려</button></div>';
   }
   h += '</article>';
   return h;
@@ -1713,7 +1793,8 @@ function ordersSectionHTML(title){
     if (!(DATA.orders[i].price > 0)) noPrice++;
   }
   var h = '<section class="card" id="sec-orders">';
-  h += '<div class="card-h"><h2>' + esc(title) + '</h2><span class="cnt">미승인 ' + pend.length + '건' + (held.length ? ' · 보류 ' + held.length + '건' : '') + ' · 예상 ' + won(est) + '</span></div>';
+  var rej2 = rejectedOrders();
+  h += '<div class="card-h"><h2>' + esc(title) + '</h2><span class="cnt">미승인 ' + pend.length + '건' + (held.length ? ' · 보류 ' + held.length + '건' : '') + (rej2.length ? ' · 반려 ' + rej2.length + '건' : '') + ' · 예상 ' + won(est) + '</span></div>';
   h += '<div class="list" style="gap:10px">';
   for (var j = 0; j < DATA.orders.length; j++) h += orderCardHTML(DATA.orders[j]);
   h += '</div>';
@@ -1732,18 +1813,20 @@ function dailyViewHTML(){
     return h + missingReportHTML('daily', esc(date) + ' 발행된 일간보고서가 없습니다.', '이전 발행일' + (pvd ? ' ' + pvd.date : ''), !!pvd);
   }
   var ts = transfersOfDate(d.date);
-  var pends = 0;
-  for (var i = 0; i < ts.length; i++) if (!isTransferDone(ts[i])) pends++;
+  var pends = 0, tRev = 0;
+  for (var i = 0; i < ts.length; i++) { if (transferActionable(ts[i])) pends++; else if (isTransferHeld(ts[i]) || isTransferRejected(ts[i])) tRev++; }
   var iss = issuesOfDate(d.date);
 
+  var hs0 = [['카드', won(d.pay['카드'] || 0)]];
+  var exPay0 = (Number(d.pay['알리페이']) || 0) + (Number(d.pay['위챗페이']) || 0);
+  if (exPay0 > 0) hs0.push(['알리페이·위챗페이', won(exPay0)]);
+  if ((Number(d.pay['예약금']) || 0) > 0) hs0.push(['예약금 차감', won(Number(d.pay['예약금']) || 0)]);
+  hs0.push(['에이전시 유입', d.agencyCount + '건 · ' + won(d.agencyAmount)]);
+  hs0.push(['카드수수료', won(d.fee)]);
   h += heroHTML('일간 매출 · ' + d.label + ' (' + d.weekday + ')',
     d.total, '원',
     '방문 ' + d.count + '건 · 객단가 ' + won(d.avg),
-    [
-      ['카드', won(d.pay['카드'] || 0)],
-      ['에이전시 유입', d.agencyCount + '건 · ' + won(d.agencyAmount)],
-      ['카드수수료', won(d.fee)]
-    ]);
+    hs0);
 
   // 상단 미확인 발주 · 미결정 요청사항 안내 배너
   h += pendingBannerHTML();
@@ -1752,9 +1835,7 @@ function dailyViewHTML(){
   h += '<section class="card">';
   h += '<div class="card-h"><h2>매출 요약</h2><span class="cnt">' + esc(d.date) + ' (' + d.weekday + ')</span></div>';
   h += '<div class="sub-h">결제수단</div>';
-  h += '<div class="kv"><span>카드</span><b>' + won(d.pay['카드'] || 0) + '</b></div>';
-  h += '<div class="kv quiet"><span>현금</span><b>' + won(d.pay['현금'] || 0) + '</b></div>';
-  h += '<div class="kv quiet"><span>계좌이체</span><b>' + won(d.pay['계좌이체'] || 0) + '</b></div>';
+  h += dailyPayRowsHTML(d);
   h += '<div class="sub-h">에이전시 유입 · ' + d.agencyCount + '건</div>';
   if (d.agencies && d.agencies.length) {
     for (var a = 0; a < d.agencies.length; a++) {
@@ -1788,7 +1869,7 @@ function dailyViewHTML(){
 
   // 결재·이체 대기
   h += '<section class="card" id="sec-transfers">';
-  h += '<div class="card-h"><h2>결재 · 이체 대기</h2><span class="cnt">' + (pends > 0 ? '미처리 ' + pends + '건' : (ts.length ? '모두 처리됨' : '대기 없음')) + '</span></div>';
+  h += '<div class="card-h"><h2>결재 · 이체 대기</h2><span class="cnt">' + (pends > 0 ? '미처리 ' + pends + '건' : (tRev > 0 ? '보류·반려 ' + tRev + '건' : (ts.length ? '모두 처리됨' : '대기 없음'))) + '</span></div>';
   if (ts.length) {
     h += '<div class="list" style="gap:10px">';
     for (var k = 0; k < ts.length; k++) h += transferCardHTML(ts[k]);
@@ -2214,7 +2295,7 @@ function renderFoot(){
 function collectDrafts(){
   try {
     if (!document.querySelectorAll) return;
-    var list = document.querySelectorAll('textarea[data-draft]');
+    var list = document.querySelectorAll('textarea[data-draft],input[data-draft]');
     if (!list) return;
     for (var i = 0; i < list.length; i++) {
       var el = list[i];
@@ -2373,6 +2454,72 @@ function closePanel(){
   state.panelOpen = false;
   renderAll();
 }
+function transferMemoValue(id){
+  var t = findTransfer(id);
+  var k = 'tm:' + id;
+  if (Object.prototype.hasOwnProperty.call(state.drafts, k)) return String(state.drafts[k] || '').trim();
+  var el = null; try { el = document.getElementById('tmemo-' + id); } catch (e) {}
+  if (el && typeof el.value === 'string') return String(el.value || '').trim();
+  return t ? String(getTransferComment(t) || '').trim() : '';
+}
+function transferReviewPatch(id, status, memo){
+  var t = findTransfer(id);
+  if (!t) return false;
+  var stamp = new Date().toISOString();
+  if (t._live) {
+    var prevStatus = t._status, prevComment = t._comment, prevHold = t._holdAt, prevRej = t._rejectAt;
+    t._status = status;
+    if (status === 'hold' || status === 'rejected') t._comment = memo;
+    if (status === 'hold') { t._holdAt = stamp; t._rejectAt = ''; }
+    else if (status === 'rejected') { t._rejectAt = stamp; t._holdAt = ''; }
+    else { t._holdAt = ''; t._rejectAt = ''; }
+    state.drafts['t:' + id] = t._comment || '';
+    state.drafts['tm:' + id] = t._comment || '';
+    renderAll();
+    livePatch(t.id, { status: status, director_comment: (t._comment || ''), completed_at: null, erp_synced: false, updated_at: stamp }, function(){
+      t._status = prevStatus; t._comment = prevComment; t._holdAt = prevHold; t._rejectAt = prevRej; renderAll();
+      toast('실시간 저장 실패 · 연결을 확인해 주세요');
+    });
+    return true;
+  }
+  if (status === 'pending') {
+    lsRemove('meppers_portal_transfer_hold_' + id);
+    lsRemove('meppers_portal_transfer_reject_' + id);
+  } else {
+    lsRemove(status === 'hold' ? 'meppers_portal_transfer_reject_' + id : 'meppers_portal_transfer_hold_' + id);
+    lsSet((status === 'hold' ? 'meppers_portal_transfer_hold_' : 'meppers_portal_transfer_reject_') + id, JSON.stringify({at: nowStamp(), memo: memo || ''}));
+    lsSet('meppers_portal_comment_' + id, memo || '');
+  }
+  state.drafts['t:' + id] = memo || '';
+  state.drafts['tm:' + id] = memo || '';
+  renderAll();
+  return true;
+}
+function holdTransfer(id){
+  var t = findTransfer(id);
+  if (!t || isTransferDone(t) || isTransferHeld(t)) return false;
+  var memo = transferMemoValue(id);
+  transferReviewPatch(id, 'hold', memo);
+  toast('이체 요청을 보류했습니다' + (memo ? ' · 메모 저장됨' : ''));
+  return true;
+}
+function rejectTransfer(id){
+  var t = findTransfer(id);
+  if (!t || isTransferDone(t) || isTransferRejected(t)) return false;
+  var memo = transferMemoValue(id);
+  transferReviewPatch(id, 'rejected', memo);
+  toast('이체 요청을 반려했습니다' + (memo ? ' · 메모 저장됨' : ''));
+  return true;
+}
+function undoTransferReview(id){
+  var t = findTransfer(id);
+  if (!t || isTransferDone(t)) return false;
+  if (!isTransferHeld(t) && !isTransferRejected(t)) return false;
+  var memo = transferMemoValue(id);
+  transferReviewPatch(id, 'pending', memo);
+  toast('보류·반려를 되돌렸습니다 · 대기 상태');
+  return true;
+}
 function completeTransfer(id){
   var t = findTransfer(id);
   if (!t || isTransferDone(t)) return false;
@@ -2436,12 +2583,19 @@ function saveComment(id, text){
   toast('원장님 코멘트를 저장했습니다');
   return true;
 }
+function orderMemoValue(code){
+  var k = 'om:' + code;
+  if (Object.prototype.hasOwnProperty.call(state.drafts, k)) return String(state.drafts[k] || '').trim();
+  var el = null; try { el = document.getElementById('omemo-' + code); } catch (e) {}
+  if (el && typeof el.value === 'string') return String(el.value || '').trim();
+  var o = findOrder(code); return o ? String(getOrderComment(o) || '').trim() : '';
+}
 function approveOrder(code){
   var o = findOrder(code);
   if (!o || isOrderApproved(o)) return false;
   if (o._live) {
     var prevOk = o._approved, prevAt = o._approvedAt, prevSynced = o.erpSynced, prevStatus = o._status;
-    o._approved = true; o._approvedAt = nowStamp(); o.erpSynced = false; o._status = 'done';
+    o._approved = true; o._approvedAt = nowStamp(); o.erpSynced = false; o._status = 'done'; o._held = false; o._rejected = false;
     renderAll();
     toast('발주를 승인했습니다 · 메퍼스가 거래처에 전달합니다');
     var stamp = new Date().toISOString();
@@ -2452,6 +2606,7 @@ function approveOrder(code){
     return true;
   }
   lsRemove('meppers_portal_order_hold_' + code);
+  lsRemove('meppers_portal_order_reject_' + code);
   lsSet('meppers_portal_order_' + code, JSON.stringify({at: nowStamp()}));
   renderAll();
   toast('발주를 승인했습니다 · 메퍼스가 거래처에 전달합니다');
@@ -2477,43 +2632,73 @@ function undoOrder(code){
   toast('발주 승인을 되돌렸습니다');
   return true;
 }
-function holdOrder(code){
+function orderReviewPatch(code, status, memo){
   var o = findOrder(code);
   if (!o || isOrderApproved(o)) return false;
   if (o._live) {
-    var prevStatus = o._status, prevHeld = o._held, prevAt = o._holdAt;
-    o._status = 'hold'; o._held = true; o._holdAt = nowStamp(); o._approved = false;
+    var prevStatus = o._status, prevHeld = o._held, prevRej = o._rejected, prevHoldAt = o._holdAt, prevRejAt = o._rejectAt, prevComment = o._comment;
+    o._status = status; o._held = (status === 'hold'); o._rejected = (status === 'rejected');
+    o._holdAt = (status === 'hold') ? nowStamp() : ''; o._rejectAt = (status === 'rejected') ? nowStamp() : '';
+    o._approved = false;
+    if (memo != null) o._comment = memo;
+    state.drafts['o:' + code] = o._comment || '';
+    state.drafts['om:' + code] = o._comment || '';
     renderAll();
-    toast('발주를 보류했습니다');
     var stamp = new Date().toISOString();
-    livePatch(o._id, { status: 'hold', completed_at: null, erp_synced: false, updated_at: stamp }, function(){
-      o._status = prevStatus; o._held = prevHeld; o._holdAt = prevAt; o._approved = false; renderAll();
+    livePatch(o._id, { status: status, director_comment: (o._comment || ''), completed_at: null, erp_synced: false, updated_at: stamp }, function(){
+      o._status = prevStatus; o._held = prevHeld; o._rejected = prevRej; o._holdAt = prevHoldAt; o._rejectAt = prevRejAt; o._comment = prevComment;
+      o._approved = false; renderAll();
       toast('실시간 저장 실패 · 연결을 확인해 주세요');
     });
     return true;
   }
-  lsSet('meppers_portal_order_hold_' + code, JSON.stringify({at: nowStamp()}));
+  if (status === 'hold') {
+    lsRemove('meppers_portal_order_reject_' + code);
+    lsSet('meppers_portal_order_hold_' + code, JSON.stringify({at: nowStamp(), memo: memo || ''}));
+  } else if (status === 'rejected') {
+    lsRemove('meppers_portal_order_hold_' + code);
+    lsSet('meppers_portal_order_reject_' + code, JSON.stringify({at: nowStamp(), memo: memo || ''}));
+  } else {
+    lsRemove('meppers_portal_order_hold_' + code);
+    lsRemove('meppers_portal_order_reject_' + code);
+  }
+  if (memo != null) lsSet('meppers_portal_order_comment_' + code, memo);
+  state.drafts['o:' + code] = memo || '';
+  state.drafts['om:' + code] = memo || '';
   renderAll();
-  toast('발주를 보류했습니다');
+  return true;
+}
+function holdOrder(code){
+  var o = findOrder(code);
+  if (!o || isOrderApproved(o)) return false;
+  if (isOrderHeld(o)) return false;
+  var memo = orderMemoValue(code);
+  orderReviewPatch(code, 'hold', memo);
+  toast('발주를 보류했습니다' + (memo ? ' · 메모 저장됨' : ''));
+  return true;
+}
+function rejectOrder(code){
+  var o = findOrder(code);
+  if (!o || isOrderApproved(o)) return false;
+  var memo = orderMemoValue(code);
+  orderReviewPatch(code, 'rejected', memo);
+  toast('발주를 반려했습니다' + (memo ? ' · 메모 저장됨' : ''));
   return true;
 }
 function undoHold(code){
   var o = findOrder(code);
   if (!o || !isOrderHeld(o)) return false;
-  if (o._live) {
-    var prevStatus = o._status, prevHeld = o._held, prevAt = o._holdAt;
-    o._status = 'pending'; o._held = false; o._holdAt = '';
-    renderAll();
-    toast('발주 보류를 되돌렸습니다');
-    livePatch(o._id, { status: 'pending', erp_synced: false, completed_at: null, updated_at: new Date().toISOString() }, function(){
-      o._status = prevStatus; o._held = prevHeld; o._holdAt = prevAt; renderAll();
-      toast('실시간 저장 실패 · 연결을 확인해 주세요');
-    });
-    return true;
-  }
-  lsRemove('meppers_portal_order_hold_' + code);
-  renderAll();
+  var memo = orderMemoValue(code);
+  orderReviewPatch(code, 'pending', memo);
   toast('발주 보류를 되돌렸습니다');
+  return true;
+}
+function undoReject(code){
+  var o = findOrder(code);
+  if (!o || !isOrderRejected(o)) return false;
+  var memo = orderMemoValue(code);
+  orderReviewPatch(code, 'pending', memo);
+  toast('발주 반려를 되돌렸습니다');
   return true;
 }
 function saveOrderComment(code, text){
@@ -2587,6 +2772,11 @@ function handleAct(act, el){
   if (act === 'orderUndo') { undoOrder(code); return; }
   if (act === 'orderHold') { holdOrder(code); return; }
   if (act === 'orderUndoHold') { undoHold(code); return; }
+  if (act === 'orderReject') { rejectOrder(code); return; }
+  if (act === 'orderUndoReject') { undoReject(code); return; }
+  if (act === 'transferHold') { holdTransfer(id); return; }
+  if (act === 'transferReject') { rejectTransfer(id); return; }
+  if (act === 'transferUndoReview') { undoTransferReview(id); return; }
   if (act === 'reqDecide') { decideRequest(id, el.getAttribute('data-v')); return; }
   if (act === 'goTab') { setTab(el.getAttribute('data-tab')); return; }
   if (act === 'goPendingReq') { gotoPendingReq(); return; }
@@ -2766,6 +2956,20 @@ function mapFixedDue(fd){
   }
   return { window: Number(fd.window) || 3, basis: fd.basis || '', count: items.length, total: Number(fd.total) || 0, items: items };
 }
+function dailyPayRowsHTML(d){
+  var pay = (d && d.pay) || {};
+  var order = ['카드','현금','계좌이체','알리페이','위챗페이','예약금'];
+  var out = '', i, k;
+  for (i = 0; i < order.length; i++) {
+    k = order[i]; var v = Number(pay[k]) || 0;
+    if (i < 3 || v > 0) out += '<div class="kv' + (k === '카드' ? '' : ' quiet') + '"><span>' + esc(k) + '</span><b>' + won(v) + '</b></div>';
+  }
+  for (k in pay) {
+    if (Object.prototype.hasOwnProperty.call(pay, k) && order.indexOf(k) < 0 && Number(pay[k]))
+      out += '<div class="kv quiet"><span>' + esc(k) + '</span><b>' + won(Number(pay[k])) + '</b></div>';
+  }
+  return out;
+}
 function mapReportToDaily(rep){
   var p = rep.payload || {};
   var s = p.summary || {};
@@ -2783,7 +2987,10 @@ function mapReportToDaily(rep){
   return {
     date: date, label: (dt.getMonth() + 1) + '/' + dt.getDate(), weekday: WEEKDAY_KO[dt.getDay()],
     total: rev, count: cnt, avg: Number(s.avg) || (cnt > 0 ? Math.round(rev / cnt) : 0),
-    pay: { '카드': Number(pay['카드']) || 0, '현금': Number(pay['현금']) || 0, '계좌이체': Number(pay['계좌이체']) || 0 },
+    pay: (function(){ var o = {}, ord = ['카드','현금','계좌이체','알리페이','위챗페이','예약금'], j;
+      for (j = 0; j < ord.length; j++) o[ord[j]] = Number(pay[ord[j]]) || 0;
+      for (var kk in pay) if (Object.prototype.hasOwnProperty.call(pay, kk) && o[kk] == null) o[kk] = Number(pay[kk]) || 0;
+      return o; })(),
     fee: Number(s.fee) || 0, commission: Number(s.comm) || 0,
     agencyCount: ac, agencyAmount: aa, agencies: ags, topProcedures: procs,
     expenseTotal: Number((p.expenses || {}).total) || 0, estCost: Number(s.mat) || 0,
@@ -2870,6 +3077,7 @@ function actionToTransfer(row){
     memo: row.memo || '', category: row.category || '기타',
     doneAt: row.completed_at || null, doneComment: row.director_comment || null,
     erpSynced: !!row.erp_synced, _live: true, _status: row.status || 'pending', _comment: row.director_comment || '', _itemId: actionItemId(row),
+    _holdAt: row.status === 'hold' ? (row.updated_at || '') : '', _rejectAt: row.status === 'rejected' ? (row.updated_at || '') : '',
     fixed: !!fixedInfo, fixedInfo: fixedInfo
   };
 }
@@ -2886,6 +3094,7 @@ function actionToOrder(row){
     erpSynced: !!row.erp_synced, _live: true, _status: row.status || 'pending',
     _approved: row.status === 'done', _approvedAt: row.completed_at || '',
     _held: row.status === 'hold', _holdAt: row.status === 'hold' ? (row.updated_at || '') : '',
+    _rejected: row.status === 'rejected', _rejectAt: row.status === 'rejected' ? (row.updated_at || '') : '',
     _comment: row.director_comment || '', _id: row.id
   };
 }
@@ -2995,6 +3204,15 @@ function boot(){
     undoOrder: undoOrder,
     holdOrder: holdOrder,
     undoHold: undoHold,
+    rejectOrder: rejectOrder,
+    undoReject: undoReject,
+    holdTransfer: holdTransfer,
+    rejectTransfer: rejectTransfer,
+    undoTransferReview: undoTransferReview,
+    isTransferHeld: isTransferHeld,
+    isTransferRejected: isTransferRejected,
+    isOrderRejected: isOrderRejected,
+    rejectedOrders: function(){ return pendingCodes(rejectedOrders()); },
     saveOrderComment: saveOrderComment,
     decideRequest: decideRequest,
     requests: function(){ return allRequests(); },
