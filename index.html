@@ -1196,6 +1196,11 @@ body.settings-open{overflow:hidden}
 .po-line .r{display:flex;align-items:center;gap:6px;white-space:nowrap}
 .po-total{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px;margin-top:8px;font-size:11.5px;color:var(--sub)}
 .po-total b{font-size:14px;color:var(--ink)}
+.po-vscope{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:5px 0 2px;flex-wrap:wrap}
+.po-vscope .cnt{font-size:10.5px;color:var(--sub)}
+.po-allchk{display:inline-flex;align-items:center;gap:6px;padding:5px 9px;border:1px solid var(--line);border-radius:9px;background:var(--card);font-size:11px;font-weight:700;color:var(--sub);cursor:pointer;user-select:none;white-space:nowrap}
+.po-allchk input{width:15px;height:15px;min-width:15px;margin:0;padding:0;accent-color:var(--teal);cursor:pointer}
+.po-allchk.on{border-color:var(--teal);background:var(--teal-soft);color:var(--teal-ink)}
 .pord{border:1px solid var(--line);border-radius:12px;background:var(--field);padding:9px 10px;margin-top:8px}
 .pord.open{border-color:var(--teal);background:var(--teal-soft)}
 .pord-h{display:flex;justify-content:space-between;align-items:center;gap:8px}
@@ -2331,6 +2336,8 @@ function normalize(k,v){
       l.origin=(__og==='transfer'||__og==='return'||__og==='count')?__og:'in';
       l.ts=Number(l.ts)||0;
       l.note=String(l.note||'');
+      /* 입고 거래처(발주·매입 입고에서 기록) — 거래처별 품목 이력 판정에 사용. 예전 저장본에는 없으니 있을 때만 보존 */
+      if(l.vendorId)l.vendorId=String(l.vendorId);
       return l;
     });
   }
@@ -2462,6 +2469,7 @@ function normalize(k,v){
         var lo={lotId:String(l.lotId),code:String(l.code||''),name:String(l.name||''),qty:roundQty(Number(l.qty)||0),
           cost:Math.max(0,Math.round(Number(l.cost)||0)),units:roundQty(Number(l.units)||0),loc:(l.loc==='nurse'?'nurse':'wh')};
         if(l.prevPrice!=null)lo.prevPrice=Math.max(0,Math.round(Number(l.prevPrice)||0));
+        if(l.vendorFilled)lo.vendorFilled=true;
         return lo;
       });
       o.moveIds=(Array.isArray(x.moveIds)?x.moveIds:[]).map(String);
@@ -13635,6 +13643,7 @@ function saveVtx(){
     var vlocEl=(typeof document!=='undefined')?document.getElementById('vtxLoc'):null;
     var vloc=(vlocEl&&vlocEl.value==='nurse')?'nurse':'wh';
     var l=makeLot(mm,x.packs,x.cost,f.date,String(f.note||'').trim()||(mm.name+' '+packVol(mm,x.packs)+' 입고'),vloc);
+    if(v)l.vendorId=String(v.id);
     db.lots.push(l);
     mm.price=x.cost;
     syncStock(mm.code);
@@ -13687,8 +13696,9 @@ function saveVtx(){
    ========================================================================= */
 var PO_LIST_LIMIT=5;
 function poState(){
-  if(!view.poM)view.poM={filter:'all',more:false,dq:'',draft:null,recv:null};
+  if(!view.poM)view.poM={filter:'all',more:false,dq:'',draft:null,recv:null,showAll:false};
   var st=view.poM;
+  if(st.showAll==null)st.showAll=false;
   if(!st.draft)st.draft={vendorId:'',date:'',note:'',itemCode:'',qty:'1',cost:0,costCode:'',lines:[]};
   if(!st.draft.date)st.draft.date=iso(today());
   if(!vendorOf(st.draft.vendorId))st.draft.vendorId=db.vendors.length?db.vendors[0].id:'';
@@ -13723,18 +13733,67 @@ function poNewId(){
   do{id=base+uid().slice(-4).toUpperCase();n++;}while(poById(id)&&n<30);
   return id;
 }
+/* 거래처별 품목 필터 —
+   포함 기준: ① m.vendorId === 선택 거래처
+             ② m.vendorId가 비어 있을 때는 해당 거래처로 입고된 로트 이력이 있는 품목
+                (로트 자체의 lot.vendorId 또는 그 로트를 연결한 거래처 대금 원장 vendorTxns.vendorId === 거래처)
+   · [전체 품목 보기] 토글(기본 해제)을 켜면 거래처 필터를 풀어 모든 재고 품목을 보여준다 */
+function poVendorItemCodes(vid){
+  var codes={};
+  vid=String(vid||'');
+  if(!vid)return codes;
+  var lotVids={};
+  (db.vendorTxns||[]).forEach(function(t){
+    if(t&&t.lotId&&String(t.vendorId||'')===vid)lotVids[String(t.lotId)]=1;
+  });
+  var hist={};
+  (db.lots||[]).forEach(function(l){
+    if(!l||!l.materialId)return;
+    var lv=String(l.vendorId||'');
+    if(lv===vid||(!lv&&lotVids[String(l.id)]))hist[String(l.materialId)]=1;
+  });
+  (db.materials||[]).forEach(function(m){
+    if(!m||!m.code)return;
+    var mv=String(m.vendorId||'');
+    if(mv){if(mv===vid)codes[String(m.code)]=1;}
+    else if(hist[String(m.code)])codes[String(m.code)]=1;
+  });
+  return codes;
+}
+function poScopeActive(){
+  var st=poState();
+  return !st.showAll&&!!String(st.draft.vendorId||'');
+}
 function poItemChoices(){
-  var q=String(poState().dq||'').trim();
+  var st=poState(),q=String(st.dq||'').trim();
+  var allow=poScopeActive()?poVendorItemCodes(st.draft.vendorId):null;
   return (db.materials||[]).filter(function(m){
     if(!m||matNoStock(m))return false;
+    if(allow&&!allow[String(m.code)])return false;
     if(!q)return true;
     return listQMatch(m.name+' '+(m.code||'')+' '+(m.cat||''),q);
   });
 }
+function poScopeCount(){
+  var st=poState(),allow=poScopeActive()?poVendorItemCodes(st.draft.vendorId):null,n=0;
+  (db.materials||[]).forEach(function(m){
+    if(!m||matNoStock(m))return;
+    if(allow&&!allow[String(m.code)])return;
+    n++;
+  });
+  return n;
+}
+function poPruneSelectedItem(){
+  var st=poState(),d=st.draft;
+  if(!d.itemCode)return;
+  var allow=poScopeActive()?poVendorItemCodes(d.vendorId):null;
+  if(allow&&!allow[String(d.itemCode)]){d.itemCode='';d.cost=0;d.costCode='';}
+}
 function poItemOptsHTML(){
-  var d=poState().draft,sel=d.itemCode;
-  var opts='<option value=""'+(sel?'':' selected')+'>— 품목 선택 —</option>';
-  poItemChoices().forEach(function(m){
+  var st=poState(),d=st.draft,sel=d.itemCode,list=poItemChoices();
+  var blank=list.length?'— 품목 선택 —':(poScopeActive()?'— 이 거래처에 연결된 품목 없음 · 전체 품목 보기 체크 —':'— 품목 없음 —');
+  var opts='<option value=""'+(sel?'':' selected')+'>'+esc(blank)+'</option>';
+  list.forEach(function(m){
     opts+='<option value="'+esc(m.code)+'"'+(m.code===sel?' selected':'')+'>'+esc(m.name)+' · '+esc(buyShort(m))+(m.price?' · '+won(m.price)+'원':'')+'</option>';
   });
   return opts;
@@ -13783,8 +13842,10 @@ function poFormHTML(){
    +'<label class="fld"><span>발주일 (오늘 이하 · 미래 불가)</span><input type="date" id="poDate" max="'+esc(todayStr())+'" value="'+esc(d.date||todayStr())+'"></label>'
    +'</div>'
    +'<div class="card-h" style="margin:10px 0 4px"><b>발주 품목</b><span class="cnt">여러 품목 담기 · 수량은 현재 단위('+esc(m?buyShort(m):'개')+') 기준</span></div>'
+   +'<div class="po-vscope"><span class="cnt" id="poScopeCnt">'+esc(poScopeActive()?vendorName(d.vendorId)+' 연결 품목 '+poScopeCount()+'개':'전체 품목 '+poScopeCount()+'개')+'</span>'
+   +'<label class="po-allchk'+(st.showAll?' on':'')+'"><input type="checkbox" id="poShowAll"'+(st.showAll?' checked':'')+'><span>전체 품목 보기</span></label></div>'
    +'<div class="grid2">'
-   +'<label class="fld"><span>품목 검색</span><input type="text" id="poItemQ" value="'+esc(st.dq||'')+'" placeholder="품목명·코드 검색" autocomplete="off"></label>'
+   +'<label class="fld"><span>품목 검색</span><input type="text" id="poItemQ" value="'+esc(st.dq||'')+'" placeholder="'+(poScopeActive()?'이 거래처 품목명·코드 검색':'전체 품목명·코드 검색')+'" autocomplete="off"></label>'
    +'<label class="fld"><span>품목</span><select id="poItem">'+poItemOptsHTML()+'</select></label>'
    +'<label class="fld"><span>수량 ('+esc(m?buyShort(m):'개')+')'+(m&&packDesc(m)?' · '+esc(packDesc(m)):'')+'</span><input type="number" id="poQty" step="any" min="0.01" value="'+esc(d.qty||'1')+'"></label>'
    +'<label class="fld"><span>개당 단가 (원)'+(m&&m.price?' · 최근 매입가 제안':'')+'</span><input type="text" inputmode="numeric" id="poCost" value="'+(Number(d.cost)>0?won(Math.round(d.cost)):'')+'" placeholder="'+(m&&m.price?won(m.price):'0')+'"></label>'
@@ -13796,7 +13857,7 @@ function poFormHTML(){
    +'<label class="fld span2" style="margin-top:8px"><span>메모 (선택 · 입고예정일 등)</span><input type="text" id="poNote" maxlength="60" value="'+esc(d.note||'')+'" placeholder="예: 12월 정기 발주 · 입고예정 12/26"></label>'
    +'<button class="btn-primary" type="button" data-act="poSave" style="margin-top:9px">발주 등록</button>'
    +'<p class="err" id="poErr"></p>'
-   +'<p class="note">발주 등록 시 대금 원장에 <b>외상 매입</b> 1건이 바로 기록되어 이 거래처의 남은 대금(미지급금)에 올라갑니다. 나중에 <b>[📦 발주 입고]</b>로 재고 로트에 입고할 때는 대금을 다시 추가하지 않습니다. 입고예정일은 메모에 적어 두세요.</p>'
+   +'<p class="note">품목은 선택한 거래처에 연결된 품목만 표시됩니다(다른 거래처·미지정 품목은 <b>[전체 품목 보기]</b>로 선택). 발주 등록 시 대금 원장에 <b>외상 매입</b> 1건이 바로 기록되어 이 거래처의 남은 대금(미지급금)에 올라갑니다. 나중에 <b>[📦 발주 입고]</b>로 재고 로트에 입고할 때는 대금을 다시 추가하지 않습니다. 입고예정일은 메모에 적어 두세요.</p>'
    +'</div>';
 }
 function poRecvBoxHTML(){
@@ -13997,12 +14058,18 @@ function poRecvConfirm(){
     var prevPrice=Number(m.price)||0;
     var lnote=(o.note?o.note+' · ':'')+'발주 입고 '+o.id;
     var lot=makeLot(m,it.qty,it.cost,rdate,lnote,loc);
+    if(o.vendorId)lot.vendorId=String(o.vendorId);
     db.lots.push(lot);
     m.price=it.cost;
+    /* 발주 입고 시 품목에 거래처가 비어 있으면 발주 거래처를 자동 연결(이미 있으면 유지) */
+    var vendorFilled=false;
+    if(!String(m.vendorId||'').trim()&&o.vendorId){m.vendorId=String(o.vendorId);vendorFilled=true;}
     syncStock(m.code);
     var mv=stockMovePush({type:'in',materialId:m.code,from:'vendor',to:loc,units:lot.qtyUnits,packs:roundQty(it.qty),
       amount:it.amount,vendorId:o.vendorId,date:rdate,note:'발주 입고 '+o.id+(o.note?' · '+o.note:''),poId:o.id,lotId:lot.id});
-    newLots.push({lotId:lot.id,code:m.code,name:m.name,qty:roundQty(it.qty),cost:it.cost,units:lot.qtyUnits,loc:loc,prevPrice:prevPrice});
+    var lrec={lotId:lot.id,code:m.code,name:m.name,qty:roundQty(it.qty),cost:it.cost,units:lot.qtyUnits,loc:loc,prevPrice:prevPrice};
+    if(vendorFilled)lrec.vendorFilled=true;
+    newLots.push(lrec);
     moveIds.push(mv.id);
   });
   o.status='received';o.receiveDate=rdate;o.receiveLoc=loc;o.receivedAt=Date.now();o.receivedBy=myName();
@@ -15166,7 +15233,7 @@ function roleInputAllowed(t){
   }
   return true;
 }
-var RO_INPUT_IDS={saleFQ:1,procQ:1,matQ:1,matCatF:1,matSort:1,vendQ:1,vendSort:1,poItemQ:1,procStockQ:1,dspQ:1,saleFStart:1,saleFEnd:1,expFStart:1,expFEnd:1,expFCat:1,attFStart:1,attFEnd:1,attFStaff:1,stockFStart:1,stockFEnd:1,stockFItem:1,repFStart:1,repFEnd:1,repDayPick:1,vStart:1,vEnd:1,commMonth:1,mealMon:1};
+var RO_INPUT_IDS={saleFQ:1,procQ:1,matQ:1,matCatF:1,matSort:1,vendQ:1,vendSort:1,poItemQ:1,poShowAll:1,procStockQ:1,dspQ:1,saleFStart:1,saleFEnd:1,expFStart:1,expFEnd:1,expFCat:1,attFStart:1,attFEnd:1,attFStaff:1,stockFStart:1,stockFEnd:1,stockFItem:1,repFStart:1,repFEnd:1,repDayPick:1,vStart:1,vEnd:1,commMonth:1,mealMon:1};
 function roInputAllowed(t){return !!(t&&t.id&&RO_INPUT_IDS[t.id]);}
 var SETTING_INPUT_IDS={stockToggle:1,setHospital:1,setFee:1,setFixed:1,setOtUnit:1,setOtMode:1,setMealMode:1,setMealRate:1,setCompMul:1,setClinicCode:1,hrMealRate:1};
 
@@ -16797,7 +16864,11 @@ function doDelete(kind,id){
     db.lots=(db.lots||[]).filter(function(l){return !poLotIds[l.id];});
     (poU.lots||[]).forEach(function(x){
       var mU=itemOf(x.code);
-      if(mU){if(x.prevPrice!=null)mU.price=x.prevPrice;syncStock(mU.code);}
+      if(mU){
+        if(x.prevPrice!=null)mU.price=x.prevPrice;
+        if(x.vendorFilled&&String(mU.vendorId||'')===String(poU.vendorId||''))mU.vendorId='';
+        syncStock(mU.code);
+      }
     });
     var poMid={};(poU.moveIds||[]).forEach(function(mid){poMid[mid]=1;});
     db.stockMoves=(db.stockMoves||[]).filter(function(m){return !(poMid[m.id]||(m.poId===poU.id&&m.type==='in'));});
@@ -17066,13 +17137,14 @@ function savePurchase(){
   if(cost<=0){fail('이번 구매 매입가를 입력해 주세요.','buyCost');return;}
   ensureLots(m);
   var bloc=f.loc==='nurse'?'nurse':'wh';
+  var v=vendorOf(f.vendorId);
   /* 낱개 입력이면 낱개 × 개당 용량으로 qtyUnits 정확 환산 */
   var lot=(buyMode==='piece')?makeLotPieces(m,rawQty,cost,f.date,f.note,bloc):makeLot(m,packs,cost,f.date,f.note,bloc);
+  if(v)lot.vendorId=String(v.id);
   db.lots.push(lot);
   m.price=cost;
   syncStock(m.code);
   saveMany(['lots','materials']);
-  var v=vendorOf(f.vendorId);
   var vmsg='';
   if(v){
     var amt=Math.round(packs*cost);
@@ -19847,7 +19919,8 @@ function onChange(e){
   if(id==='buyVendor'){view.form.buy.vendorId=t.value;render();return;}
   if(id==='npVendor'){view.form.newMat.vendorId=t.value;return;}
   if(id==='vtxVendor'){view.form.vtx.vendorId=t.value;render();return;}
-  if(id==='poVendor'){poState().draft.vendorId=t.value;return;}
+  if(id==='poVendor'){var pvst=poState();pvst.draft.vendorId=String(t.value||'');pvst.dq='';pvst.showAll=false;poPruneSelectedItem();render();return;}
+  if(id==='poShowAll'){var psst=poState();psst.showAll=!!t.checked;poPruneSelectedItem();render();return;}
   if(id==='poDate'){poState().draft.date=String(t.value||'');return;}
   if(id==='poItem'){var pod=poState().draft;pod.itemCode=String(t.value||'');var pom=itemOf(pod.itemCode);pod.cost=pom?(Number(pom.price)||0):0;pod.costCode=pom?pom.code:'';render();return;}
   if(id==='poRecvDate'){var prs=poState();if(prs.recv){prs.recv.date=String(t.value||'');prs.recv.err='';}return;}
