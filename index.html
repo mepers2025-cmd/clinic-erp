@@ -1114,6 +1114,8 @@ body[data-role="nurse"] [data-act="del"],body[data-role="nurse"] [data-act="sale
 @media (max-width:360px){.tab{font-size:9px}}
 .lfilter{display:flex;gap:5px;flex-wrap:wrap;align-items:center;margin:0 0 7px}
 .lfilter .vchip{flex:0 1 auto;padding:6px 9px;font-size:10.5px}
+.lfilter .vchip .vchip-n{display:inline-block;margin-left:3px;padding:0 5px;border-radius:8px;background:var(--navy-soft);color:var(--sub);font-size:9.5px;font-weight:800;line-height:15px;vertical-align:1px}
+.lfilter .vchip[aria-pressed="true"] .vchip-n{background:var(--teal);color:#fff}
 .lfilter select{flex:1 1 110px;min-width:0;padding:7px 8px;border:1px solid var(--line);border-radius:9px;background:var(--field);color:var(--ink);font-size:11.5px;font-family:inherit}
 .lmore{display:flex;justify-content:center;margin:9px 0 2px}
 .lmore .mini{padding:8px 14px;font-size:11.5px}
@@ -2046,7 +2048,7 @@ var view={
   nurse:{sub:'chart',name:'',chart:'',birthDecade:'',memo:'',date:todayStr(),procQ:'',cart:[],extras:[],extraCode:'',extraUnits:'',stockQ:'',stockF:'all',matMore:false,procListQ:'',qsOpen:false,qsQ:'',qsSel:{}},
   confirmPendingId:'',pconfirm:null,pcancelAsk:'',mNew:null,mPwReset:null,
   salesMode:'single',daily:null,bulk:null,saleEdit:null,
-  chipQ:'',stockView:'mats',matQ:'',matSel:{},matAsk:false,procQ2:'',procSel:{},procAsk:false,
+  chipQ:'',stockView:'mats',matQ:'',matSel:{},matAsk:false,procQ2:'',procSel:{},procAsk:false,procCostF:'all',
   newMatOpen:false,newMatErr:'',newProcOpen:false,newProcErr:'',newProcEditCode:'',buyOpen:false,dangerOpen:false,leaveNegAsk:null,leaveNegReason:'',costAsk:null,
   move:null,splitOpen:false,splitTxt:'',dsp:null,dspErr:'',prmQuick:'',prb:null,
   matFilter:'all',matCatF:'',matSort:'default',matMore:false,
@@ -3793,7 +3795,7 @@ function resetFilterState(){
   view.appr=blankApprForm();
   view.apprCopyId='';
   view.expBulk=blankExpBulk();
-  view.chipQ='';view.matQ='';view.procQ2='';
+  view.chipQ='';view.matQ='';view.procQ2='';view.procCostF='all';
   view.matFilter='all';view.matCatF='';view.matSort='default';view.matMore=false;
   view.vendQ='';view.vendFilter='all';view.vendSort='default';view.vendMore=false;view.vendMgMore=false;
   view.vend.detail='';view.vend.open='';view.vend.free=null;view.vend.det={item:'',q:'',quick:'all',start:'',end:'',type:'all'};
@@ -9723,9 +9725,27 @@ function matFiltered(){
   });
   return out;
 }
+/* ---------- 시술 원가 필터: 전체 / 원가 0원 / 원가 관리안함 ----------
+   · 원가 0원 = 마감 체크리스트(closingZeroCostProcs)와 같은 기준 — 원가 관리안함(procNoCost)이 아니고 실제 원가(procCost)가 0원 이하
+   · 원가 관리안함 = procNoCost(시술 p.noCost=true 또는 연결 재료가 모두 m.noCost, 기타원가 0) */
+function procCostFilter(){var f=String(view.procCostF||'all');return (f==='zero'||f==='nocost')?f:'all';}
+function procIsZeroCost(p){return !!p&&!procNoCost(p)&&procCost(p)<=0;}
+function procCostFilterMatch(p,f){
+  if(f==='zero')return procIsZeroCost(p);
+  if(f==='nocost')return procNoCost(p);
+  return true;
+}
+function procCostFilterCount(f){
+  if(f==='zero')return (db.procedures||[]).filter(function(p){return procIsZeroCost(p);}).length;
+  if(f==='nocost')return (db.procedures||[]).filter(function(p){return procNoCost(p);}).length;
+  return (db.procedures||[]).length;
+}
 function procStockFiltered(){
-  var q=procStockQuery();
-  return db.procedures.filter(function(p){return listQMatch(p.name+' '+p.code,q);});
+  var q=procStockQuery(),cf=procCostFilter();
+  return (db.procedures||[]).filter(function(p){
+    if(!procCostFilterMatch(p,cf))return false;
+    return listQMatch(p.name+' '+p.code,q);
+  });
 }
 function selCount(map){
   var n=0;
@@ -9756,8 +9776,11 @@ function matMetaText(){
   return (filtered?('표시 품목 '+shown+'개 / 전체 '+total+'개'):('전체 '+total+'개 품목'))+' · 선택 '+n+'개';
 }
 function procMetaText(){
-  var total=db.procedures.length,shown=procStockFiltered().length,q=procStockQuery(),n=selCount(view.procSel);
-  return (q?('찾은 시술 '+shown+'종 / 전체 '+total+'종'):('전체 '+total+'종 시술'))+' · 선택 '+n+'개';
+  var total=(db.procedures||[]).length,shown=procStockFiltered().length,q=procStockQuery(),n=selCount(view.procSel),cf=procCostFilter();
+  var cond=[];
+  if(cf==='zero')cond.push('원가 0원');else if(cf==='nocost')cond.push('원가 관리안함');
+  if(q)cond.push('검색 "'+q+'"');
+  return (cond.length?('조건('+cond.join(' · ')+') 표시 시술 '+shown+'종 / 전체 '+total+'종'):('전체 '+total+'종 시술'))+' · 선택 '+n+'개';
 }
 function matCardsHTML(){
   var list=matFiltered();
@@ -9860,6 +9883,13 @@ function matToolsHTML(){
    +matAskHTML()
    +'</div>';
 }
+function procCostChipsHTML(){
+  var f=procCostFilter();
+  var chips=[['all','전체'],['zero','원가 0원'],['nocost','원가 관리안함']];
+  return '<div class="lfilter" id="procCostF" role="group" aria-label="시술 원가 필터">'+chips.map(function(c){
+    return '<button class="vchip" type="button" data-act="procCostF" data-v="'+c[0]+'" aria-pressed="'+(f===c[0]?'true':'false')+'">'+c[1]+' <span class="vchip-n" id="procCostN-'+c[0]+'">'+procCostFilterCount(c[0])+'</span></button>';
+  }).join('')+'</div>';
+}
 function procToolsHTML(){
   var n=selCount(view.procSel);
   return '<div class="ltools">'
@@ -9867,6 +9897,7 @@ function procToolsHTML(){
    +'<input type="text" id="procStockQ" value="'+esc(view.procQ2||'')+'" placeholder="시술명 검색 (예: 울쎄라, 리쥬란, 쥬비덤...)" autocomplete="off" enterkeyhint="search" aria-label="시술명 검색">'
    +'<button class="x" type="button" id="procStockQClear" data-act="procStockQClear" aria-label="검색어 지우기"'+(procStockQuery()?'':' hidden')+'>✕</button>'
    +'</div>'
+   +procCostChipsHTML()
    +'<div class="lbar">'
    +'<span class="lmeta" id="procQMeta">'+esc(procMetaText())+'</span>'
    +'<button class="mini" type="button" id="procSelAllBtn" data-act="procSelAll">'+(procAllSelected()?'전체 해제':'전체 선택')+'</button>'
@@ -16273,7 +16304,7 @@ var READ_ACTS={tab:1,period:1,salePeriod:1,expPeriod:1,salePrevDay:1,expPrevDay:
   bell:1,bellClose:1,bellMore:1,poToggle:1,poOpen:1,lotToggle:1,vOpen:1,apprCopyClose:1,
   commOpen:1,commClose:1,vendEdit:1,vendEditCancel:1,lvLedgerF:1,lvLedgerMore:1,mealLedOpen:1,mealLedCancel:1,editCancel:1,
   revealPatient:1,revealAcct:1,authLogout:1,
-  matFilter:1,matMore:1,matLess:1,costFixOpen:1,costAskNo:1,
+  matFilter:1,matMore:1,matLess:1,procCostF:1,costFixOpen:1,costAskNo:1,
   vendFilter:1,vendMore:1,vendLess:1,vendQClear:1,vendMgMore:1,poFilter:1,poMore:1,poLess:1,poVendorPick:1,poItemPick:1,
   vendDetailOpen:1,vendBack:1,vdtPeriod:1,vdtType:1,vdtQClear:1,freeClose:1,
   leaveNegNo:1,undoDismiss:1};
@@ -21793,6 +21824,7 @@ function onClick(e){
     case 'saleTotalMode': setSaleTotalMode(el.getAttribute('data-v')); break;
     case 'matQClear': clearMatQ(); break;
     case 'matFilter': view.matFilter=el.getAttribute('data-v')||'all'; view.matMore=false; render(); break;
+    case 'procCostF': { var __pcfv=el.getAttribute('data-v'); view.procCostF=(__pcfv==='zero'||__pcfv==='nocost')?__pcfv:'all'; render(); break; }
     case 'matMore': view.matMore=true; render(); break;
     case 'matLess': view.matMore=false; render(); break;
     case 'costFixOpen': costFixOpen(code); break;
