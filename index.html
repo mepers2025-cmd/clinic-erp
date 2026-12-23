@@ -1354,10 +1354,50 @@ var KEYS=['sales','expenses','materials','procedures','settings','staff','attend
 var CLEAR_KEYS=['sales','expenses','materials','lots','procedures','vendors','vendorTxns','purchaseOrders','staff','attendance','leaves','approvals','stockMoves'];
 var CATS=['소모품','식대·복리후생','비품·수선','마케팅·광고','외주·용역','기타'];
 var PAYS=['카드','현금','계좌이체'];
-/* 매출 결제수단 — 외국인 환자 알리페이·위챗페이, 예약금 차감(분할 결제) 포함. 지출·고정지출은 기존 PAYS 3종 유지 */
-var SALE_PAYS=['카드','현금','계좌이체','알리페이','위챗페이','예약금'];
-var PAY_MIX_COLORS={'카드':'var(--navy)','현금':'var(--teal)','계좌이체':'var(--amber)','알리페이':'#1677FF','위챗페이':'#07C160','예약금':'#8B5CF6','기타':'var(--sub)'};
-var DAILY_PAY_IDS={'카드':'dailyPayCard','현금':'dailyPayCash','계좌이체':'dailyPayTransfer','알리페이':'dailyPayAlipay','위챗페이':'dailyPayWechat','예약금':'dailyPayReserve'};
+/* 매출 결제수단 — 국내카드(내부 키 '카드' 유지 · 표시 라벨 '국내카드')·해외카드·알리페이·위챗페이·예약금(위챗페이 1.3%)·현금·계좌이체. 지출·고정지출은 기존 PAYS 3종 유지 */
+var SALE_PAYS=['카드','해외카드','알리페이','위챗페이','예약금','현금','계좌이체'];
+/* 결제수단 표시 라벨·호환 키 — 기존 실데이터의 pay:'카드'/paySplit['카드']는 국내카드로 표시·집계하고, '국내카드' 입력도 같은 키('카드')로 합친다 */
+var PAY_LABELS={'카드':'국내카드','국내카드':'국내카드','해외카드':'해외카드','알리페이':'알리페이','위챗페이':'위챗페이','예약금':'예약금','현금':'현금','계좌이체':'계좌이체'};
+/* 결제수수료율 기본값(%) — 국내카드 1.8 · 해외카드 4.0 · 알리페이 1.9 · 위챗페이 1.3 · 예약금(위챗페이로 결제) 1.3 · 현금/계좌이체 0 */
+var DEFAULT_PAY_FEE_RATES={'카드':1.8,'국내카드':1.8,'해외카드':4.0,'알리페이':1.9,'위챗페이':1.3,'예약금':1.3,'현금':0,'계좌이체':0};
+function payKey(p){var s=String(p==null?'':p).trim();return s==='국내카드'?'카드':s;}
+function payLabel(p){var k=payKey(p);return PAY_LABELS[k]||(String(p==null?'':p)||'기타');}
+function payFeeRatesOf(s){
+  s=s||(db&&db.settings)||{};
+  var out={};Object.keys(DEFAULT_PAY_FEE_RATES).forEach(function(k){out[k]=Number(DEFAULT_PAY_FEE_RATES[k])||0;});
+  var src=s.payFeeRates;
+  if(src&&typeof src==='object'&&!Array.isArray(src)){
+    Object.keys(src).forEach(function(k){
+      var kk=payKey(k);if(!Object.prototype.hasOwnProperty.call(out,kk))return;
+      var v=Number(src[k]);if(!isFinite(v)||v<0)return;
+      v=clamp(v,0,30);out[kk]=v;
+      if(kk==='카드')out['국내카드']=v;else if(kk==='국내카드')out['카드']=v;
+    });
+  }else if(s.cardFeeRate!=null&&isFinite(Number(s.cardFeeRate))){
+    var cr=clamp(Number(s.cardFeeRate),0,30);out['카드']=cr;out['국내카드']=cr;
+  }
+  return out;
+}
+function payFeeRate(p){var r=payFeeRatesOf();var k=payKey(p);return Object.prototype.hasOwnProperty.call(r,k)?(Number(r[k])||0):0;}
+function feeRatesShortText(){
+  var r=payFeeRatesOf(),parts=[];
+  ['카드','해외카드','알리페이','위챗페이','예약금'].forEach(function(k){parts.push(payLabel(k)+' '+pct(r[k])+'%');});
+  return parts.join(' · ');
+}
+function feeRateHintText(ps,pay,split){
+  var r=payFeeRatesOf(),parts=[];
+  if(split){
+    var sp=saleSplitFrom(ps);
+    SALE_PAYS.forEach(function(p){var v=salePayNum(sp[p]);if(v>0){var rt=Number(r[p])||0;if(rt>0)parts.push(payLabel(p)+' '+pct(rt)+'%');}});
+  }else{
+    var k=payKey(pay),rt=Number(r[k])||0;
+    if(rt>0)parts.push(payLabel(k)+' '+pct(rt)+'%');
+  }
+  return parts.join(' · ');
+}
+function salePayCanon(p){var k=payKey(p);return SALE_PAYS.indexOf(k)>=0?k:'카드';}
+var PAY_MIX_COLORS={'카드':'var(--navy)','해외카드':'#6366F1','현금':'var(--teal)','계좌이체':'var(--amber)','알리페이':'#1677FF','위챗페이':'#07C160','예약금':'#8B5CF6','기타':'var(--sub)'};
+var DAILY_PAY_IDS={'카드':'dailyPayCard','해외카드':'dailyPayOverseas','현금':'dailyPayCash','계좌이체':'dailyPayTransfer','알리페이':'dailyPayAlipay','위챗페이':'dailyPayWechat','예약금':'dailyPayReserve'};
 var LVT=['연차','반차','보상휴가'];
 var TABS=['sales','expenses','report','stock','vendors','hr','approvals'];
 var APPR_CATS=['마케팅·광고','거래처 대금','소모품','고정지출','외주·용역','비품·수선','식대·복리후생','세무','기타'];
@@ -1652,7 +1692,7 @@ var SEED_APPROVALS=[
    ⚙ 설정 [🏥 디아르 실데이터 불러오기]로 엑셀 업로드 없이 한 번에 채웁니다.
    결재·이체 요청은 실제 운영용이므로 넣지 않습니다(빈 상태로 시작). */
 
-var DEFAULT_SETTINGS={hospital:'우리 클리닉',cardFee:2.5,fixedCost:9500000,autoStock:true,otUnit:10,otMode:'수당',mealMode:'근무일',mealRate:10000,compLeaveMultiplier:1.5,nurseQuickProcs:[],saleQuickProcs:[]};
+var DEFAULT_SETTINGS={hospital:'우리 클리닉',cardFee:2.5,cardFeeRate:1.8,payFeeRates:{'카드':1.8,'국내카드':1.8,'해외카드':4.0,'알리페이':1.9,'위챗페이':1.3,'예약금':1.3,'현금':0,'계좌이체':0},fixedCost:9500000,autoStock:true,otUnit:10,otMode:'수당',mealMode:'근무일',mealRate:10000,compLeaveMultiplier:1.5,nurseQuickProcs:[],saleQuickProcs:[]};
 
 /* =========================================================================
    2. 공통 유틸
@@ -2053,7 +2093,7 @@ function seedSales(){
     var total=0,cost=0;
     lines.forEach(function(l){total+=l.amt;cost+=l.cost;});
     var pay=row[3];
-    var fee=pay==='카드'?Math.round(total*DEFAULT_SETTINGS.cardFee/100):0;
+    var fee=Math.round(total*(Number(DEFAULT_PAY_FEE_RATES[payKey(pay)])||0)/100);
     var ag=seedAgencyOf(row[5]||'AG0');
     var comm=Math.round(total*(Number(ag.rate)||0)/100);
     return {id:'SEED-S'+idx,ts:d.getTime()+9*3600000+idx*60000,date:iso(d),name:row[2],chart:row[1],pay:pay,
@@ -2135,6 +2175,21 @@ function normalize(k,v){
     if(v&&typeof v==='object'){
       if(typeof v.hospital==='string'&&v.hospital)s.hospital=v.hospital;
       if(v.cardFee!=null)s.cardFee=clamp(v.cardFee,0,30);
+      /* 결제수수료율 — 옛 settings.cardFee(2.5)는 호환용으로만 보관하고, payFeeRates 가 없으면 새 기본값(국내카드 1.8 / 해외카드 4.0 / 알리페이 1.9 / 위챗페이 1.3 / 예약금 1.3)을 적용한다 */
+      var feeSrc=(v.payFeeRates&&typeof v.payFeeRates==='object'&&!Array.isArray(v.payFeeRates))?v.payFeeRates:null;
+      var feeOut={};Object.keys(DEFAULT_PAY_FEE_RATES).forEach(function(k){feeOut[k]=Number(DEFAULT_PAY_FEE_RATES[k])||0;});
+      if(feeSrc){
+        Object.keys(feeSrc).forEach(function(k){
+          var kk=payKey(k);if(!Object.prototype.hasOwnProperty.call(feeOut,kk))return;
+          var fv=Number(feeSrc[k]);if(!isFinite(fv)||fv<0)return;
+          fv=clamp(fv,0,30);feeOut[kk]=fv;
+          if(kk==='카드')feeOut['국내카드']=fv;else if(kk==='국내카드')feeOut['카드']=fv;
+        });
+      }else if(v.cardFeeRate!=null&&isFinite(Number(v.cardFeeRate))){
+        var fcr=clamp(Number(v.cardFeeRate),0,30);feeOut['카드']=fcr;feeOut['국내카드']=fcr;
+      }
+      s.payFeeRates=feeOut;
+      s.cardFeeRate=Number(feeOut['카드'])||0;
       if(v.fixedCost!=null)s.fixedCost=Math.max(0,Number(v.fixedCost)||0);
       if(v.autoStock!=null)s.autoStock=!!v.autoStock;
       if(v.otUnit!=null)s.otUnit=[1,5,10,15,30].indexOf(Number(v.otUnit))>=0?Number(v.otUnit):10;
@@ -3328,15 +3383,29 @@ function saleManualTotal(){return view.form.sale.totalMode==='manual';}
 /* ---------- 결제수단·복합 결제(분할) 공용 도우미 ---------- */
 function salePayBlank(){var o={};SALE_PAYS.forEach(function(p){o[p]=0;});return o;}
 function salePayNum(v){return Math.max(0,Math.round(Number(digits(v))||0));}
-function saleSplitFrom(v){var o={};SALE_PAYS.forEach(function(p){o[p]=salePayNum(v&&v[p]);});return o;}
-function saleSplitTotal(ps){var s=0;SALE_PAYS.forEach(function(p){s+=salePayNum(ps&&ps[p]);});return s;}
-function saleSplitPrimary(ps){var best='카드',bv=-1;SALE_PAYS.forEach(function(p){var v=salePayNum(ps&&ps[p]);if(v>bv){bv=v;best=p;}});return best;}
-function saleSplitCount(ps){var n=0;SALE_PAYS.forEach(function(p){if(salePayNum(ps&&ps[p])>0)n++;});return n;}
-function salePayText(ps,pay){var parts=[];SALE_PAYS.forEach(function(p){var v=salePayNum(ps&&ps[p]);if(v>0)parts.push(p+' '+won(v)+'원');});return parts.length?parts.join(' + '):(pay||'카드');}
+function saleSplitFrom(v){
+  var o=salePayBlank();if(!v||typeof v!=='object')return o;
+  Object.keys(v).forEach(function(k0){var k=payKey(k0);if(SALE_PAYS.indexOf(k)<0)return;o[k]=(o[k]||0)+salePayNum(v[k0]);});
+  return o;
+}
+function saleSplitTotal(ps){
+  var s=0;if(!ps||typeof ps!=='object')return 0;
+  Object.keys(ps).forEach(function(k0){var k=payKey(k0);if(SALE_PAYS.indexOf(k)>=0)s+=salePayNum(ps[k0]);});
+  return s;
+}
+function saleSplitPrimary(ps){var best='카드',bv=-1;var sp=saleSplitFrom(ps);SALE_PAYS.forEach(function(p){var v=salePayNum(sp[p]);if(v>bv){bv=v;best=p;}});return best;}
+function saleSplitCount(ps){var n=0;var sp=saleSplitFrom(ps);SALE_PAYS.forEach(function(p){if(salePayNum(sp[p])>0)n++;});return n;}
+function salePayText(ps,pay){var parts=[],sp=saleSplitFrom(ps);SALE_PAYS.forEach(function(p){var v=salePayNum(sp[p]);if(v>0)parts.push(payLabel(p)+' '+won(v)+'원');});return parts.length?parts.join(' + '):payLabel(pay||'카드');}
+/* 결제수수료 — 단일 결제는 그 수단의 요율, 복합 결제는 수단별 금액×요율의 합(수단별 원 단위 반올림 합) */
 function saleFeeFor(ps,total,pay,split){
-  var fee=Number(db.settings.cardFee)||0;
-  if(split)return Math.round(salePayNum(ps&&ps['카드'])*fee/100);
-  return pay==='카드'?Math.round((Number(total)||0)*fee/100):0;
+  var rates=payFeeRatesOf();
+  if(split){
+    var sum=0,sp=saleSplitFrom(ps);
+    SALE_PAYS.forEach(function(p){var v=salePayNum(sp[p]);if(v>0)sum+=Math.round(v*(Number(rates[p])||0)/100);});
+    return sum;
+  }
+  var k=payKey(pay),r=Number(rates[k])||0;
+  return Math.round((Number(total)||0)*r/100);
 }
 function saleSplitNoteAt(sum,total){
   sum=Number(sum)||0;total=Number(total)||0;
@@ -3348,7 +3417,7 @@ function saleSplitFieldsHTML(scope,ps){
   ps=ps||{};
   var h='<div class="spay-grid">';
   SALE_PAYS.forEach(function(p){
-    h+='<label class="fld"><span>'+esc(p)+'</span><input type="text" inputmode="numeric" class="num" data-spay="'+scope+'" data-m="'+esc(p)+'" value="'+won(salePayNum(ps[p]))+'" placeholder="0" aria-label="'+esc(p)+' 결제 금액"></label>';
+    h+='<label class="fld"><span>'+esc(payLabel(p))+'</span><input type="text" inputmode="numeric" class="num" data-spay="'+scope+'" data-m="'+esc(p)+'" value="'+won(salePayNum(ps[p]))+'" placeholder="0" aria-label="'+esc(payLabel(p))+' 결제 금액"></label>';
   });
   h+='</div>';
   if(scope==='pconfirm')h+='<div class="spay-note" id="pPaySum">'+saleSplitNoteAt(saleSplitTotal(ps),Number(digits((view.pconfirm||{}).total)))+'</div>';
@@ -3369,7 +3438,7 @@ function saleSplitToggle(){
   f.split=!f.split;
   if(f.split){
     f.paySplit=f.paySplit||{};
-    if(saleSplitTotal(f.paySplit)<=0){f.paySplit=salePayBlank();f.paySplit[SALE_PAYS.indexOf(f.pay)>=0?f.pay:'카드']=t.amt;}
+    if(saleSplitTotal(f.paySplit)<=0){f.paySplit=salePayBlank();f.paySplit[salePayCanon(f.pay)]=t.amt;}
   }else{
     var ps=f.paySplit||{};
     if(saleSplitTotal(ps)>0)f.pay=saleSplitPrimary(ps);
@@ -3757,10 +3826,11 @@ function payMix(r){
     if(!inRange(s.date,r))return;
     if(s.paySplit){
       var sum=0;
-      Object.keys(s.paySplit).forEach(function(p){var v=Number(s.paySplit[p])||0;if(!v)return;o[p]=(o[p]||0)+v;sum+=v;});
+      Object.keys(s.paySplit).forEach(function(p){var k=payKey(p),v=Number(s.paySplit[p])||0;if(!v)return;o[k]=(o[k]||0)+v;sum+=v;});
       tot+=sum;
     }else{
-      var p=(s.pay!=null&&s.pay!=='')?String(s.pay):'기타';
+      var p0=(s.pay!=null&&s.pay!=='')?String(s.pay):'기타';
+      var p=payKey(p0);if(SALE_PAYS.indexOf(p)<0)p=p0;
       o[p]=(o[p]||0)+(Number(s.total)||0);
       tot+=Number(s.total)||0;
     }
@@ -4997,7 +5067,7 @@ function cardVisit(f){
    +'<label class="fld"><span>날짜</span><input type="date" id="saleDate" max="'+esc(todayStr())+'" value="'+esc(f.date)+'"></label>'
    +'<div class="fld span2"><span>결제수단'+(f.split?' · 복합 결제 (분할·예약금)':'')+'</span>'
    +(f.split? saleSplitFieldsHTML('sale',f.paySplit)
-     : '<div class="seg wide" role="group" aria-label="결제수단">'+SALE_PAYS.map(function(p){return '<button type="button" data-act="pay" data-form="sale" data-pay="'+p+'" aria-pressed="'+(f.pay===p?'true':'false')+'">'+p+'</button>';}).join('')+'</div>')
+     : '<div class="seg wide" role="group" aria-label="결제수단">'+SALE_PAYS.map(function(p){return '<button type="button" data-act="pay" data-form="sale" data-pay="'+p+'" aria-pressed="'+(salePayCanon(f.pay)===p?'true':'false')+'">'+esc(payLabel(p))+'</button>';}).join('')+'</div>')
    +'<div class="splittog"><button type="button" class="mini'+(f.split?' plus':'')+'" data-act="saleSplit" aria-pressed="'+(f.split?'true':'false')+'">'+(f.split?'← 단일 결제로':'🧾 복합 결제 (분할 · 예약금)')+'</button>'
    +(f.split?'<span class="spay-hint">단가 자동 합산이면 합계 = 단가 합계 · 직접 총액 입력이면 합계 = 총 수납액</span>':'')+'</div>'
    +'</div>'
@@ -5197,7 +5267,7 @@ function setSaleTotalMode(v){
   }
 }
 function receiptInner(){
-  var t=totals(),f=view.form.sale;
+  var t=totals(),f=view.form.sale,feeHint=feeRateHintText(f.paySplit,f.pay,!!f.split);
   var html='<div class="rc-top"><span>VISIT · '+esc(labelMD(parseISO(f.date||iso(today()))))+'</span><b>'+(view.cart.length?'결제 대기':'준비 중')+'</b></div>';
   if(!view.cart.length){
     html+='<div class="empty" style="margin-top:9px"><b>담긴 시술이 없습니다</b><span>위의 시술 버튼을 누르면 한 줄씩 쌓입니다.</span></div>';
@@ -5210,7 +5280,7 @@ function receiptInner(){
    +'<div class="tnote" id="tnote">'+tnoteHTML(t)+'</div>'
    +(f.split?('<div class="spay-note" id="saleSplitNote">'+saleSplitNoteHTML(t.amt)+'</div>'):'')
    +(canViewCost()?('<div class="rc-row"><span>재료원가 <em>FIFO</em></span><span class="num" id="rcCost">'+won(t.cost)+'</span></div>'
-   +'<div class="rc-row"><span>카드수수료'+((f.split?salePayNum(f.paySplit&&f.paySplit['카드'])>0:f.pay==='카드')?' <em>'+pct(db.settings.cardFee)+'%</em>':'')+'</span><span class="num" id="rcFee">'+won(t.fee)+'</span></div>'
+   +'<div class="rc-row"><span>결제수수료'+(feeHint?' <em>'+esc(feeHint)+'</em>':'')+'</span><span class="num" id="rcFee">'+won(t.fee)+'</span></div>'
    +'<div class="rc-row"><span id="rcCommLbl">에이전시 커미션'+commLabelHTML(t)+'</span><span class="num" id="rcComm">'+won(t.comm)+'</span></div>'
    +'<div class="rc-row"><span>예상 마진</span><span><b class="num" id="rcMargin">'+won(t.margin)+'</b> <em class="num" id="rcRate">'+(t.amt>0?('('+pct(100*t.margin/t.amt)+'%)'):'')+'</em></span></div>'
    +autoStockHTML()):'')
@@ -5314,7 +5384,8 @@ function saleEarliest(){return drEarliest(db.sales)||todayStr();}
 function saleQuery(){return String((view.saleF&&view.saleF.q)||'').trim().toLowerCase();}
 function saleMatch(s,q){
   if(!q)return true;
-  var hay=[s.name||'',s.chart||'',s.agencyName||'',s.memo||''].join(' ').toLowerCase();
+  var payNames=[payLabel(s.pay||'')];if(s.paySplit){var psp=saleSplitFrom(s.paySplit);SALE_PAYS.forEach(function(p){if(salePayNum(psp[p])>0)payNames.push(payLabel(p));});}
+  var hay=[s.name||'',s.chart||'',s.agencyName||'',s.memo||'',payNames.join(' ')].join(' ').toLowerCase();
   if(hay.indexOf(q)>=0)return true;
   var lines=s.lines||[];
   for(var i=0;i<lines.length;i++){if(String(lines[i].name||'').toLowerCase().indexOf(q)>=0)return true;}
@@ -5339,7 +5410,7 @@ function saleHistSumHTML(sum){
    +'<div class="vkpi"><span>건수</span><b>'+num(sum.cnt,0)+'</b><small>필터된 매출</small></div>'
    +'<div class="vkpi"><span>매출합계</span><b>'+won(sum.total)+'</b><small>원</small></div>'
    +'<div class="vkpi"><span>커미션</span><b>'+won(sum.comm)+'</b><small>에이전시 소개</small></div>'
-   +'<div class="vkpi"><span>카드수수료</span><b>'+won(sum.fee)+'</b><small>카드 결제분</small></div>'
+   +'<div class="vkpi"><span>결제수수료</span><b>'+won(sum.fee)+'</b><small>수단별 합산</small></div>'
    +'</div>';
 }
 var HIST_LIMIT=10;
@@ -5982,7 +6053,7 @@ function dailyInfo(d){
   });
   var pay=dailyPayAmounts(d);
   var total=saleSplitTotal(pay);
-  var fee=Math.round((pay['카드']||0)*db.settings.cardFee/100);
+  var fee=saleFeeFor(pay,total,'',true);
   var ags=dailyAgencies(d);
   var comm=0;
   ags.forEach(function(a){comm+=a.commission;});
@@ -6064,7 +6135,7 @@ function dailyModeHTML(){
        +'</div>';
     }).join('');
   }
-  var payFields=SALE_PAYS.map(function(p){return '<label class="fld"><span>'+esc(p)+'</span><input type="text" inputmode="numeric" id="'+DAILY_PAY_IDS[p]+'" data-dpay="'+esc(p)+'" value="'+won(info.pay[p]||0)+'"></label>';}).join('');
+  var payFields=SALE_PAYS.map(function(p){return '<label class="fld"><span>'+esc(payLabel(p))+'</span><input type="text" inputmode="numeric" id="'+DAILY_PAY_IDS[p]+'" data-dpay="'+esc(p)+'" value="'+won(info.pay[p]||0)+'"></label>';}).join('');
   var margin=info.total-info.cost-info.fee-info.comm;
   var h='<div class="cols"><div class="col">';
   h+='<div class="card"><div class="card-h"><b>마감 날짜</b><span class="cnt">'+esc(labelMDW(parseISO(d.date||todayStr())))+'</span></div>'
@@ -6074,10 +6145,10 @@ function dailyModeHTML(){
   h+='<div style="margin-top:8px"><button class="mini plus" type="button" data-act="dailyAddFree">＋ 자유 시술 행 추가</button></div>'
    +(d.free.length?('<div style="margin-top:6px">'+freeBody+'</div>'):'')
    +'<p class="note">건수 × 시술 레시피(소모량)만큼 재고 로트에서 선입선출(FIFO)로 차감됩니다. 자유 시술은 재고 차감 없이 이름과 단가만 기록합니다.</p></div>';
-  h+='<div class="card"><div class="card-h"><b>결제 수단별 총 수납액</b><span class="cnt">카드 수수료 '+pct(db.settings.cardFee)+'% 자동</span></div>'
+  h+='<div class="card"><div class="card-h"><b>결제 수단별 총 수납액</b><span class="cnt">결제수수료 수단별 자동 · '+esc(feeRatesShortText())+'</span></div>'
    +'<label class="switch"><input type="checkbox" id="dailyAuto"'+(d.auto?' checked':'')+'><span>시술 단가 자동 합산 (단가 × 건수)</span><i class="knob"></i></label>'
    +'<div class="fld"><span>자동 합산 결제수단</span><div class="seg wide" role="group" aria-label="자동 합산 결제수단">'
-   +SALE_PAYS.map(function(p){return '<button type="button" data-act="dailyAutoPay" data-v="'+p+'" aria-pressed="'+(autoPay===p?'true':'false')+'">'+p+'</button>';}).join('')
+   +SALE_PAYS.map(function(p){return '<button type="button" data-act="dailyAutoPay" data-v="'+p+'" aria-pressed="'+(autoPay===p?'true':'false')+'">'+esc(payLabel(p))+'</button>';}).join('')
    +'</div></div>'
    +'<div class="dpay">'+payFields+'</div>'
    +'<p class="note">실제 할인·이벤트 금액이 다르면 수납액을 직접 고치세요. 직접 고치면 자동 합산이 꺼지고 합계가 다시 계산됩니다.</p></div>';
@@ -6095,7 +6166,7 @@ function dailyModeHTML(){
    +'<div class="rc-sep"></div>'
    +'<div class="rc-row big"><span>총 수납액</span><b class="num" id="dailyTotal">'+won(info.total)+'</b></div>'
    +(canViewCost()?('<div class="rc-row"><span>재료원가 <em>FIFO 예상</em></span><span class="num" id="dailyCost">'+won(info.cost)+'</span></div>'
-   +'<div class="rc-row"><span>카드수수료 <em>'+pct(db.settings.cardFee)+'%</em></span><span class="num" id="dailyFee">'+won(info.fee)+'</span></div>'
+   +'<div class="rc-row"><span>결제수수료 <em>'+esc(feeRateHintText(info.pay,'',true)||'수단별 자동')+'</em></span><span class="num" id="dailyFee">'+won(info.fee)+'</span></div>'
    +'<div class="rc-row"><span>에이전시 커미션'+(info.rateOv?' <em class="rc-ov">건별 요율</em>':'')+(info.commExcl?' <em class="rc-ov" id="dailyCommExcl">상담비 · 예약금 제외</em>':'')+'</span><span class="num" id="dailyComm">'+won(info.comm)+'</span></div>'
    +'<div class="rc-row"><span>예상 마진</span><span><b class="num" id="dailyMargin">'+won(margin)+'</b> <em class="num" id="dailyMarginRate">'+(info.total>0?('('+pct(100*margin/info.total)+'%)'):'')+'</em></span></div>'):'')
    +'<button class="btn-primary" type="button" data-act="dailySave" style="margin-top:9px">일일 마감 일괄 저장</button>'
@@ -6173,7 +6244,7 @@ function saveDailyClose(){
   recLines.forEach(function(l){cost+=l.cost;});
   var primary=saleSplitPrimary(pay);
   var dailyPaySplit={};SALE_PAYS.forEach(function(p){dailyPaySplit[p]=pay[p]||0;});
-  var fee=Math.round((pay['카드']||0)*db.settings.cardFee/100);
+  var fee=saleFeeFor(dailyPaySplit,total,primary,true);
   var agId='',agName='',agRate=0;
   if(ags.length===1){agId=ags[0].id;agName=ags[0].name;agRate=ags[0].rate;}
   else if(ags.length>1){agName='에이전시 소개 '+ags.length+'건';}
@@ -6200,7 +6271,7 @@ function saveDailyClose(){
   var qtyTotal=0;
   recLines.forEach(function(l){qtyTotal+=l.qty;});
   var msg='일일 마감 저장 '+won(total)+'원 · '+num(qtyTotal,0)+'건'+(canViewCost()?(' · 재료원가 '+won(cost)+'원'
-    +(fee?' · 카드수수료 '+won(fee):'')+(comm?' · 커미션 '+won(comm):'')):'');
+    +(fee?' · 결제수수료 '+won(fee):'')+(comm?' · 커미션 '+won(comm):'')):'');
   if(shortMats.length)msg+=' · 재고부족 '+shortMats.slice(0,2).join(', ');
   if(low.length)msg+=' · 발주필요 '+low.slice(0,2).join(', ');
   toast(msg,(low.length||shortMats.length)?'warn':'ok');
@@ -6354,9 +6425,10 @@ function bulkPayOf(v){
   if(!t)return '카드';
   if(/알리|alipay/.test(t))return '알리페이';
   if(/위챗|wechat/.test(t))return '위챗페이';
-  if(/예약금|예약/.test(t))return '예약금';
+  if(/예약금|예약|deposit/.test(t))return '예약금';
   if(/현금|cash/.test(t))return '현금';
   if(/계좌|이체|송금|무통장|은행|bank|transfer/.test(t))return '계좌이체';
+  if(/해외|foreign|overseas|international/.test(t))return '해외카드';
   if(/카드|card|신용|체크/.test(t))return '카드';
   return '카드';
 }
@@ -6663,7 +6735,7 @@ function bulkPreviewCardHTML(){
       if(mm&&isVolUnit(mm.unit))pv=' <span class="bulk-t">'+esc(qtyVolOf(mm,volForQty(pp,r.qty)))+'</span>';
     }
     var ag=r.agencyName?esc(r.agencyName):(r.agUnmatched?esc(r.agencyRaw)+' (미등록)':'');
-    h+='<tr><td class="num">'+(i+1)+'</td><td class="num">'+esc(r.date)+'</td><td>'+who+'</td><td>'+proc+pv+'</td><td class="num">'+numQty(r.qty)+'</td><td>'+esc(r.pay)+'</td><td class="num">'+won(r.amt)+'</td><td>'+ag+'</td><td>'+bulkStatusBadge(r)+'</td></tr>';
+    h+='<tr><td class="num">'+(i+1)+'</td><td class="num">'+esc(r.date)+'</td><td>'+who+'</td><td>'+proc+pv+'</td><td class="num">'+numQty(r.qty)+'</td><td>'+esc(payLabel(r.pay))+'</td><td class="num">'+won(r.amt)+'</td><td>'+ag+'</td><td>'+bulkStatusBadge(r)+'</td></tr>';
   });
   h+='</tbody></table></div>';
   if(recs.length>show.length)h+='<p class="note">상위 '+show.length+'건만 표시합니다 (전체 '+num(recs.length,0)+'건)</p>';
@@ -6714,9 +6786,10 @@ function bulkApply(){
     var p=procOf(r.procCode);
     if(!p)return;
     var qty=r.qty||1;
+    var units=Number(r.units)||0;
     var subPer=Number(p.sub)||0;
     var usage=procLineMatUnits(p,qty,0,true);
-    if(usage.length&&Number(r.units)>0)usage[0].units=roundQty(r.units);
+    if(usage.length&&units>0)usage[0].units=roundQty(units);
     var matCost=0,rowLots=[];
     usage.forEach(function(ux){
       if(!(ux.units>0))return;
@@ -6736,7 +6809,7 @@ function bulkApply(){
     });
     var cost=Math.round(matCost+subPer*qty);
     var amt=Math.round(Number(r.amt)||0);
-    var fee=r.pay==='카드'?Math.round(amt*db.settings.cardFee/100):0;
+    var fee=saleFeeFor(null,amt,r.pay,false);
     var ag=agencyOf(r.agencyId)||agencyOf('AG0')||{id:'AG0',name:'직접 내원 / 일반',rate:0};
     var rate=Number(ag.rate)||0;
     var comm=Math.round(commBaseAmount(amt,[{code:p.code,name:p.name,amt:amt}],r.pay,null,false)*rate/100);
@@ -6787,9 +6860,10 @@ function saleRow(s){
   var comm=saleCommOf(s);
   var badges='';
   if(s.paySplit){
-    SALE_PAYS.forEach(function(p){var v=Number(s.paySplit[p])||0;if(v>0)badges+='<span class="badge">'+p+' '+won(v)+'</span>';});
+    var psp=saleSplitFrom(s.paySplit);
+    SALE_PAYS.forEach(function(p){var v=Number(psp[p])||0;if(v>0)badges+='<span class="badge">'+esc(payLabel(p))+' '+won(v)+'</span>';});
   }else{
-    badges='<span class="badge">'+esc(s.pay)+'</span>';
+    badges='<span class="badge">'+esc(payLabel(s.pay))+'</span>';
   }
   var agBadges='';
   if(canViewCost()){   /* 데스크 등 cost_view 없는 계정: 커미션율·금액 배지 숨김 (이름만 노출 금지) */
@@ -6838,7 +6912,7 @@ function saleEditOpen(id){
   if(hasSplit){
     ps=saleSplitFrom(s.paySplit);
   }else{
-    var pp=SALE_PAYS.indexOf(s.pay)>=0?s.pay:'카드';
+    var pp=salePayCanon(s.pay);
     ps[pp]=Math.max(0,Math.round(Number(s.total)||0));
   }
   var ags=[];
@@ -6852,7 +6926,7 @@ function saleEditOpen(id){
   if(!isDaily&&(!agId||!agencyOf(agId)))agId=defaultAgencyId();
   view.saleEdit={
     id:s.id,date:s.date||'',name:s.name||'',chart:s.chart||'',memo:s.memo||'',daily:isDaily,
-    pay:SALE_PAYS.indexOf(s.pay)>=0?s.pay:'카드',paySplit:ps,split:isDaily?true:hasSplit,agencyId:agId,agencies:ags,
+    pay:salePayCanon(s.pay),paySplit:ps,split:isDaily?true:hasSplit,agencyId:agId,agencies:ags,
     commRate:(isDaily?'':String((s.agencyId&&agencyOf(s.agencyId))?saleCommRateOf(s):clamp(Number((agencyOf(agId)||{}).rate)||0,0,30))),
     total:String(Math.max(0,Math.round(Number(s.total)||0))),
     lines:(s.lines||[]).map(function(l){
@@ -6937,7 +7011,7 @@ function saleEditHTML(s){
      +(!isDaily?'<div class="splittog"><button type="button" class="mini plus" data-act="saleEditSplit" aria-pressed="true">← 단일 결제로</button></div>':'')+'</div>';
   }else{
     h+='<div class="fld span2"><span>결제수단</span><div class="seg wide" role="group" aria-label="결제수단">'
-     +SALE_PAYS.map(function(p){return '<button type="button" data-act="saleEditPay" data-v="'+p+'" aria-pressed="'+(d.pay===p?'true':'false')+'">'+p+'</button>';}).join('')
+     +SALE_PAYS.map(function(p){return '<button type="button" data-act="saleEditPay" data-v="'+p+'" aria-pressed="'+(salePayCanon(d.pay)===p?'true':'false')+'">'+esc(payLabel(p))+'</button>';}).join('')
      +'</div><div class="splittog"><button type="button" class="mini" data-act="saleEditSplit" aria-pressed="false">🧾 복합 결제 (분할 · 예약금)</button></div></div>';
   }
   if(isDaily){
@@ -7021,7 +7095,7 @@ function saleEditHTML(s){
   }
   h+='<label class="fld span2" style="margin-top:8px"><span>비고 / 메모</span><input type="text" id="saleEMemo" data-se="memo" maxlength="200" value="'+esc(d.memo||'')+'" placeholder="메모 (선택)"></label>';
   h+='</div>';
-  h+=(!canViewCost()?'<p class="sale-enote">저장하면 수정한 내용이 바로 반영되고, 수정한 사람·시각과 변경 이력이 함께 기록됩니다.</p>':'<p class="sale-enote">저장하면 카드수수료('+pct(db.settings.cardFee)+'%)와 에이전시 커미션이 다시 계산되고, 재고는 기존 차감분을 복원한 뒤 새 시술·수량으로 FIFO 재차감되어 재료원가·순이익이 다시 계산됩니다.</p>');
+  h+=(!canViewCost()?'<p class="sale-enote">저장하면 수정한 내용이 바로 반영되고, 수정한 사람·시각과 변경 이력이 함께 기록됩니다.</p>':'<p class="sale-enote">저장하면 결제수수료(수단별 요율: '+esc(feeRatesShortText())+')와 에이전시 커미션이 다시 계산되고, 재고는 기존 차감분을 복원한 뒤 새 시술·수량으로 FIFO 재차감되어 재료원가·순이익이 다시 계산됩니다.</p>');
   h+='<div class="sale-eact"><button class="btn-teal" type="button" data-act="saleEditSave" data-id="'+esc(s.id)+'">수정 저장</button>'
    +'<button class="btn-line" type="button" data-act="saleEditCancel">취소</button></div>'
    +'<p class="err" id="saleEditErr"></p></div>';
@@ -7070,7 +7144,7 @@ function saleEditSave(){
       if(edSum!==total){fail('복합 결제 금액 합계 '+won(edSum)+'원이 총 수납액 '+won(total)+'원과 다릅니다.','saleETotal',true);return;}
       pay=saleSplitPrimary(paySplit);
     }else{
-      pay=SALE_PAYS.indexOf(d.pay)>=0?d.pay:'카드';
+      pay=salePayCanon(d.pay);
     }
   }
   var oldLines=s.lines||[];
@@ -7267,7 +7341,7 @@ function saleEditSave(){
   save('sales');
   view.saleEdit=null;
   render();
-  var msg=!canViewCost()?('매출을 수정했습니다 · '+won(total)+'원 · '+pay+' · 수정 이력 기록'):('매출을 수정했습니다 · '+won(total)+'원 · 재료원가 '+won(cost)+'원'+(fee?' · 카드수수료 '+won(fee):'')+(comm?' · 커미션 '+won(comm):'')+' · 순이익 '+won(total-cost-fee-comm)+'원');
+  var msg=!canViewCost()?('매출을 수정했습니다 · '+won(total)+'원 · '+payLabel(pay)+' · 수정 이력 기록'):('매출을 수정했습니다 · '+won(total)+'원 · 재료원가 '+won(cost)+'원'+(fee?' · 결제수수료 '+won(fee):'')+(comm?' · 커미션 '+won(comm):'')+' · 순이익 '+won(total-cost-fee-comm)+'원');
   if(shortMats.length)msg+=' · 재고부족 '+shortMats.slice(0,2).join(', ');
   if(low.length)msg+=' · 발주필요 '+low.slice(0,2).join(', ');
   toast(msg,(shortMats.length||low.length)?'warn':'ok');
@@ -7400,7 +7474,7 @@ function panePendingConfirm(){
    +'<p class="cnote">예약금 결제 금액과 상담비(상담) 시술은 커미션 대상에서 자동 제외됩니다.</p></div>'):'')
    +'<div class="fld span2"><span>결제수단'+(f.split?' · 복합 결제 (분할·예약금)':'')+'</span>'
    +(f.split? saleSplitFieldsHTML('pconfirm',f.paySplit)
-     : '<div class="seg wide" role="group" aria-label="결제수단">'+SALE_PAYS.map(function(pp){return '<button type="button" data-act="pConfirmPay" data-v="'+pp+'" aria-pressed="'+(f.pay===pp?'true':'false')+'">'+pp+'</button>';}).join('')+'</div>')
+     : '<div class="seg wide" role="group" aria-label="결제수단">'+SALE_PAYS.map(function(pp){return '<button type="button" data-act="pConfirmPay" data-v="'+pp+'" aria-pressed="'+(salePayCanon(f.pay)===pp?'true':'false')+'">'+esc(payLabel(pp))+'</button>';}).join('')+'</div>')
    +'<div class="splittog"><button type="button" class="mini'+(f.split?' plus':'')+'" data-act="pConfirmSplit" aria-pressed="'+(f.split?'true':'false')+'">'+(f.split?'← 단일 결제로':'🧾 복합 결제 (분할 · 예약금)')+'</button></div>'
    +'</div>'
    +'</div></div></div>'
@@ -7421,7 +7495,7 @@ function pConfirmSave(){
   if(!f)f=view.pconfirm={id:p.id,agencyId:defaultAgencyId(),commRate:'',pay:'카드',split:false,paySplit:null,total:''};
   var total=Math.max(0,Math.round(Number(digits(f.total))||0));
   if(total<=0){fail('최종 결제금액을 확인해 주세요.');return false;}
-  var pay=SALE_PAYS.indexOf(f.pay)>=0?f.pay:'카드',pPaySplit=null;
+  var pay=salePayCanon(f.pay),pPaySplit=null;
   if(f.split){
     pPaySplit=salePayBlank();
     SALE_PAYS.forEach(function(p){pPaySplit[p]=salePayNum((f.paySplit||{})[p]);});
@@ -7444,7 +7518,7 @@ function pConfirmSave(){
   lines.forEach(function(l){baseTotal+=Number(l.baseAmt)||0;cost+=Number(l.cost)||0;l.amt=l.baseAmt;});
   baseTotal=Math.round(baseTotal);cost=Math.round(cost);
   if(total!==baseTotal)allocSaleTotal(lines,total,baseTotal);
-  var fee=f.split?saleFeeFor(pPaySplit,total,pay,true):(pay==='카드'?Math.round(total*(Number(db.settings.cardFee)||0)/100):0);
+  var fee=saleFeeFor(pPaySplit,total,pay,!!f.split);
   var cf=commSaveFields(null,ag,rate);
   var comm=Math.round(commBaseAmount(total,lines,pay,pPaySplit,!!f.split)*rate/100);
   var nrec={id:uid(),ts:Date.now(),date:validISODate(p.date)?String(p.date).slice(0,10):todayStr(),name:p.name||'(이름 없음)',chart:String(p.chart||''),memo:String(p.memo||''),
@@ -7461,7 +7535,7 @@ function pConfirmSave(){
   saveMany(['sales','pendingSales']);
   cloudFlushNow(); /* 매출 확정은 다른 기기에 바로 보여야 하므로 800ms 디바운스 없이 즉시 저장 */
   render();
-  toast('매출 확정 · '+won(total)+'원 · '+(pPaySplit?salePayText(pPaySplit,pay):pay)+' · '+nrec.agencyName,'ok');
+  toast('매출 확정 · '+won(total)+'원 · '+(pPaySplit?salePayText(pPaySplit,pay):payLabel(pay))+' · '+nrec.agencyName,'ok');
   return true;
 }
 
@@ -9193,7 +9267,7 @@ function paneReport(){
   }
   if(custom)html+=repDetailHTML(r,a,rank);
   html+='<div class="cols"><div class="col">'+chartCard()+'</div><div class="col">'+varCard(a)+mixCard(mix)+(custom?'':rankCard(rank))+'</div></div>';
-  html+='<p class="note" style="margin-top:12px">순이익 = 매출 − 재료원가 − 카드수수료 − 에이전시 커미션 − 현장지출 − 고정비(일할). 재료원가는 매출 저장 시점에 선입선출로 차감된 로트 단가로, 커미션은 저장 시점에 적용한 요율(건별 수정값이 있으면 그 값)로 고정되어 이후 단가·요율을 바꿔도 과거 기록은 그대로입니다. 모든 금액 단위는 원입니다.</p>';
+  html+='<p class="note" style="margin-top:12px">순이익 = 매출 − 재료원가 − 결제수수료 − 에이전시 커미션 − 현장지출 − 고정비(일할). 재료원가는 매출 저장 시점에 선입선출로 차감된 로트 단가로, 커미션·결제수수료는 저장 시점에 적용한 요율(건별 수정값이 있으면 그 값)로 고정되어 이후 단가·요율을 바꿔도 과거 기록은 그대로입니다. 모든 금액 단위는 원입니다.</p>';
   html+='</section>';
   return html;
 }
@@ -9221,7 +9295,7 @@ function repCustomBar(r){
    +'<div class="tilde">~</div>'
    +'<label class="fld"><span>종료일</span><input type="date" id="repFEnd" value="'+esc(d.to)+'"></label>'
    +'</div>'
-   +'<p class="note">원하는 기간의 매출·재료원가·커미션·카드수수료·지출·순이익·마진율을 일별·시술별 상세로 보여줍니다. 고정비는 기간 일수만큼 일할(월 고정비 × 일수 ÷ 30) 반영됩니다.</p></div>';
+   +'<p class="note">원하는 기간의 매출·재료원가·커미션·결제수수료·지출·순이익·마진율을 일별·시술별 상세로 보여줍니다. 고정비는 기간 일수만큼 일할(월 고정비 × 일수 ÷ 30) 반영됩니다.</p></div>';
 }
 function repDetailHTML(r,a,rank){
   var days=r.days||1;
@@ -9231,7 +9305,7 @@ function repDetailHTML(r,a,rank){
    +'<div class="vkpi"><span>매출</span><b>'+won(a.rev)+'</b><small>방문 '+a.cnt+'건</small></div>'
    +'<div class="vkpi"><span>재료원가</span><b>'+won(a.mat)+'</b><small>매출 대비 '+pct(a.rev>0?a.mat/a.rev*100:0)+'%</small></div>'
    +'<div class="vkpi"><span>커미션</span><b>'+won(a.comm)+'</b><small>에이전시 소개</small></div>'
-   +'<div class="vkpi"><span>카드수수료</span><b>'+won(a.fee)+'</b><small>카드 결제분</small></div>'
+   +'<div class="vkpi"><span>결제수수료</span><b>'+won(a.fee)+'</b><small>수단별 합산</small></div>'
    +'<div class="vkpi"><span>지출</span><b>'+won(a.exp)+'</b><small>'+a.expCnt+'건</small></div>'
    +'<div class="vkpi"><span>순이익</span><b class="'+(a.net<0?'neg':'zero')+'">'+won(a.net)+'</b><small>고정비 '+won(a.fixed)+' 포함</small></div>'
    +'<div class="vkpi"><span>마진율</span><b>'+pct(rate)+'%</b><small>순이익 ÷ 매출</small></div>'
@@ -9276,7 +9350,7 @@ function repDailyCard(r){
   if(!rows)rows='<tr><td colspan="8" class="wz-none">기간 내 매출·지출이 없습니다</td></tr>';
   var cap=rangeDays<=62?(''+rangeDays+'일 · 순이익에 고정비 일할 '+won(Math.round(fpd))+'원 포함'):('기간이 62일을 넘어 매출·지출이 있는 '+list.length+'일만 표시 · 고정비 일할 '+won(Math.round(fpd))+'원/일');
   return '<div class="card" style="margin-bottom:12px" id="repDailyCard"><div class="card-h"><b>일별 상세</b><span class="cnt">'+cap+'</span></div>'
-   +'<div class="wz-scroll"><table class="wz-t"><thead><tr><th>날짜</th><th>건수</th><th>매출</th><th>재료원가</th><th>카드수수료</th><th>커미션</th><th>지출</th><th>순이익</th></tr></thead><tbody>'
+   +'<div class="wz-scroll"><table class="wz-t"><thead><tr><th>날짜</th><th>건수</th><th>매출</th><th>재료원가</th><th>결제수수료</th><th>커미션</th><th>지출</th><th>순이익</th></tr></thead><tbody>'
    +rows
    +'<tr><td><b>합계</b></td><td class="num">'+tot.cnt+'</td><td class="num">'+won(tot.rev)+'</td><td class="num">'+won(tot.mat)+'</td>'
    +'<td class="num">'+won(tot.fee)+'</td><td class="num">'+won(tot.comm)+'</td><td class="num">'+won(tot.exp)+'</td><td class="num">'+won(Math.round(tot.net))+'</td></tr>'
@@ -9311,13 +9385,13 @@ function segPeriod(){
 function kpiCards(a){
   var cls=a.net>=0?'pos':'neg';
   return '<div class="kpi"><div class="k">총매출</div><div class="v">'+won(a.rev)+'</div><div class="s">방문 '+a.cnt+'건</div></div>'
-   +'<div class="kpi"><div class="k">총변동원가</div><div class="v">'+won(a.varcost)+'</div><div class="s">재료 '+won(a.mat)+' · 카드·에이전시 '+won(a.fee+a.comm)+'</div></div>'
+   +'<div class="kpi"><div class="k">총변동원가</div><div class="v">'+won(a.varcost)+'</div><div class="s">재료 '+won(a.mat)+' · 결제수수료·에이전시 '+won(a.fee+a.comm)+'</div></div>'
    +'<div class="kpi"><div class="k">현장지출</div><div class="v">'+won(a.exp)+'</div><div class="s">'+a.expCnt+'건</div></div>'
    +'<div class="kpi"><div class="k">예상 순이익</div><div class="v '+cls+'">'+won(a.net)+'</div><div class="s">원가율 '+pct(a.rate)+'% · 고정비 '+won(a.fixed)+'</div></div>';
 }
 function varCard(a){
   var rows=[['재료원가(FIFO)',Number(a.mat)||0,'var(--teal)'],
-            ['카드수수료',Number(a.fee)||0,'var(--navy)'],
+            ['결제수수료',Number(a.fee)||0,'var(--navy)'],
             ['에이전시 커미션',Number(a.comm)||0,'var(--amber)']];
   var tot=Number(a.varcost)||0;
   var segs=rows.map(function(r){
@@ -9356,7 +9430,7 @@ function mixCard(mix){
   }).join('');
   var rows=keys.map(function(k){
     var w=mix.tot>0?(mix.o[k]/mix.tot*100):0;
-    return '<div class="mix-row"><span>'+esc(k)+' <em style="font-style:normal;color:var(--sub);font-size:9.5px">'+pct(w)+'%</em></span><b class="num">'+won(mix.o[k])+'</b></div>';
+    return '<div class="mix-row"><span>'+esc(payLabel(k))+' <em style="font-style:normal;color:var(--sub);font-size:9.5px">'+pct(w)+'%</em></span><b class="num">'+won(mix.o[k])+'</b></div>';
   }).join('');
   return '<div class="card"><div class="card-h"><b>결제수단 구성</b><span class="cnt">'+won(mix.tot)+'원</span></div>'
    +'<div class="mix">'+segs+'</div>'+rows+'</div>';
@@ -17718,8 +17792,8 @@ function saveSale(){
   view.cart=[];
   f.name='';f.chart='';f.agencyId=defaultAgencyId();f.commRate='';f.totalMode='manual';f.total=0;f.totalEdited=false;f.split=false;f.paySplit=null;
   render();
-  var payTxt=paySplit?salePayText(paySplit,payOut):payOut;
-  var msg=!canViewCost()?('매출 저장 '+won(total)+'원 · '+payTxt):('매출 저장 '+won(total)+'원 · 재료원가 '+won(cost)+'원'+(fee?' · 카드수수료 '+won(fee):'')+(comm?' · 커미션 '+won(comm):''));
+  var payTxt=paySplit?salePayText(paySplit,payOut):payLabel(payOut);
+  var msg=!canViewCost()?('매출 저장 '+won(total)+'원 · '+payTxt):('매출 저장 '+won(total)+'원 · 재료원가 '+won(cost)+'원'+(fee?' · 결제수수료 '+won(fee):'')+(comm?' · 커미션 '+won(comm):''));
   if(shortMats.length)msg+=' · 재고부족 '+shortMats.slice(0,2).join(', ');
   if(low.length)msg+=' · 발주필요 '+low.slice(0,2).join(', ');
   toast(msg,(low.length||shortMats.length)?'warn':'ok');
@@ -19914,31 +19988,44 @@ function draftLeField(t){
 function setBasicHTML(s){
   var ed=editIs('set','basic'),d=ed?view.edit.d:{};
   var mulNow=Number(s.compLeaveMultiplier);
+  var fr=payFeeRatesOf(s);
   if(ed){
     var otOpts=[1,5,10,15,30].map(function(u){return '<option value="'+u+'"'+(String(d.otUnit)===String(u)?' selected':'')+'>'+u+'분</option>';}).join('');
     var modeOpts='<option value="수당"'+(d.otMode==='수당'?' selected':'')+'>수당 지급</option><option value="휴가"'+(d.otMode==='휴가'?' selected':'')+'>보상휴가 적립</option>';
     var mealOpts='<option value="급여포함"'+(d.mealMode==='급여포함'?' selected':'')+'>급여 포함 (별도 지급 없음)</option><option value="근무일"'+(d.mealMode!=='급여포함'?' selected':'')+'>근무일 기준 (반차일 제외)</option>';
     var mulOpts='<option value="1.5"'+(Number(d.compMul)===1?'':' selected')+'>1.5배 (법정 가산)</option><option value="1"'+(Number(d.compMul)===1?' selected':'')+'>1.0배 (1:1 대체 · 법정 미달)</option>';
+    function feeFld(key,label,sub){return '<label class="fld"><span>'+label+(sub?' <small style="font-weight:500;color:var(--sub)">'+sub+'</small>':'')+'</span><input type="number" data-set="'+key+'" step="0.1" min="0" max="30" inputmode="decimal" value="'+esc(d[key])+'"></label>';}
     return '<div class="grid2">'
      +'<label class="fld span2"><span>병원명</span><input type="text" data-set="hospital" maxlength="24" value="'+esc(d.hospital)+'"></label>'
-     +'<label class="fld"><span>카드 수수료율 (%)</span><input type="number" data-set="fee" step="0.1" min="0" max="30" value="'+esc(d.fee)+'"></label>'
      +'<label class="fld"><span>월 고정비 (원)</span><input type="text" inputmode="numeric" data-set="fixed" value="'+esc(won(digits(d.fixed)))+'"></label>'
      +'<label class="fld"><span>시간외 절사 단위</span><select data-set="otUnit">'+otOpts+'</select></label>'
      +'<label class="fld"><span>시간외 기본 처리</span><select data-set="otMode">'+modeOpts+'</select></label>'
      +'<label class="fld"><span>식대 지급 기준</span><select data-set="mealMode">'+mealOpts+'</select></label>'
      +'<label class="fld"><span>1일 식대 (원)</span><input type="text" inputmode="numeric" data-set="mealRate" value="'+esc(won(digits(d.mealRate)))+'"></label>'
      +'<label class="fld"><span>보상휴가 적립 배율</span><select data-set="compMul">'+mulOpts+'</select></label>'
+     +'</div>'
+     +'<div class="set-h" style="margin-top:12px"><b>결제수수료율</b><span style="font-size:10px;color:var(--sub);font-weight:500">결제수단별 % · 저장 뒤 새로 저장·수정·확정하는 매출부터 적용</span></div>'
+     +'<div class="grid2">'
+     +feeFld('pfCard','국내카드 수수료율 (%)')
+     +feeFld('pfOverseas','해외카드 수수료율 (%)')
+     +feeFld('pfAlipay','알리페이 수수료율 (%)')
+     +feeFld('pfWechat','위챗페이 수수료율 (%)')
+     +feeFld('pfReserve','예약금 수수료율 (%)','위챗페이와 동일')
      +'</div>'+editBar('setEditDone','','바꾼 뒤 [완료]를 눌러야 저장됩니다');
   }
   return '<div class="mgrid ro" style="grid-template-columns:repeat(2,minmax(0,1fr))">'
    +roFld('병원명',esc(s.hospital))
-   +roFld('카드 수수료율',pct(s.cardFee)+'%')
    +roFld('월 고정비',won(s.fixedCost)+'원')
    +roFld('시간외 절사 단위',num(s.otUnit,0)+'분')
    +roFld('시간외 기본 처리',s.otMode==='휴가'?'보상휴가 적립':'수당 지급')
    +roFld('식대 지급 기준',s.mealMode==='급여포함'?'급여 포함':'근무일 기준 (반차일 제외)')
    +roFld('1일 식대',won(s.mealRate)+'원')
    +roFld('보상휴가 적립 배율',num(compMultiplier(),1)+'배'+(mulNow===1?' ⚠️ 법정 1.5배 미달':''))
+   +roFld('국내카드 결제수수료율',pct(fr['카드'])+'%')
+   +roFld('해외카드 결제수수료율',pct(fr['해외카드'])+'%')
+   +roFld('알리페이 결제수수료율',pct(fr['알리페이'])+'%')
+   +roFld('위챗페이 결제수수료율',pct(fr['위챗페이'])+'%')
+   +roFld('예약금 결제수수료율 (위챗페이 동일)',pct(fr['예약금'])+'%')
    +'</div>'
    +'<div class="editbar btnless"><button class="btn-line" type="button" data-act="setEdit">✏️ 수정</button><span class="note">기본 설정은 [✏️ 수정]을 누른 뒤 [완료]를 눌러야 저장됩니다</span></div>';
 }
@@ -19946,7 +20033,12 @@ function setCommit(){
   var e=view.edit;if(!e||e.kind!=='set'||!isAdmin())return;
   var d=e.d||{},s=db.settings;
   s.hospital=String(d.hospital||'').trim()||'우리 병원';
-  s.cardFee=clamp(Number(d.fee)||0,0,30);
+  var cur=payFeeRatesOf(s);
+  function feeIn(v,def){var raw=String(v==null?'':v).replace(/,/g,'').trim();if(raw==='')return def;var n=Number(raw);return isFinite(n)?clamp(n,0,30):def;}
+  var fc=feeIn(d.pfCard,cur['카드']),fo=feeIn(d.pfOverseas,cur['해외카드']),fa=feeIn(d.pfAlipay,cur['알리페이']),fw=feeIn(d.pfWechat,cur['위챗페이']),frs=feeIn(d.pfReserve,cur['예약금']);
+  s.payFeeRates={'카드':fc,'국내카드':fc,'해외카드':fo,'알리페이':fa,'위챗페이':fw,'예약금':frs,'현금':0,'계좌이체':0};
+  s.cardFeeRate=fc;
+  s.cardFee=fc; /* 옛 필드 호환 — 국내카드 요율과 같은 값 */
   s.fixedCost=digits(d.fixed);
   s.otUnit=Number(d.otUnit)||10;
   s.otMode=d.otMode==='휴가'?'휴가':'수당';
@@ -19954,7 +20046,7 @@ function setCommit(){
   s.mealRate=digits(d.mealRate);
   s.compLeaveMultiplier=Number(d.compMul)===1?1:1.5;
   save('settings');view.edit=null;renderSettings();render();
-  toast('기본 설정을 저장했습니다','ok');
+  toast('기본 설정과 결제수수료율을 저장했습니다','ok');
 }
 function hrMealCommit(){
   var e=view.edit;if(!e||e.kind!=='hrmeal')return;
@@ -20009,7 +20101,7 @@ function onClick(e){
     case 'settingsClose': closeSettingsPage(); break;
     case 'editCancel': view.edit=null; render(); if(view.settingsOpen)renderSettings(); break;
     /* ---- 기본 설정·에이전시·식대/보상휴가 기준·재고 자동 차감 (✏️ 수정 → 완료/취소) ---- */
-    case 'setEdit': if(!isAdmin())break; editSet('set','basic',{hospital:db.settings.hospital,fee:String(db.settings.cardFee),fixed:String(db.settings.fixedCost),otUnit:String(db.settings.otUnit),otMode:db.settings.otMode,mealMode:db.settings.mealMode,mealRate:String(db.settings.mealRate),compMul:String(db.settings.compLeaveMultiplier)}); renderSettings(); break;
+    case 'setEdit': if(!isAdmin())break; { var sfr=payFeeRatesOf(db.settings); editSet('set','basic',{hospital:db.settings.hospital,fixed:String(db.settings.fixedCost),otUnit:String(db.settings.otUnit),otMode:db.settings.otMode,mealMode:db.settings.mealMode,mealRate:String(db.settings.mealRate),compMul:String(db.settings.compLeaveMultiplier),pfCard:String(sfr['카드']),pfOverseas:String(sfr['해외카드']),pfAlipay:String(sfr['알리페이']),pfWechat:String(sfr['위챗페이']),pfReserve:String(sfr['예약금'])}); renderSettings(); } break;
     case 'setEditDone': setCommit(); break;
     case 'hrMealEdit': if(!isAdmin())break; editSet('hrmeal','',{mealMode:(db.settings.mealMode==='급여포함'?'급여포함':(db.settings.mealMode==='반차제외'?'반차제외':'근무일')),mealRate:String(db.settings.mealRate)}); render(); break;
     case 'hrMealPick': if(view.edit&&view.edit.kind==='hrmeal'){view.edit.d.mealMode=el.getAttribute('data-v')==='급여포함'?'급여포함':'근무일'; render();} break;
@@ -20101,7 +20193,7 @@ function onClick(e){
     case 'saleEdit': saleEditOpen(id); break;
     case 'saleEditCancel': saleEditCancel(); break;
     case 'saleEditSave': saleEditSave(); break;
-    case 'saleEditPay': if(view.saleEdit){var sep=el.getAttribute('data-v');if(SALE_PAYS.indexOf(sep)>=0){view.saleEdit.pay=sep;render();}} break;
+    case 'saleEditPay': if(view.saleEdit){var sep=el.getAttribute('data-v');if(SALE_PAYS.indexOf(payKey(sep))>=0){view.saleEdit.pay=salePayCanon(sep);render();}} break;
     case 'saleEditAddAg': saleEditAddAg(); break;
     case 'saleEditCommReset': saleEditCommReset(); break;
     case 'saleCommReset': saleCommReset(); break;
@@ -20207,8 +20299,8 @@ function onClick(e){
     case 'bulkApply': bulkApply(); break;
     case 'pay': setPay(el.getAttribute('data-form'),el.getAttribute('data-pay')); break;
     case 'saleSplit': saleSplitToggle(); break;
-    case 'saleEditSplit': if(view.saleEdit&&!view.saleEdit.daily){var sesd=view.saleEdit;sesd.split=!sesd.split;if(sesd.split){sesd.paySplit=sesd.paySplit||salePayBlank();if(saleSplitTotal(sesd.paySplit)<=0){sesd.paySplit=salePayBlank();sesd.paySplit[SALE_PAYS.indexOf(sesd.pay)>=0?sesd.pay:'카드']=Number(digits(sesd.total))||0;}}else{var sesps=sesd.paySplit||{};if(saleSplitTotal(sesps)>0)sesd.pay=saleSplitPrimary(sesps);}render();} break;
-    case 'pConfirmSplit': if(view.pconfirm){var pcs=view.pconfirm;pcs.split=!pcs.split;if(pcs.split){pcs.paySplit=pcs.paySplit||salePayBlank();if(saleSplitTotal(pcs.paySplit)<=0){pcs.paySplit=salePayBlank();pcs.paySplit[SALE_PAYS.indexOf(pcs.pay)>=0?pcs.pay:'카드']=Number(digits(pcs.total))||0;}}else{var pcps=pcs.paySplit||{};if(saleSplitTotal(pcps)>0)pcs.pay=saleSplitPrimary(pcps);}render();} break;
+    case 'saleEditSplit': if(view.saleEdit&&!view.saleEdit.daily){var sesd=view.saleEdit;sesd.split=!sesd.split;if(sesd.split){sesd.paySplit=sesd.paySplit||salePayBlank();if(saleSplitTotal(sesd.paySplit)<=0){sesd.paySplit=salePayBlank();sesd.paySplit[salePayCanon(sesd.pay)]=Number(digits(sesd.total))||0;}}else{var sesps=sesd.paySplit||{};if(saleSplitTotal(sesps)>0)sesd.pay=saleSplitPrimary(sesps);}render();} break;
+    case 'pConfirmSplit': if(view.pconfirm){var pcs=view.pconfirm;pcs.split=!pcs.split;if(pcs.split){pcs.paySplit=pcs.paySplit||salePayBlank();if(saleSplitTotal(pcs.paySplit)<=0){pcs.paySplit=salePayBlank();pcs.paySplit[salePayCanon(pcs.pay)]=Number(digits(pcs.total))||0;}}else{var pcps=pcs.paySplit||{};if(saleSplitTotal(pcps)>0)pcs.pay=saleSplitPrimary(pcps);}render();} break;
     case 'cat': setCat(el.getAttribute('data-cat')); break;
     case 'addProc': addProc(code); break;
     case 'qtyInc': changeQty(Number(el.getAttribute('data-i')),1); break;
@@ -20397,7 +20489,7 @@ function onClick(e){
     case 'nStockFilter': if(view.nurse){view.nurse.stockF=el.getAttribute('data-v')==='low'?'low':'all';render();} break;
     case 'pConfirmOpen': pConfirmOpen(id); break;
     case 'pConfirmCancel': pConfirmCancel(); break;
-    case 'pConfirmPay': if(view.pconfirm){var pcpay=el.getAttribute('data-v');if(SALE_PAYS.indexOf(pcpay)>=0){view.pconfirm.pay=pcpay;render();}} break;
+    case 'pConfirmPay': if(view.pconfirm){var pcpay=el.getAttribute('data-v');if(SALE_PAYS.indexOf(payKey(pcpay))>=0){view.pconfirm.pay=salePayCanon(pcpay);render();}} break;
     case 'pConfirmRateReset': if(view.pconfirm){var pcag=agencyOf(view.pconfirm.agencyId);view.pconfirm.commRate=String(clamp(Number(pcag&&pcag.rate)||0,0,30));render();} break;
     case 'pConfirmSave': pConfirmSave(); break;
     default: break;
@@ -21183,9 +21275,8 @@ function setPeriod(p){
   render();
 }
 function setPay(form,pay){
-  if((form==='sale'?SALE_PAYS:PAYS).indexOf(pay)<0)return;
-  if(form==='sale'){syncSaleDateFromDom();view.form.sale.pay=pay;}
-  else view.form.exp.pay=pay;
+  if(form==='sale'){var pk=payKey(pay);if(SALE_PAYS.indexOf(pk)<0)return;syncSaleDateFromDom();view.form.sale.pay=pk;}
+  else{if(PAYS.indexOf(pay)<0)return;view.form.exp.pay=pay;}
   render();
 }
 function setCat(c){

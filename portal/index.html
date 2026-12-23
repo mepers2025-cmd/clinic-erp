@@ -1180,7 +1180,7 @@ function marginTopCardHTML(list, title){
     }
     h += '</div>';
   }
-  h += '<p class="card-note">원가 미입력·원가 미관리 등으로 마진율이 100%인 시술은 제외했습니다. 재료원가는 표준단가 기준 추정치이며 커미션·카드수수료는 시술별로 배분하지 않았습니다.</p>';
+  h += '<p class="card-note">원가 미입력·원가 미관리 등으로 마진율이 100%인 시술은 제외했습니다. 재료원가는 표준단가 기준 추정치이며 커미션·결제수수료는 시술별로 배분하지 않았습니다.</p>';
   h += '</section>';
   return h;
 }
@@ -1803,6 +1803,24 @@ function ordersSectionHTML(title){
   return h;
 }
 
+/* ---------- 결제수단 라벨·호환 — 기존 payload '카드'는 국내카드로 표시·집계, '국내카드' 키도 같은 키로 합침 ---------- */
+var PORTAL_PAY_ORDER = ['카드','해외카드','알리페이','위챗페이','예약금','현금','계좌이체'];
+function portalPayKey(k){ var s = String(k == null ? '' : k); return s === '국내카드' ? '카드' : s; }
+function portalPayLabel(k){ var c = portalPayKey(k); return c === '카드' ? '국내카드' : c; }
+function portalPayNorm(pay){
+  var o = {}, i;
+  for (i = 0; i < PORTAL_PAY_ORDER.length; i++) o[PORTAL_PAY_ORDER[i]] = 0;
+  if (pay && typeof pay === 'object') {
+    for (var k in pay) {
+      if (!Object.prototype.hasOwnProperty.call(pay, k)) continue;
+      var kk = portalPayKey(k);
+      if (o[kk] == null) o[kk] = 0;
+      o[kk] += Number(pay[k]) || 0;
+    }
+  }
+  return o;
+}
+
 /* ---------- daily view ---------- */
 function dailyViewHTML(){
   var date = state.dailyDate || latestDailyDate();
@@ -1817,12 +1835,14 @@ function dailyViewHTML(){
   for (var i = 0; i < ts.length; i++) { if (transferActionable(ts[i])) pends++; else if (isTransferHeld(ts[i]) || isTransferRejected(ts[i])) tRev++; }
   var iss = issuesOfDate(d.date);
 
-  var hs0 = [['카드', won(d.pay['카드'] || 0)]];
-  var exPay0 = (Number(d.pay['알리페이']) || 0) + (Number(d.pay['위챗페이']) || 0);
+  var pn0 = portalPayNorm(d.pay);
+  var hs0 = [['국내카드', won(pn0['카드'] || 0)]];
+  if ((Number(pn0['해외카드']) || 0) > 0) hs0.push(['해외카드', won(pn0['해외카드'])]);
+  var exPay0 = (Number(pn0['알리페이']) || 0) + (Number(pn0['위챗페이']) || 0);
   if (exPay0 > 0) hs0.push(['알리페이·위챗페이', won(exPay0)]);
-  if ((Number(d.pay['예약금']) || 0) > 0) hs0.push(['예약금 차감', won(Number(d.pay['예약금']) || 0)]);
+  if ((Number(pn0['예약금']) || 0) > 0) hs0.push(['예약금 차감', won(Number(pn0['예약금']) || 0)]);
   hs0.push(['에이전시 유입', d.agencyCount + '건 · ' + won(d.agencyAmount)]);
-  hs0.push(['카드수수료', won(d.fee)]);
+  hs0.push(['결제수수료', won(d.fee)]);
   h += heroHTML('일간 매출 · ' + d.label + ' (' + d.weekday + ')',
     d.total, '원',
     '방문 ' + d.count + '건 · 객단가 ' + won(d.avg),
@@ -1849,7 +1869,7 @@ function dailyViewHTML(){
   }
   h += '<div class="sub-h">일간 손익 (추정)</div>';
   h += '<div class="kv"><span>재료원가 (추정)</span><b>' + won(d.estCost || 0) + '</b></div>';
-  h += '<div class="kv quiet"><span>카드수수료</span><b>' + won(d.fee || 0) + '</b></div>';
+  h += '<div class="kv quiet"><span>결제수수료</span><b>' + won(d.fee || 0) + '</b></div>';
   h += '<div class="kv quiet"><span>에이전시 커미션</span><b>' + won(d.commission || 0) + '</b></div>';
   h += '<div class="kv"><span>지출</span><b>' + won(d.expenseTotal || 0) + '</b></div>';
   h += '<div class="kv quiet"><span>고정비 (일할)</span><b>' + won(d.fixed || 0) + '</b></div>';
@@ -1954,7 +1974,7 @@ function weeklyViewHTML(){
       ['방문', w.totals.cnt + '건'],
       ['재료원가 (추정)', won(w.totals.estCost)],
       ['에이전시 커미션', won(w.totals.commission)],
-      ['카드수수료', won(w.totals.fee)]
+      ['결제수수료', won(w.totals.fee)]
     ]);
 
   // 매출 vs 지출 추이
@@ -2071,14 +2091,14 @@ function monthlyViewHTML(){
        '<i style="width:' + share(pnl.fee) + '%;background:#0EA5A4"></i>' +
        '</div>';
   h += '<div class="pl-row"><span>재료원가 <small>추정</small></span><b>' + won(pnl.mat) + '<small>' + pct(share(pnl.mat)) + '</small></b></div>';
-  h += '<div class="pl-row"><span>카드수수료</span><b>' + won(pnl.fee) + '<small>' + pct(share(pnl.fee)) + '</small></b></div>';
+  h += '<div class="pl-row"><span>결제수수료</span><b>' + won(pnl.fee) + '<small>' + pct(share(pnl.fee)) + '</small></b></div>';
   h += '<div class="pl-row"><span>에이전시 커미션</span><b>' + won(pnl.commission) + '<small>' + pct(share(pnl.commission)) + '</small></b></div>';
   h += '<div class="pl-row"><span>지출 <small>현금 기준</small></span><b>' + won(pnl.exp) + '<small>' + pct(share(pnl.exp)) + '</small></b></div>';
   h += '<div class="pl-row"><span>고정비 <small>일할</small></span><b>' + won(pnl.fixed) + '</b></div>';
   h += '<div class="pl-row is-net"><span>예상 순이익</span><b class="' + (pnl.net < 0 ? 'neg' : '') + '">' + won(pnl.net) + '</b></div>';
   h += '<div class="pl-row"><span>마진율</span><b class="' + (pnl.net < 0 ? 'neg' : '') + '">' + pct(pnl.rate) + '</b></div>';
   h += '</div>';
-  h += '<p class="card-note">순이익 = 매출 − 재료원가(추정) − 카드수수료 − 에이전시 커미션 − 지출(현금 기준) − 고정비(일할). 변동원가 차감 후 공헌이익은 ' + won(contrib) + ' (' + pct(contrib / rev * 100) + ')입니다.</p>';
+  h += '<p class="card-note">순이익 = 매출 − 재료원가(추정) − 결제수수료 − 에이전시 커미션 − 지출(현금 기준) − 고정비(일할). 변동원가 차감 후 공헌이익은 ' + won(contrib) + ' (' + pct(contrib / rev * 100) + ')입니다.</p>';
   h += '<div class="sec-title">지출 분류</div>';
   for (var c = 0; c < m.expCats.length; c++) {
     h += '<div class="kv quiet"><span>' + esc(m.expCats[c].name) + '</span><b>' + won(m.expCats[c].amount) + '</b></div>';
@@ -3006,16 +3026,16 @@ function mapFixedDue(fd){
   return { window: Number(fd.window) || 3, basis: fd.basis || '', count: items.length, total: Number(fd.total) || 0, items: items };
 }
 function dailyPayRowsHTML(d){
-  var pay = (d && d.pay) || {};
-  var order = ['카드','현금','계좌이체','알리페이','위챗페이','예약금'];
+  var pay = portalPayNorm((d && d.pay) || {});
+  var order = PORTAL_PAY_ORDER;
   var out = '', i, k;
   for (i = 0; i < order.length; i++) {
     k = order[i]; var v = Number(pay[k]) || 0;
-    if (i < 3 || v > 0) out += '<div class="kv' + (k === '카드' ? '' : ' quiet') + '"><span>' + esc(k) + '</span><b>' + won(v) + '</b></div>';
+    if (k === '카드' || k === '현금' || k === '계좌이체' || v > 0) out += '<div class="kv' + (k === '카드' ? '' : ' quiet') + '"><span>' + esc(portalPayLabel(k)) + '</span><b>' + won(v) + '</b></div>';
   }
   for (k in pay) {
     if (Object.prototype.hasOwnProperty.call(pay, k) && order.indexOf(k) < 0 && Number(pay[k]))
-      out += '<div class="kv quiet"><span>' + esc(k) + '</span><b>' + won(Number(pay[k])) + '</b></div>';
+      out += '<div class="kv quiet"><span>' + esc(portalPayLabel(k)) + '</span><b>' + won(Number(pay[k])) + '</b></div>';
   }
   return out;
 }
@@ -3036,10 +3056,7 @@ function mapReportToDaily(rep){
   return {
     date: date, label: (dt.getMonth() + 1) + '/' + dt.getDate(), weekday: WEEKDAY_KO[dt.getDay()],
     total: rev, count: cnt, avg: Number(s.avg) || (cnt > 0 ? Math.round(rev / cnt) : 0),
-    pay: (function(){ var o = {}, ord = ['카드','현금','계좌이체','알리페이','위챗페이','예약금'], j;
-      for (j = 0; j < ord.length; j++) o[ord[j]] = Number(pay[ord[j]]) || 0;
-      for (var kk in pay) if (Object.prototype.hasOwnProperty.call(pay, kk) && o[kk] == null) o[kk] = Number(pay[kk]) || 0;
-      return o; })(),
+    pay: portalPayNorm(pay),
     fee: Number(s.fee) || 0, commission: Number(s.comm) || 0,
     agencyCount: ac, agencyAmount: aa, agencies: ags, topProcedures: procs,
     expenseTotal: Number((p.expenses || {}).total) || 0, estCost: Number(s.mat) || 0,
