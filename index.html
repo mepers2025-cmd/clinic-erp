@@ -17351,7 +17351,58 @@ function parseTimeCell(cell){
     var d=m[1],hh=Number(d.slice(0,d.length-2)),mm=Number(d.slice(-2));
     if(hh<24&&mm<60)return pad2(hh)+':'+pad2(mm);
   }
+  /* 엑셀(.xlsx) 시각 셀은 하루(1440분)=1.0 기준 소수로 저장된다
+     · 0 <= n < 1 : 시각만 (예: 0.42710648 → 10:15, 0.86390046 → 20:44)
+     · 20000 < n < 60000 이고 소수부가 있으면 : 날짜 시리얼 + 시각 → 소수부만 시각으로 (예: 46006.81579861 → 19:35)
+     정수/시각 표기(0930 · 1830 · 9:30)는 위에서 이미 처리되며, 소수점이 있는 실수만 엑셀 시각 소수로 본다. */
+  if(s.indexOf('.')>=0&&/^\d+(?:\.\d+)?$/.test(s)){
+    var n=Number(s);
+    if(isFinite(n)&&n>=0){
+      var frac=-1;
+      if(n<1)frac=n;
+      else if(n>20000&&n<60000&&(n%1)>0)frac=n%1;
+      if(frac>=0){
+        var mins=Math.round(frac*1440);
+        if(mins>=1440)mins=mins%1440;
+        if(mins<0)mins=0;
+        return pad2(Math.floor(mins/60))+':'+pad2(mins%60);
+      }
+    }
+  }
   return null;
+}
+/* 근태 미리보기 시각 칸 값 — 엑셀 시각 소수는 HH:MM 으로 바꾸고, 해석할 수 없으면 원문을 남겨 직접 고칠 수 있게 둔다 */
+function aiAttTimeVal(raw){
+  var tm=parseTimeCell(raw);
+  if(tm)return tm;
+  return String(raw==null?'':raw).trim().slice(0,10);
+}
+/* 근태 시간(h) 입력값 — 수동조정은 부호(±) 허용, 보상휴가 사용은 0 이상만 */
+function aiAttHoursVal(v,allowNeg){
+  var s=String(v==null?'':v).trim().replace(/\s+/g,'').replace(/시간$/,'').replace(/h$/i,'').replace(/^\+/,'');
+  if(!s||s==='-'||s==='.'||s==='±')return 0;
+  var n=Number(s);
+  if(!isFinite(n)){
+    var mm=/-?\d+(?:\.\d+)?/.exec(String(v==null?'':v));
+    n=mm?Number(mm[0]):NaN;
+  }
+  if(!isFinite(n))return 0;
+  if(!allowNeg&&n<0)return 0;
+  if(Math.abs(n)>720)return 0;
+  return Math.round(n*100)/100;
+}
+/* 기준 퇴근(stdEndMin — 반차·보상휴가 휴가 차감 반영) 대비, 이 행에 입력한 보상휴가 사용(h)까지 빼고 얼마나 일찍 퇴근했는지(분) */
+function aiAttEarlyMinOf(s,r,rec){
+  if(!s)return 0;
+  var inM=toMin(rec&&rec.in),outM=toMin(rec&&rec.out);
+  if(outM==null)return 0;
+  var end=stdEndMin(s,String((rec&&rec.date)||(r&&r.date)||'').slice(0,10));
+  if(end==null)return 0;
+  var useH=aiAttHoursVal(r&&r.useHours,false);
+  if(useH>0)end=Math.max(0,end-Math.round(useH*60));
+  if(inM!=null&&outM<=inM)outM+=1440;
+  var d=end-outM;
+  return d>0?Math.round(d):0;
 }
 function matchStaff(name){
   var n=String(name||'').trim();
@@ -18006,6 +18057,7 @@ var AI_GEMINI_SCHEMA={
   type:'OBJECT',
   properties:{
     vendorName:{type:'STRING'},
+    totalAmount:{type:'NUMBER'},
     items:{
       type:'ARRAY',
       items:{
@@ -18016,6 +18068,8 @@ var AI_GEMINI_SCHEMA={
           matchedMaterialId:{type:'STRING'},
           qty:{type:'NUMBER'},
           boxUnitHint:{type:'NUMBER'},
+          supplyAmount:{type:'NUMBER'},
+          vatAmount:{type:'NUMBER'},
           unitPrice:{type:'NUMBER'},
           amount:{type:'NUMBER'},
           txType:{type:'STRING',enum:['purchase','payment','return','expense']},
@@ -18231,6 +18285,8 @@ var AI_AUTO_ITEM_PROPS={
   matchedMaterialId:{type:'STRING'},
   qty:{type:'NUMBER'},
   boxUnitHint:{type:'NUMBER'},
+  supplyAmount:{type:'NUMBER'},
+  vatAmount:{type:'NUMBER'},
   unitPrice:{type:'NUMBER'},
   amount:{type:'NUMBER'},
   txType:{type:'STRING',enum:['purchase','payment','return','expense']},
@@ -18266,6 +18322,7 @@ var AI_AUTO_GEMINI_SCHEMA={
   properties:{
     dataType:{type:'STRING',enum:['purchase','expense','sale','material','procedure','vendor','attendance']},
     vendorName:{type:'STRING'},
+    totalAmount:{type:'NUMBER'},
     items:{type:'ARRAY',items:{type:'OBJECT',properties:AI_AUTO_ITEM_PROPS}}
   },
   required:['dataType','items']
@@ -19515,6 +19572,8 @@ function aiBuildPreview(){
       if(!(unitPrice>0)&&amt>0&&qty>0)unitPrice=Math.round(amt/qty);
     }
     if(!(amt>0)&&unitPrice>0)amt=Math.round(qty*unitPrice);
+    var fxP=aiPurchaseFixUnitPrice(qty,unitPrice,amt);
+    unitPrice=fxP.unitPrice;amt=fxP.amount;
     if(amtRaw&&aiNum(amtRaw)<0&&tx==='purchase')tx='return';
     if(tx==='purchase'&&!matCode&&itemRaw){matCode='__new__';matHow='new';matScore=0;}
     out.push({
@@ -19798,6 +19857,19 @@ function aiAttRecord(r){
     rec.otHours=Math.round(otReq/60*100)/100;
     otMin=otMinutes(rec);
   }
+  /* 보상휴가 사용(h) — 입력하면 useHours 로 저장되어 사용 집계(hrSummary·월별 정산·포털)에 바로 잡힌다 */
+  var useH=aiAttHoursVal(r.useHours,false);
+  if(useH>0)rec.useHours=useH;
+  /* 수동조정(h) — 자동 계산된 시간외(휴가 모드면 보상휴가 발생)에 ±h 를 더해 확정 otHours 로 저장하고 adjHours 도 보존 */
+  var adjH=aiAttHoursVal(r.adjHours,true);
+  if(adjH){
+    var baseH=(mode==='휴가')?compAccruedHours(otMin):Math.round(otMin/60*100)/100;
+    var adjAcc=Math.round((baseH+adjH)*100)/100;
+    if(adjAcc<0)adjAcc=0;
+    rec.otHours=adjAcc;
+    rec.adjHours=adjH;
+    otMin=otMinutes(rec);
+  }
   return {rec:rec,otMin:otMin,staff:s};
 }
 /* 📅 근태·OT 미리보기 — 직원명·근무일자·출근·퇴근·시간외 */
@@ -19835,11 +19907,13 @@ function aiBuildAttPreview(){
     if(memoRaw)noteParts.push(memoRaw);
     if(lateRaw)noteParts.push(lateRaw);
     var row={sel:!!staffId,selManual:false,kind:'attendance',staffId:staffId,staffName:hit?hit.name:nameRaw,staffHow:hit?hit.how:'none',
-      date:date,inTime:String(inRaw||'').slice(0,10),outTime:String(outRaw||'').slice(0,10),ot:String(otRaw||'').slice(0,20),
+      date:date,inTime:aiAttTimeVal(inRaw),outTime:aiAttTimeVal(outRaw),ot:String(otRaw||'').slice(0,20),
+      adjHours:'',useHours:'',
       lateEarly:lateRaw.slice(0,20),note:noteParts.join(' · ').slice(0,60),
-      otMin:0,future:false,dup:false,dupInfo:''};
+      otMin:0,earlyMin:0,future:false,dup:false,dupInfo:''};
     var calc=staffId?aiAttRecord(row):null;
     row.otMin=calc?calc.otMin:0;
+    row.earlyMin=calc?aiAttEarlyMinOf(calc.staff,row,calc.rec):0;
     row.effIn=calc?calc.rec.in:'';
     row.effOut=calc?calc.rec.out:'';
     row.otExplicit=!!(calc&&calc.rec.otHours!=null);
@@ -19859,16 +19933,18 @@ function aiAttStatusCellHTML(r){
   if(r.dup)return '<span class="badge warn">🔁 이미 등록됨</span><small class="ai-dup-info">'+esc(r.dupInfo||'')+'</small>';
   if(r.future)return '<span class="badge warn">미래 날짜</span>';
   if(!r.otMin&&!r.inTime&&!r.outTime)return '<span class="badge warn">시간 없음</span>';
+  var early=Number(r.earlyMin)||0;
+  if(!(Number(r.otMin)>0)&&early>=10)return '<span class="badge warn" title="기준 퇴근보다 '+esc(hhmm(early))+' 빠릅니다 · 보상휴가 사용(h)이나 수동조정(h)으로 반영할 수 있습니다">조기퇴근 −'+esc(hhmm(early))+'</span>';
   return '<span class="badge ok">'+(r.otExplicit?'OT 확정 ':'시간외 ')+hhmm(r.otMin)+'</span>';
 }
 function aiAttPreviewCardHTML(a){
   var rows=a.preview||[];
   var sum=aiPreviewSum(rows);
   var h='<div class="card" id="aiPreviewCard"><div class="card-h"><b>3. 등록 전 미리보기 · 📅 근태·OT</b><span class="cnt" id="aiSum">'+aiSumText(sum,'attendance')+'</span></div>'
-   +'<div class="ai-actions" style="margin:0 0 8px"><span class="note" style="flex:1 1 auto">직원명은 ERP 직원과 자동 매칭됩니다(미매칭 행은 직원을 직접 골라 주세요). 퇴근시간이 없고 시간외만 적힌 행은 직원 기준 퇴근시간 + 시간외(절사 '+aiOtUnitMin()+'분)로 환산합니다. 같은 직원·같은 날짜 근태가 이미 있으면 🔁 이미 등록됨으로 체크가 풀리고, 직접 체크하면 그 기록을 덮어씁니다.</span></div>'
+   +'<div class="ai-actions" style="margin:0 0 8px"><span class="note" style="flex:1 1 auto">직원명은 ERP 직원과 자동 매칭됩니다(미매칭 행은 직원을 직접 골라 주세요). 퇴근시간이 없고 시간외만 적힌 행은 직원 기준 퇴근시간 + 시간외(절사 '+aiOtUnitMin()+'분)로 환산합니다. 기준 퇴근보다 10분 이상 일찍 퇴근하면 <b>조기퇴근</b>으로 표시하며, <b>사용(h)</b>에 보상휴가 사용 시간을, <b>수동조정(h)</b>에 시간외 가감(±h)을 넣으면 보상휴가 적립·사용 집계에 반영됩니다. 같은 직원·같은 날짜 근태가 이미 있으면 🔁 이미 등록됨으로 체크가 풀리고, 직접 체크하면 그 기록을 덮어씁니다.</span></div>'
    +'<div class="wz-scroll"><table class="wz-t ai-t"><thead><tr>'
    +'<th title="전체 선택/해제"><button type="button" class="mini" data-act="aiSelAll" data-v="1" title="전체 선택">✓</button> <button type="button" class="mini" data-act="aiSelAll" data-v="0" title="전체 해제">✕</button></th>'
-   +'<th>직원</th><th>근무일자</th><th>출근</th><th>퇴근</th><th>시간외 (OT)</th><th>지각·조퇴</th><th>메모</th><th>상태</th>'
+   +'<th>직원</th><th>근무일자</th><th>출근</th><th>퇴근</th><th>시간외 (OT)</th><th title="자동 계산된 시간외에 더하는 수동 조정 시간(h) · 음수 가능">수동조정(h)</th><th title="보상휴가 사용 시간(h) · 사용 집계에 반영">사용(h)</th><th>지각·조퇴</th><th>메모</th><th>상태</th>'
    +'</tr></thead><tbody>';
   var staffOpts=function(cur){
     var o='<option value=""'+(cur?'':' selected')+'>— 직원 선택 —</option>';
@@ -19884,7 +19960,9 @@ function aiAttPreviewCardHTML(a){
      +'<td><input type="date" class="ai-in ai-date" data-aif="date" data-airow="'+i+'" max="'+esc(todayStr())+'" value="'+esc(r.date||'')+'"></td>'
      +'<td><input type="text" class="ai-in" data-aif="inTime" data-airow="'+i+'" value="'+esc(r.inTime||'')+'" placeholder="09:30" aria-label="출근">'+(r.effIn&&r.effIn!==r.inTime?'<div class="ai-boxhint">→ '+esc(r.effIn)+'</div>':'')+'</td>'
      +'<td><input type="text" class="ai-in" data-aif="outTime" data-airow="'+i+'" value="'+esc(r.outTime||'')+'" placeholder="18:30" aria-label="퇴근">'+(r.effOut&&r.effOut!==r.outTime?'<div class="ai-boxhint">→ '+esc(r.effOut)+'</div>':'')+'</td>'
-     +'<td><input type="text" class="ai-in ai-num" data-aif="ot" data-airow="'+i+'" value="'+esc(r.ot||'')+'" placeholder="1.5h · 90분" aria-label="시간외">'+(r.otMin?'<div class="ai-boxhint">'+hhmm(r.otMin)+'</div>':(r.otCut?'<div class="ai-boxhint warn">절사 후 0분</div>':''))+'</td>'
+     +'<td><input type="text" class="ai-in ai-num" data-aif="ot" data-airow="'+i+'" value="'+esc(r.ot||'')+'" placeholder="자동" aria-label="시간외">'+(r.otMin?'<div class="ai-boxhint">'+hhmm(r.otMin)+'</div>':(r.otCut?'<div class="ai-boxhint warn">절사 후 0분</div>':''))+'</td>'
+     +'<td><input type="text" class="ai-in ai-num" inputmode="decimal" data-aif="adjHours" data-airow="'+i+'" value="'+esc(r.adjHours||'')+'" aria-label="수동조정(h)" title="자동 계산된 시간외에 더하는 수동 조정 시간(h) · 음수 가능"></td>'
+     +'<td><input type="text" class="ai-in ai-num" inputmode="decimal" data-aif="useHours" data-airow="'+i+'" value="'+esc(r.useHours||'')+'" aria-label="보상휴가 사용(h)" title="보상휴가 사용 시간(h) · 사용 집계에 반영"></td>'
      +'<td><input type="text" class="ai-in" data-aif="lateEarly" data-airow="'+i+'" value="'+esc(r.lateEarly||'')+'" aria-label="지각·조퇴"></td>'
      +'<td><input type="text" class="ai-in" data-aif="note" data-airow="'+i+'" value="'+esc(r.note||'')+'" aria-label="메모"></td>'
      +'<td>'+aiAttStatusCellHTML(r)+'</td>'
@@ -19906,6 +19984,7 @@ function aiAttRefreshRow(r){
   if(s)r.staffName=s.name;
   var calc=s?aiAttRecord(r):null;
   r.otMin=calc?calc.otMin:0;
+  r.earlyMin=calc?aiAttEarlyMinOf(s,r,calc.rec):0;
   r.effIn=calc?calc.rec.in:'';
   r.effOut=calc?calc.rec.out:'';
   r.otExplicit=!!(calc&&calc.rec.otHours!=null);
@@ -19938,7 +20017,9 @@ function aiApplyAttSelected(){
     if(ex){
       ex.in=rec.in;ex.out=rec.out;ex.note=rec.note;ex.edited=true;
       if(rec.otHours!=null)ex.otHours=rec.otHours;else delete ex.otHours;
-      delete ex.useHours;delete ex.adjHours;delete ex.useRawHours;delete ex.useBonusHours;delete ex.manualAdj;delete ex.manualMemo;
+      if(rec.useHours!=null)ex.useHours=rec.useHours;else delete ex.useHours;
+      if(rec.adjHours!=null)ex.adjHours=rec.adjHours;else delete ex.adjHours;
+      delete ex.useRawHours;delete ex.useBonusHours;delete ex.manualAdj;delete ex.manualMemo;
       res.upd++;
     }else{
       db.attendance.push(rec);
@@ -20519,9 +20600,11 @@ function aiFieldChange(t){
     if(f==='sel'){r.sel=!!t.checked;r.selManual=true;aiRefreshSum();renderAiPanel();}
     else if(f==='staffId'){r.staffId=String(v||'');aiAttRefreshRow(r);renderAiPanel();}
     else if(f==='date'){r.date=String(v||'').slice(0,10);aiAttRefreshRow(r);renderAiPanel();}
-    else if(f==='inTime'){r.inTime=String(v||'').slice(0,10);aiAttRefreshRow(r);renderAiPanel();}
-    else if(f==='outTime'){r.outTime=String(v||'').slice(0,10);aiAttRefreshRow(r);renderAiPanel();}
+    else if(f==='inTime'){r.inTime=aiAttTimeVal(v);aiAttRefreshRow(r);renderAiPanel();}
+    else if(f==='outTime'){r.outTime=aiAttTimeVal(v);aiAttRefreshRow(r);renderAiPanel();}
     else if(f==='ot'){r.ot=String(v||'').slice(0,20);aiAttRefreshRow(r);renderAiPanel();}
+    else if(f==='adjHours'){r.adjHours=String(v||'').slice(0,12);aiAttRefreshRow(r);renderAiPanel();}
+    else if(f==='useHours'){r.useHours=String(v||'').slice(0,12);aiAttRefreshRow(r);renderAiPanel();}
     else if(f==='lateEarly'){r.lateEarly=String(v||'').slice(0,20);renderAiPanel();}
     else if(f==='note'){r.note=String(v||'').slice(0,60);renderAiPanel();}
     return;
@@ -20621,9 +20704,10 @@ function aiBuildPromptText(kindLabel){
    +'2) 각 줄의 rawName은 문서에 적힌 품목명 원문 그대로, matchedMaterialId에는 아래 ERP 품목 목록에서 가장 비슷한 품목 code를 적으세요. 정확히 같은 품목이 없으면 빈 문자열 ""로 두세요.\n'
    +'3) date는 YYYY-MM-DD 형식으로 정규화하세요. 연도가 없으면 오늘('+todayStr()+') 또는 문서 상단의 날짜·연도를 근거로 추정하고, 미래 날짜가 되면 전년도로 보정하세요.\n'
    +'4) qty는 문서에 적힌 단위 그대로의 수량 숫자입니다. 수량이 "박스" 단위로 적혀 있고 1박스당 개수를 알 수 있으면 boxUnitHint에 1박스당 개수를 적고, 아니면 0을 적으세요.\n'
-   +'5) unitPrice는 문서에 적힌 수량 단위당 단가(박스 단가면 박스당 단가), amount는 그 줄의 합계 금액입니다. 숫자만 적으세요.\n'
-   +'6) txType은 다음 중 하나: 외상 매입/발주·입고 = purchase, 즉시결제/현장결제/현금·카드 즉시 지출 = expense, 대금결제/입금/카드결제/계좌이체 = payment, 반품/환불 = return.\n'
-   +'7) note에는 메모·비고·결제수단 등 참고 문구를 적으세요. 합계·소계 행은 제외하세요.\n'
+   +'5) 한국 거래명세서(이카운트 Ecount·국세청 등)는 행마다 단가·공급가액(VAT 별도)과 부가세가 분리되어 있고 하단에 합계금액(VAT 포함)이 있습니다. amount는 반드시 부가세(VAT) 포함 총액(공급가액 + 부가세 — 예: 750,000 + 75,000 = 825,000)으로 적으세요. unitPrice는 부가세 포함 1단위(수량 1개·1box) 단가(amount ÷ qty — 예: 825,000 ÷ 5 = 165,000)로 적으세요. 문서에 공급가액·부가세만 있으면 supplyAmount=공급가액, vatAmount=부가세로 적고, amount=공급가액+부가세, unitPrice=amount÷qty로 계산하세요.\n'
+   +'6) 문서 상단·하단의 합계금액(예: ₩825,000)과 각 행 amount의 합이 일치하는지 검산하고, totalAmount에 문서의 합계금액(VAT 포함)을 적으세요. 합계·소계 행은 items에서 제외하세요.\n'
+   +'7) txType은 다음 중 하나: 외상 매입/발주·입고 = purchase, 즉시결제/현장결제/현금·카드 즉시 지출 = expense, 대금결제/입금/카드결제/계좌이체 = payment, 반품/환불 = return.\n'
+   +'8) note에는 메모·비고·결제수단 등 참고 문구를 적으세요.\n'
    +'\n'+aiBuildContextText();
 }
 function aiBuildClassifyPromptText(kindLabel){
@@ -20632,7 +20716,8 @@ function aiBuildClassifyPromptText(kindLabel){
 function aiBuildAutoPrompt(kindLabel){
   return '당신은 피부과 병원의 경리 ERP 입력 도우미입니다. 먼저 첨부된 '+kindLabel+'이(가) 아래 7종 중 어떤 데이터인지 판별해 dataType에 하나만 적고, 그 종류의 항목만 items에 JSON으로 빠짐없이 추출하세요.\n'
    +'데이터 종류(dataType):\n'
-   +'1) purchase — 거래처 매입 명세서·세금계산서·발주서. items: date, rawName(품명 원문), matchedMaterialId(ERP 품목 code 또는 ""), qty, boxUnitHint(1박스당 개수, 없으면 0), unitPrice, amount, txType(purchase|payment|return|expense), note\n'
+   +'1) purchase — 거래처 매입 명세서·세금계산서·발주서(이카운트 Ecount 포함). totalAmount(문서 합계금액·VAT 포함), items: date, rawName(품명 원문), matchedMaterialId(ERP 품목 code 또는 ""), qty, boxUnitHint(1박스당 개수, 없으면 0), supplyAmount(공급가액·VAT 별도, 없으면 0), vatAmount(부가세, 없으면 0), unitPrice(부가세 포함 1단위 단가=amount÷qty), amount(부가세 포함 총액=공급가액+부가세), txType(purchase|payment|return|expense), note\n'
+   +'   · purchase 금액 규칙: 한국 거래명세서는 행마다 단가·공급가액(VAT 별도)과 부가세가 분리되어 있습니다. amount는 반드시 부가세(VAT) 포함 총액(공급가액+부가세 — 예: 750,000+75,000=825,000), unitPrice는 부가세 포함 1단위 단가(amount÷qty — 예: 825,000÷5=165,000)로 적고, 각 행 amount의 합이 문서 합계금액(예: ₩825,000)과 맞는지 검산하세요.\n'
    +'2) expense — 카드 이용내역서·통장 출금·쿠팡 구매목록·영수증·세금계산서 지출. items: date, vendor(가맹점/상호), desc(내역), amount, category('+EXP_CATS.join(' / ')+' 중 하나), payMethod(카드/계좌이체/현금), note\n'
    +'3) sale — EMR/차트 매출·카드사/단말기 매출표·이체입금 내역. items: date, chartNo, patientName, procName(ERP 시술명 또는 ""), qty, payMethod(국내카드/해외카드/알리페이/위챗페이/예약금/현금/계좌이체), amount, note\n'
    +'4) material — 품목·재고 목록. items: name(품목명), spec(규격/단위 예: 100샷/50U/개), category, stock(현재고), safe(안전재고), price(최근매입가 1단위 VAT 포함), vendorName(거래처명)\n'
@@ -20680,6 +20765,36 @@ function aiBuildVendorPrompt(kindLabel){
    +'3) bizNo는 사업자등록번호, memo는 이메일·부서·직함·취급 제품(브랜드) 등 명함에 적힌 나머지 정보입니다(없으면 "").\n'
    +'4) unpaid는 기초 미납금(미지급 잔액, 원)이며 없으면 0이에요. 합계·소계 행은 제외하세요.\n'
    +'\n'+aiBuildContextText();
+}
+/* ---------- 거래명세서 VAT(부가세) 포함 금액·단가 보정 ----------
+   한국 거래명세서(이카운트 Ecount·국세청 등)는 단가·공급가액(VAT 별도)과 부가세가 분리되어 있다.
+   ERP 매입·지출·재고 원가는 부가세 포함 실제 금액 기준이므로 amount=공급가액+부가세, unitPrice=amount÷qty 로 맞춘다. */
+var AI_VAT_MULT=1.1;
+function aiPurchaseFixUnitPrice(qty,unitPrice,amount){
+  qty=Number(qty)||0;unitPrice=Number(unitPrice)||0;amount=Number(amount)||0;
+  if(qty>0&&amount>0&&(!(unitPrice>0)||Math.abs(qty*unitPrice-amount)>qty))unitPrice=Math.round(amount/qty);
+  return {unitPrice:unitPrice,amount:amount};
+}
+/* 문서 합계금액(totalAmount)이 행 합계의 약 1.1배면 VAT 별도 명세서로 보고 행 금액을 VAT 포함으로 일괄 보정 */
+function aiPurchaseApplyTotal(rows,totalRaw){
+  var total=Math.abs(Math.round(Number(totalRaw)||0));
+  if(!(total>0)||!rows||!rows.length)return;
+  var sum=0;
+  rows.forEach(function(r){sum+=Number(r.amount)||0;});
+  if(!(sum>0)||Math.abs(total-sum)<=Math.max(1,rows.length))return;
+  var ratio=total/sum;
+  if(!(ratio>1.08&&ratio<1.12))return;
+  var acc=0,lastOpen=-1;
+  rows.forEach(function(r,i){
+    if(r.__vatIncl){acc+=r.amount;return;}
+    r.amount=Math.round(r.amount*AI_VAT_MULT);acc+=r.amount;lastOpen=i;
+  });
+  var diff=total-acc;
+  if(diff&&lastOpen>=0&&Math.abs(diff)<=Math.max(2,rows.length*2))rows[lastOpen].amount+=diff;
+  rows.forEach(function(r){
+    var fx=aiPurchaseFixUnitPrice(r.qty,r.unitPrice,r.amount);
+    r.unitPrice=fx.unitPrice;r.amount=fx.amount;
+  });
 }
 function aiExpenseRowsFromGemini(obj,how){
   var a=aiState();obj=obj||{};
@@ -20801,10 +20916,11 @@ function aiAttRowsFromGemini(obj,how){
     var otRaw=it.otHours!=null?String(it.otHours):String(it.ot||it.overtime||'');
     var otMin=aiParseOtMinutes(otRaw);
     var row={sel:!!staffId,selManual:false,kind:'attendance',staffId:staffId,staffName:hit?hit.name:nameRaw,staffHow:hit?hit.how:'none',
-      date:date,inTime:String(it.inTime||it.in||'').trim().slice(0,10),outTime:String(it.outTime||it.out||'').trim().slice(0,10),
+      date:date,inTime:aiAttTimeVal(it.inTime||it.in||''),outTime:aiAttTimeVal(it.outTime||it.out||''),
       ot:otMin>0?String(Math.round(otMin/60*100)/100):'',
+      adjHours:it.adjHours!=null?String(it.adjHours):'',useHours:it.useHours!=null?String(it.useHours):'',
       lateEarly:'',note:String(it.note||it.memo||'').trim().slice(0,60),
-      otMin:0,future:false,dup:false,dupInfo:''};
+      otMin:0,earlyMin:0,future:false,dup:false,dupInfo:''};
     var settleG=String(it.settleType||'').trim();
     if(settleG==='휴가'||settleG==='수당')row.settle=settleG;
     if(settleG==='휴가')row.note=(row.note?row.note+' · ':'')+'보상휴가 적립';
@@ -20836,12 +20952,24 @@ function aiRowsFromGemini(obj,how){
     var qtyRaw=Number(it.qty);if(!isFinite(qtyRaw)||qtyRaw<=0)qtyRaw=1;
     var bu=Number(it.boxUnitHint);if(!isFinite(bu)||bu<=1)bu=0;
     var qty=bu>1?roundQty(qtyRaw*bu,4):roundQty(qtyRaw,4);
+    var supplyAmt=Math.abs(Number(it.supplyAmount!=null?it.supplyAmount:it.supply)||0);
+    var vatAmt=Math.abs(Number(it.vatAmount!=null?it.vatAmount:it.vat)||0);
     var amt=Math.abs(Math.round(Number(it.amount)||0));
+    var vatIncl=false;
+    /* 공급가액·부가세가 따로 잡히면(이카운트 거래명세서 등) amount를 VAT 포함 총액으로 */
+    if(supplyAmt>0&&vatAmt>0){
+      var vatTot=Math.round(supplyAmt+vatAmt);
+      if(!(amt>0)||Math.abs(amt-supplyAmt)<=1){amt=vatTot;vatIncl=true;}
+      else if(Math.abs(amt-vatTot)<=1)vatIncl=true;
+    }
     var upRaw=Math.abs(Number(it.unitPrice)||0);
     var up=0;
     if(bu>1)up=amt>0?Math.round(amt/qty):(upRaw>0?Math.round(upRaw/bu):0);
     else{up=Math.round(upRaw);if(!(up>0)&&amt>0&&qty>0)up=Math.round(amt/qty);}
     if(!(amt>0)&&up>0)amt=Math.round(qty*up);
+    /* 단가×수량≠금액(예: VAT 별도 단가 150,000×5=750,000 vs 합계 825,000) → 단가를 금액÷수량(165,000)으로 보정 */
+    var fxG=aiPurchaseFixUnitPrice(qty,up,amt);
+    up=fxG.unitPrice;amt=fxG.amount;
     var mid=String(it.matchedMaterialId||'').trim();
     var midOk=(mid&&itemOf(mid))?mid:'';
     var mh=aiMatchMaterial(rawName,rawVid);
@@ -20858,9 +20986,13 @@ function aiRowsFromGemini(obj,how){
       matCode:matCode,matScore:matScore,matHow:matHow,
       qty:qty,qtyRaw:bu>1?qtyRaw:null,boxUnit:bu,boxUnresolved:false,
       unitPrice:up,amount:amt,
-      future:!!date&&date>td
+      future:!!date&&date>td,
+      __vatIncl:vatIncl
     });
   });
+  /* 문서 합계금액(totalAmount)이 행 합계의 약 1.1배면 VAT 별도 명세서 → 행 금액을 VAT 포함으로 일괄 보정 */
+  aiPurchaseApplyTotal(out,obj.totalAmount);
+  out.forEach(function(r){delete r.__vatIncl;});
   return out;
 }
 function aiApplyGeminiResult(obj,how){
