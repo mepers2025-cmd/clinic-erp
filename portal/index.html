@@ -395,6 +395,31 @@ body.auth-locked .wrap,body.auth-locked .panel,body.auth-locked .overlay,body.au
 .pay-pick button{flex:1 1 40%;min-height:42px;padding:0 12px;border-radius:10px;font-size:13.5px;font-weight:700;background:var(--fill);color:var(--text);transition:transform .12s ease-out}
 .pay-pick button:active{transform:scale(.98)}
 .pay-pick .pp-cancel{flex:0 0 auto;min-height:36px;padding:0 10px;font-size:12.5px;color:var(--quiet)}
+/* ---------- 📦 주요 품목 현재고 · 💉 사용한 재고(환자별) 내역 (2026-12-24) ---------- */
+.srch{display:flex;align-items:center;gap:8px;margin:8px 0 4px;padding:0 12px;min-height:42px;border-radius:12px;background:var(--fill)}
+.srch input{flex:1;min-width:0;border:0;background:transparent;font-size:14px;color:var(--text);outline:none;min-height:42px;padding:0;font:inherit}
+.srch input::placeholder{color:var(--quiet)}
+.srch .srch-ic{font-size:13px;color:var(--quiet);flex:0 0 auto}
+.st-row .lr-name{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap}
+.ugroup{padding:11px 0;border-top:1px solid var(--fill)}
+.ugroup:first-child{border-top:0;padding-top:2px}
+.ug-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+.ug-head .lr-main{min-width:0}
+.ug-head .ug-name{font-size:14.5px;font-weight:700;display:inline-flex;align-items:center;gap:5px;flex-wrap:wrap}
+.ug-head .lr-sub{display:block;margin-top:2px;font-size:12.5px;color:var(--quiet)}
+.ug-head .lr-side{flex:0 0 auto;text-align:right}
+.ug-head .lr-amt{font-size:14px;font-weight:700}
+.ug-head .lr-mini{display:block;margin-top:2px;font-size:12px;color:var(--quiet)}
+.ug-rec{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-top:6px;padding:8px 10px;border-radius:12px;background:var(--fill)}
+.ug-rec .lr-main{min-width:0}
+.ug-rec .ug-p{font-size:13.5px;font-weight:700;display:inline-flex;align-items:center;gap:5px;flex-wrap:wrap}
+.ug-rec .ug-p small{font-size:11.5px;font-weight:600;color:var(--quiet)}
+.ug-rec .lr-sub{display:block;margin-top:2px;font-size:12px;line-height:1.45;color:var(--quiet)}
+.ug-rec .lr-side{flex:0 0 auto;text-align:right}
+.ug-rec .lr-amt{font-size:13px;font-weight:700}
+.ug-rec .lr-mini{display:block;margin-top:1px;font-size:11.5px;color:var(--quiet)}
+.ug-more{display:block;width:100%;min-height:42px;margin-top:8px;border-radius:12px;background:var(--fill);font-size:13.5px;font-weight:700;color:var(--text);transition:transform .12s ease-out}
+.ug-more:active{transform:scale(.98)}
 </style>
 </head>
 <body class="auth-locked">
@@ -1634,7 +1659,11 @@ var state = {
   panelOpen: false,
   highlightId: null,
   payPick: null,
-  drafts: {}
+  drafts: {},
+  stockMore: false,
+  stockQ: '',
+  usageMore: false,
+  usageQ: ''
 };
 
 /* ---------- fragments ---------- */
@@ -1958,6 +1987,202 @@ function expenseDetailCardHTML(exp, title, note){
 }
 
 /* ---------- daily view ---------- */
+/* =========================================================================
+   📦 주요 품목 현재고 · 💉 사용한 재고(환자별) 내역 (payload.stock / payload.stockUsage)
+   · 새 필드가 없는 과거 발행 리포트(payload 에 stock/stockUsage 없음)는 null → 안내 카드로 폴백
+   ========================================================================= */
+var STOCK_LIST_LIMIT = 12, USAGE_LIST_LIMIT = 6;
+function normStock(st){
+  if (!st || typeof st !== 'object' || !Array.isArray(st.items)) return null;
+  var items = [];
+  for (var i = 0; i < st.items.length; i++) {
+    var x = st.items[i] || {};
+    var status = (x.status === 'zero' || x.status === 'low' || x.status === 'ok') ? x.status : 'ok';
+    items.push({
+      code: x.code || '', name: x.name || '', cat: x.cat || '', unit: x.unit || '', buy: x.buy || '',
+      cap: Number(x.cap) || 0, qtyText: x.qtyText || '', safeText: x.safeText || '',
+      stockUnits: Number(x.stockUnits) || 0, stock: Number(x.stock) || 0, safe: Number(x.safe) || 0,
+      status: status, statusLabel: x.statusLabel || (status === 'zero' ? '재고 0' : (status === 'low' ? '발주 필요' : '정상')),
+      needOrder: !!x.needOrder, value: Number(x.value) || 0,
+      usedUnits: Number(x.usedUnits) || 0, usedText: x.usedText || '', usedCost: Number(x.usedCost) || 0
+    });
+  }
+  var low = 0, zero = 0;
+  for (var j = 0; j < items.length; j++) { if (items[j].needOrder) low++; if (items[j].status === 'zero') zero++; }
+  return {
+    asOf: st.asOf || '', totalValue: Number(st.totalValue) || 0, itemCount: items.length,
+    lowCount: (st.lowCount != null ? Number(st.lowCount) : low),
+    zeroCount: (st.zeroCount != null ? Number(st.zeroCount) : zero), items: items
+  };
+}
+function normStockUsage(us){
+  if (!us || typeof us !== 'object' || !Array.isArray(us.items)) return null;
+  var items = [];
+  for (var i = 0; i < us.items.length; i++) {
+    var g = us.items[i] || {}, recs = [], man = [], dis = [], j;
+    var gr = g.records || [];
+    for (j = 0; j < gr.length; j++) {
+      var r = gr[j] || {};
+      recs.push({date: r.date || '', patient: r.patient || '', chart: String(r.chart || ''), proc: r.proc || '',
+        units: Number(r.units) || 0, qtyText: r.qtyText || '', cost: Number(r.cost) || 0,
+        kind: (r.kind === 'pending' ? 'pending' : 'sale'), extra: !!r.extra});
+    }
+    var gm = g.manual || [];
+    for (j = 0; j < gm.length; j++) {
+      var m = gm[j] || {};
+      man.push({date: m.date || '', qtyText: m.qtyText || '', cost: Number(m.cost) || 0, note: m.note || ''});
+    }
+    var gd = g.dispose || [];
+    for (j = 0; j < gd.length; j++) {
+      var d = gd[j] || {};
+      dis.push({date: d.date || '', qtyText: d.qtyText || '', cost: Number(d.cost) || 0, note: d.note || '', reason: d.reason || ''});
+    }
+    items.push({code: g.code || '', name: g.name || '', cat: g.cat || '', unit: g.unit || '',
+      totalUnits: Number(g.totalUnits) || 0, totalText: g.totalText || '', totalCost: Number(g.totalCost) || 0,
+      patientCount: Number(g.patientCount) || 0, recordCount: recs.length, records: recs, manual: man, dispose: dis});
+  }
+  return {from: us.from || '', to: us.to || '', itemCount: items.length, recordCount: Number(us.recordCount) || 0,
+    saleCount: Number(us.saleCount) || 0, pendingCount: Number(us.pendingCount) || 0,
+    manualCount: Number(us.manualCount) || 0, disposeCount: Number(us.disposeCount) || 0,
+    totalCost: Number(us.totalCost) || 0, disposeCost: Number(us.disposeCost) || 0, items: items};
+}
+function stockStatusTag(st){
+  if (st === 'zero') return tagHTML('b-red', '재고 0');
+  if (st === 'low') return tagHTML('b-amber', '발주 필요');
+  return tagHTML('b-green', '정상');
+}
+function stockFiltered(st){
+  var q = String(state.stockQ || '').trim().toLowerCase();
+  if (!q) return st.items.slice();
+  return st.items.filter(function(x){
+    return (String(x.name) + ' ' + String(x.cat) + ' ' + String(x.code)).toLowerCase().indexOf(q) >= 0;
+  });
+}
+function stockListHTML(st){
+  st = st || {items: []};
+  var list = stockFiltered(st);
+  var more = !!state.stockMore, show = more ? list : list.slice(0, STOCK_LIST_LIMIT);
+  var h = '', i;
+  if (!list.length) return '<p class="empty-line">검색어에 맞는 품목이 없습니다.</p>';
+  h += '<div class="list">';
+  for (i = 0; i < show.length; i++) {
+    var x = show[i];
+    var sub = [];
+    if (x.cat) sub.push(esc(x.cat));
+    sub.push('현재고 ' + esc(x.qtyText || '-'));
+    sub.push(x.safe > 0 ? ('안전재고 ' + esc(x.safeText || '')) : '안전재고 미설정');
+    h += '<div class="lrow st-row"><div class="lr-main"><span class="lr-name">' + esc(x.name) + ' ' + stockStatusTag(x.status) + '</span>' +
+         '<span class="lr-sub">' + sub.join(' · ') + '</span></div>' +
+         '<div class="lr-side"><span class="lr-amt">' + won(x.value) + '</span>' +
+         '<span class="lr-mini">' + (x.usedUnits > 0 ? ('기간 사용 ' + esc(x.usedText)) : '재고자산') + '</span></div></div>';
+  }
+  h += '</div>';
+  if (list.length > STOCK_LIST_LIMIT) {
+    h += '<button class="ug-more" type="button" data-act="stockMore">' +
+         (more ? '접기 ▴' : ('전체 품목 펼치기 (' + list.length + '종) ▾')) + '</button>';
+  }
+  return h;
+}
+function stockNowCardHTML(st){
+  if (!st) {
+    return '<section class="card" id="sec-stock"><div class="card-h"><h2>📦 주요 품목 현재고</h2><span class="cnt">이전 발행본</span></div>' +
+      '<p class="empty-line">주요 품목 현재고는 새로 발행된 리포트부터 표시됩니다.</p></section>';
+  }
+  state._stockCur = st;
+  var h = '<section class="card" id="sec-stock">';
+  h += '<div class="card-h"><h2>📦 주요 품목 현재고</h2><span class="cnt">재고 관리 ' + st.itemCount + '종' + (st.asOf ? ' · 기준 ' + esc(st.asOf) : '') + '</span></div>';
+  h += '<div class="kv"><span>재고자산 (로트 단가)</span><b>' + won(st.totalValue) + '</b></div>';
+  h += '<div class="kv quiet"><span>발주 필요 (안전재고 이하)</span><b>' + st.lowCount + '종</b></div>';
+  h += '<div class="kv quiet"><span>재고 0 품목</span><b>' + st.zeroCount + '종</b></div>';
+  h += '<div class="srch"><span class="srch-ic">🔍</span><input type="search" id="stockQ" data-stock-q="1" value="' + esc(state.stockQ || '') + '" placeholder="품목명 · 카테고리 검색" aria-label="주요 품목 현재고 검색"></div>';
+  h += '<div id="stockList">' + stockListHTML(st) + '</div>';
+  h += '<p class="card-note">발주 필요·재고 0 품목을 먼저, 그다음 이 기간 사용량·재고자산이 큰 품목 순입니다. 수량은 매입단위 · 사용단위 순으로 표기하며, 현재고는 리포트 작성 시점의 장부 기준입니다.</p>';
+  h += '</section>';
+  return h;
+}
+function usageFiltered(us){
+  var q = String(state.usageQ || '').trim().toLowerCase();
+  if (!q) return us.items.slice();
+  return us.items.filter(function(g){
+    if ((String(g.name) + ' ' + String(g.cat) + ' ' + String(g.code)).toLowerCase().indexOf(q) >= 0) return true;
+    for (var i = 0; i < g.records.length; i++) {
+      var r = g.records[i];
+      if ((String(r.patient) + ' ' + String(r.chart) + ' ' + String(r.proc)).toLowerCase().indexOf(q) >= 0) return true;
+    }
+    for (var j = 0; j < g.manual.length; j++) { if (String(g.manual[j].note || '').toLowerCase().indexOf(q) >= 0) return true; }
+    for (var k = 0; k < g.dispose.length; k++) { if ((String(g.dispose[k].reason || '') + ' ' + String(g.dispose[k].note || '')).toLowerCase().indexOf(q) >= 0) return true; }
+    return false;
+  });
+}
+function usageGroupHTML(g){
+  var h = '<div class="ugroup">';
+  h += '<div class="ug-head"><div class="lr-main"><span class="ug-name">' + esc(g.name) +
+       (g.manual.length ? ' ' + tagHTML('b-quiet', '수동 출고 ' + g.manual.length) : '') +
+       (g.dispose.length ? ' ' + tagHTML('b-red', '폐기 ' + g.dispose.length) : '') + '</span>' +
+       '<span class="lr-sub">' + (g.cat ? esc(g.cat) + ' · ' : '') + '총 ' + esc(g.totalText || '0') + ' · 환자 ' + g.patientCount + '명</span></div>' +
+       '<div class="lr-side"><span class="lr-amt">' + won(g.totalCost) + '</span><span class="lr-mini">재료원가</span></div></div>';
+  var i, r, m, d;
+  for (i = 0; i < g.records.length; i++) {
+    r = g.records[i];
+    h += '<div class="ug-rec"><div class="lr-main"><span class="ug-p">' + esc(r.patient) +
+         (r.chart ? ' <small>차트 ' + esc(r.chart) + '</small>' : '') +
+         (r.kind === 'pending' ? ' ' + tagHTML('b-amber', '수납 대기') : '') +
+         (r.extra ? ' ' + tagHTML('b-quiet', '추가 소모품') : '') + '</span>' +
+         '<span class="lr-sub">' + esc(r.date) + (r.proc ? ' · ' + esc(r.proc) : '') + '</span></div>' +
+         '<div class="lr-side"><span class="lr-amt">' + esc(r.qtyText) + '</span><span class="lr-mini">' + won(r.cost) + '</span></div></div>';
+  }
+  for (i = 0; i < g.manual.length; i++) {
+    m = g.manual[i];
+    h += '<div class="ug-rec"><div class="lr-main"><span class="ug-p">' + tagHTML('b-quiet', '수동 출고') + '</span>' +
+         '<span class="lr-sub">' + esc(m.date) + (m.note ? ' · ' + esc(m.note) : '') + '</span></div>' +
+         '<div class="lr-side"><span class="lr-amt">' + esc(m.qtyText) + '</span><span class="lr-mini">' + won(m.cost) + '</span></div></div>';
+  }
+  for (i = 0; i < g.dispose.length; i++) {
+    d = g.dispose[i];
+    h += '<div class="ug-rec"><div class="lr-main"><span class="ug-p">' + tagHTML('b-red', '폐기') + '</span>' +
+         '<span class="lr-sub">' + esc(d.date) + (d.reason ? ' · ' + esc(d.reason) : '') + (d.note ? ' · ' + esc(d.note) : '') + '</span></div>' +
+         '<div class="lr-side"><span class="lr-amt">' + esc(d.qtyText) + '</span><span class="lr-mini">' + won(d.cost) + '</span></div></div>';
+  }
+  h += '</div>';
+  return h;
+}
+function usageListHTML(us){
+  us = us || {items: []};
+  var list = usageFiltered(us);
+  var more = !!state.usageMore, show = more ? list : list.slice(0, USAGE_LIST_LIMIT);
+  if (!list.length) return '<p class="empty-line">검색어에 맞는 품목·환자가 없습니다.</p>';
+  var h = '', i;
+  for (i = 0; i < show.length; i++) h += usageGroupHTML(show[i]);
+  if (list.length > USAGE_LIST_LIMIT) {
+    h += '<button class="ug-more" type="button" data-act="usageMore">' +
+         (more ? '접기 ▴' : ('전체 품목 펼치기 (' + list.length + '종) ▾')) + '</button>';
+  }
+  return h;
+}
+function stockUsageCardHTML(us){
+  if (!us) {
+    return '<section class="card" id="sec-usage"><div class="card-h"><h2>💉 사용한 재고 · 환자 내역</h2><span class="cnt">이전 발행본</span></div>' +
+      '<p class="empty-line">사용한 재고 · 환자 내역은 새로 발행된 리포트부터 표시됩니다.</p></section>';
+  }
+  state._usageCur = us;
+  var h = '<section class="card" id="sec-usage">';
+  h += '<div class="card-h"><h2>💉 사용한 재고 · 환자 내역</h2><span class="cnt">' + esc((us.from || '') + ' ~ ' + (us.to || '')) + '</span></div>';
+  if (!us.itemCount || !us.items.length) {
+    h += '<p class="empty-line">이 기간에 기록된 재고 사용 내역이 없습니다.</p>';
+    h += '<p class="card-note">환자·시술별로 기록된 매출(차트 입력)과 수납 대기 건에서 재고가 차감된 내역만 표시합니다. 일일 합계 마감처럼 환자별 기록 없이 집계된 매출은 이 목록에 포함되지 않습니다.</p>';
+    h += '</section>';
+    return h;
+  }
+  h += '<div class="kv"><span>사용 품목</span><b>' + us.itemCount + '종 · ' + us.recordCount + '건</b></div>';
+  h += '<div class="kv quiet"><span>환자별 소진 (매출 ' + us.saleCount + '건' + (us.pendingCount ? ' · 수납 대기 ' + us.pendingCount + '건' : '') + ')</span><b>' + won(us.totalCost) + '</b></div>';
+  if (us.manualCount) h += '<div class="kv quiet"><span>수동 출고</span><b>' + us.manualCount + '건</b></div>';
+  if (us.disposeCount) h += '<div class="kv quiet"><span>폐기·파손</span><b>' + us.disposeCount + '건 · ' + won(us.disposeCost) + '</b></div>';
+  h += '<div class="srch"><span class="srch-ic">🔍</span><input type="search" id="usageQ" data-usage-q="1" value="' + esc(state.usageQ || '') + '" placeholder="품목명 · 환자명 · 차트 · 시술 검색" aria-label="사용한 재고 내역 검색"></div>';
+  h += '<div id="usageList">' + usageListHTML(us) + '</div>';
+  h += '<p class="card-note">환자명은 마스킹 표시됩니다. 재료원가는 로트별 실제 차감 단가 기준이며, 수동 출고·폐기·수납 대기([수납 대기] 배지)는 매출 소진과 구분해 표시합니다.</p>';
+  h += '</section>';
+  return h;
+}
 function dailyViewHTML(){
   var date = state.dailyDate || latestDailyDate();
   var d = findDailyExact(date);
@@ -2022,6 +2247,10 @@ function dailyViewHTML(){
     }
   }
   h += '</section>';
+
+  // 📦 주요 품목 현재고 · 💉 사용한 재고(환자별) 내역
+  h += stockNowCardHTML(d.stock);
+  h += stockUsageCardHTML(d.stockUsage);
 
   // 지출 상세 내역 (카테고리 합계 + 개별 내역 테이블)
   h += expenseDetailCardHTML(d.expenses, '일간 지출 상세 내역', d.date + ' 지출 · 총 ' + won(d.expenseTotal || 0));
@@ -2157,6 +2386,10 @@ function weeklyViewHTML(){
   // 주간 지출 상세 내역
   h += expenseDetailCardHTML(w.expenses, '주간 지출 상세 내역', w.range + ' 누적 지출');
 
+  // 📦 주요 품목 현재고 · 💉 사용한 재고(환자별) 내역
+  h += stockNowCardHTML(w.stock);
+  h += stockUsageCardHTML(w.stockUsage);
+
   // 주요 시술 (매출 Top)
   if (!procTopGateOpen(w.end)) {
     h += procTopPendingHTML('주요 시술 · 매출 Top');
@@ -2273,6 +2506,10 @@ function monthlyViewHTML(){
 
   // 월간 지출 상세 내역 (카테고리 합계 + 개별 내역 테이블)
   h += expenseDetailCardHTML(m.expenses, '월간 지출 상세 내역', m.range + ' 누적 지출');
+
+  // 📦 주요 품목 현재고 · 💉 사용한 재고(환자별) 내역
+  h += stockNowCardHTML(m.stock);
+  h += stockUsageCardHTML(m.stockUsage);
 
   // 주요 시술 (매출 Top)
   if (!procTopGateOpen(m.end)) {
@@ -2993,6 +3230,8 @@ function handleAct(act, el){
   if (act === 'reqDecide') { decideRequest(id, el.getAttribute('data-v')); return; }
   if (act === 'goTab') { setTab(el.getAttribute('data-tab')); return; }
   if (act === 'goPendingReq') { gotoPendingReq(); return; }
+  if (act === 'stockMore') { state.stockMore = !state.stockMore; renderAll(); return; }
+  if (act === 'usageMore') { state.usageMore = !state.usageMore; renderAll(); return; }
   if (act === 'saveOrderComment') {
     var ta2 = document.getElementById('ocmt-' + code);
     var text2 = ta2 ? ta2.value : (state.drafts['o:' + code] || '');
@@ -3010,6 +3249,19 @@ function onClick(e){
 function onInput(e){
   var el = e && e.target;
   if (!el || !el.getAttribute) return;
+  /* 📦 주요 품목 현재고 · 💉 사용한 재고 내역 검색 — 목록만 다시 그려 입력 포커스를 유지한다 */
+  if (el.getAttribute('data-stock-q')) {
+    state.stockQ = String(el.value || '');
+    var sb = document.getElementById('stockList');
+    if (sb && state._stockCur) sb.innerHTML = stockListHTML(state._stockCur);
+    return;
+  }
+  if (el.getAttribute('data-usage-q')) {
+    state.usageQ = String(el.value || '');
+    var ub = document.getElementById('usageList');
+    if (ub && state._usageCur) ub.innerHTML = usageListHTML(state._usageCur);
+    return;
+  }
   var k = el.getAttribute('data-draft');
   if (k) {
     state.drafts[k] = el.value;
@@ -3259,6 +3511,7 @@ function mapReportToDaily(rep){
     expenseTotal: Number((p.expenses || {}).total) || 0, expenses: normExpenses(p.expenses), estCost: Number(s.mat) || 0,
     fixed: Number(s.fixed) || 0, net: Number(s.net) || 0, rate: Number(s.rate) || 0,
     fixedDue: mapFixedDue(p.fixedDue), reqs: (p.requests || []).map(normReq),
+    stock: normStock(p.stock), stockUsage: normStockUsage(p.stockUsage),
     comment: p.comment || rep.title || '', commentAt: shortStamp(rep.published_at || p.generated_at || ''),
     transfers: [], hasPending: false, _live: true
   };
@@ -3290,6 +3543,7 @@ function mapReportToWeekly(rep){
     range: mdText(start) + ' ~ ' + mdText(end), status: end >= todayISO() ? '진행 중' : '확정',
     totals: { rev: Number(s.rev) || 0, exp: Number(s.exp) || 0, cnt: Number(s.cnt) || 0, fee: Number(s.fee) || 0, commission: Number(s.comm) || 0, estCost: Number(s.mat) || 0, margin: (Number(s.rev) || 0) - (Number(s.mat) || 0) },
     days: days, procTop: procTop, marginTop: marginTop, hrPeriod: p.hrPeriod || null, expenses: normExpenses(p.expenses),
+    stock: normStock(p.stock), stockUsage: normStockUsage(p.stockUsage),
     reqs: (p.requests || []).map(normReq), reqsPending: (p.requestsPending || []).map(normReq),
     comment: p.comment || '', nextRange: p.nextRange || '',
     nextFixed: { total: Number(nf.total) || 0, shown: Number(nf.shown) || items.length, allCount: Number(nf.allCount) || items.length, items: items },
@@ -3320,6 +3574,7 @@ function mapReportToMonthly(rep){
     dataThrough: p.dataThrough || '', inProgress: !!p.inProgress,
     pnl: { rev: Number(s.rev) || 0, mat: Number(s.mat) || 0, fee: Number(s.fee) || 0, commission: Number(s.comm) || 0, exp: Number(s.exp) || 0, fixed: Number(s.fixed) || 0, net: Number(s.net) || 0, rate: Number(s.rate) || 0 },
     expCats: expCats, agencies: agencies, procTop: procTop, marginTop: marginTop, hrPeriod: p.hrPeriod || null, expenses: normExpenses(p.expenses),
+    stock: normStock(p.stock), stockUsage: normStockUsage(p.stockUsage),
     reqs: (p.requests || []).map(normReq), reqsPending: (p.requestsPending || []).map(normReq), comment: p.comment || '',
     hr: { headline: hr.headline || '', rows: hr.rows || [] },
     payables: { total: Number(vd.openTotal) || 0, count: vItems.length, items: vItems },
@@ -3475,6 +3730,7 @@ function demoPortalData(){
   var AG=[{name:'하늘메디투어',rate:20},{name:'글로벌뷰티케어',rate:25},{name:'미소의료관광',rate:30}];
   var PAY_RATE={'카드':1.8,'해외카드':4.0,'알리페이':1.9,'위챗페이':1.3,'예약금':1.3,'현금':0,'계좌이체':0};
   var PAY_ORDER=['카드','해외카드','알리페이','위챗페이','예약금','현금','계좌이체'];
+  var DPTS=[['김하늘','1001'],['이도윤','1002'],['박서준','1003'],['최유나','1004'],['정민호','1005'],['한지우','1006'],['오세아','1007'],['윤가온','1008']];
   var days={};
   var rng=demoPortalRng(20261224);
   for(var off=-40; off<=0; off++){
@@ -3492,7 +3748,8 @@ function demoPortalData(){
         if(pay==='예약금')ag=null;
         var fee=Math.round(total*(PAY_RATE[pay]||0)/100);
         var comm=(ag&&pay!=='예약금')?Math.round(total*ag.rate/100):0;
-        d.sales.push({proc:pr,cnt:1,total:total,pay:pay,fee:fee,ag:ag,comm:comm});
+        var dpt=DPTS[Math.floor(rng()*DPTS.length)];
+        d.sales.push({proc:pr,cnt:1,total:total,pay:pay,fee:fee,ag:ag,comm:comm,name:dpt[0],chart:dpt[1]});
       }
     }
     days[date]=d;
@@ -3596,13 +3853,127 @@ function demoPortalData(){
     payload.generated_at=dt.toISOString();
     reports.push({id:CL+':'+type+':'+periodKey,clinic_code:CL,clinic_name:HOSP,report_type:type,period_key:periodKey,title:title,payload:payload,published_at:dt.toISOString()});
   }
+  /* ---------- 🧪 가상 재고 현재고(스냅샷) · 사용한 재고(환자별) 내역 ---------- */
+  var DMAT=[
+    {code:'DM01',name:'가상 리프팅 팁 600샷',cat:'의료기기',unit:'샷',buy:'개',cap:600,price:990000,units:2400,safe:5,used:1800},
+    {code:'DM02',name:'가상 리프팅 팁 300샷',cat:'의료기기',unit:'샷',buy:'개',cap:300,price:640000,units:900,safe:2,used:600},
+    {code:'DM03',name:'가상 토닝 팁',cat:'의료기기',unit:'개',buy:'개',cap:1,price:150000,units:8,safe:3,used:3},
+    {code:'DM04',name:'가상 톡신 100U',cat:'보톡스',unit:'U',buy:'개',cap:100,price:121000,units:1250,safe:5,used:240},
+    {code:'DM05',name:'가상 필러 1cc',cat:'필러',unit:'개',buy:'개',cap:1,price:290000,units:30,safe:10,used:4},
+    {code:'DM06',name:'가상 필러 2cc',cat:'필러',unit:'개',buy:'개',cap:1,price:550000,units:15,safe:5,used:6},
+    {code:'DM07',name:'가상 스킨부스터 2cc',cat:'스킨부스터',unit:'개',buy:'개',cap:1,price:390000,units:18,safe:8,used:8},
+    {code:'DM08',name:'가상 재생 앰플',cat:'스킨부스터',unit:'개',buy:'개',cap:1,price:100000,units:24,safe:10,used:10},
+    {code:'DM09',name:'가상 진정 앰플',cat:'기타주사제',unit:'개',buy:'개',cap:1,price:70000,units:9,safe:10,used:12},
+    {code:'DM10',name:'가상 마취크림 30g',cat:'약제',unit:'개',buy:'개',cap:1,price:8500,units:1,safe:6,used:0},
+    {code:'DM11',name:'가상 모델링 마스크',cat:'소모품',unit:'개',buy:'개',cap:1,price:2500,units:0,safe:3,used:0},
+    {code:'DM12',name:'가상 진정 크림',cat:'소모품',unit:'개',buy:'개',cap:1,price:12000,units:0,safe:0,used:0},
+    {code:'DM13',name:'가상 카트리지',cat:'소모품',unit:'개',buy:'개',cap:1,price:8000,units:40,safe:20,used:0},
+    {code:'DM14',name:'가상 미백 크림',cat:'약제',unit:'개',buy:'개',cap:1,price:25000,units:6,safe:2,used:0}
+  ];
+  var DMAT_BY={}; DMAT.forEach(function(m){DMAT_BY[m.code]=m;});
+  var DPROC={};
+  DPROC['가상 톡신 50U (사각턱)']=[['DM04',14]];
+  DPROC['가상 톡신 100U (이마·미간)']=[['DM04',26.4]];
+  DPROC['가상 톡신 100U (종아리)']=[['DM04',50]];
+  DPROC['가상 필러 1cc']=[['DM05',1]];
+  DPROC['가상 필러 2cc (볼·팔자)']=[['DM06',1]];
+  DPROC['가상 스킨부스터 2cc (얼굴)']=[['DM07',1],['DM08',1]];
+  DPROC['가상 스킨부스터 아이 1cc (눈가)']=[['DM07',1],['DM08',1]];
+  DPROC['가상 리프팅 600샷 (얼굴)']=[['DM01',600]];
+  DPROC['가상 리프팅 300샷 (이중턱)']=[['DM02',300]];
+  DPROC['가상 레이저 토닝 200샷']=[['DM03',1]];
+  DPROC['가상 레이저 토닝 + 진정케어']=[['DM03',1],['DM09',1]];
+  DPROC['가상 여드름 압출·진정 케어']=[['DM09',1]];
+  function demoMaskName(n){
+    var c=String(n||'').split('');
+    if(!c.length)return '';
+    if(c.length<=2)return c[0]+'*';
+    if(c.length===3)return c[0]+'*'+c[2];
+    return c[0]+new Array(c.length-1).join('*')+c[c.length-1];
+  }
+  function demoQtyText(m,units){
+    var u=Math.round((Number(units)||0)*100)/100,cap=Number(m.cap)||1;
+    if(cap>1&&u>0)return fmtQty(u/cap)+m.buy+' · '+fmtQty(u)+m.unit;
+    return fmtQty(u)+m.unit;
+  }
+  function demoStockStatus(m,units){
+    var cap=Number(m.cap)||1,safe=Number(m.safe)||0,packs=units/cap;
+    var need=safe>0&&packs<safe-1e-9;
+    if(units<=1e-9)return {status:'zero',statusLabel:'재고 0',needOrder:need};
+    if(need)return {status:'low',statusLabel:'발주 필요',needOrder:true};
+    return {status:'ok',statusLabel:'정상',needOrder:false};
+  }
+  function demoStockSnap(){
+    var items=[];
+    DMAT.forEach(function(m){
+      var st=demoStockStatus(m,m.units),cap=Number(m.cap)||1;
+      var val=Math.round(m.units*(m.price/cap));
+      var usedCost=Math.round((m.used||0)*(m.price/cap));
+      items.push({code:m.code,name:m.name,cat:m.cat,unit:m.unit,buy:m.buy,cap:cap,volUnit:m.unit,spec:'',
+        stockUnits:m.units,stock:Math.round(m.units/cap*100)/100,qtyText:demoQtyText(m,m.units),
+        safe:m.safe,safeUnits:m.safe*cap,safeText:demoQtyText(m,m.safe*cap),
+        status:st.status,statusLabel:st.statusLabel,needOrder:st.needOrder,value:val,price:m.price,
+        usedUnits:m.used||0,usedText:(m.used>0?demoQtyText(m,m.used):''),usedCost:usedCost});
+    });
+    items.sort(function(a,b){
+      if(a.needOrder!==b.needOrder)return a.needOrder?-1:1;
+      if(a.needOrder&&b.needOrder){var ra=a.safe>0?a.stock/a.safe:9,rb=b.safe>0?b.stock/b.safe:9;if(ra!==rb)return ra-rb;}
+      var za=a.stockUnits<=0?0:1,zb=b.stockUnits<=0?0:1;
+      if(za!==zb)return za-zb;
+      if(b.usedCost!==a.usedCost)return b.usedCost-a.usedCost;
+      return b.value-a.value;
+    });
+    var total=0,low=0,zero=0;
+    items.forEach(function(x){total+=x.value;if(x.needOrder)low++;if(x.status==='zero')zero++;});
+    return {asOf:today,totalValue:total,itemCount:items.length,lowCount:low,zeroCount:zero,items:items};
+  }
+  function demoUsageFor(dates){
+    var g={},order=[];
+    function grp(code){
+      var m=DMAT_BY[code]; if(!m)return null;
+      if(!g[code]){g[code]={code:code,name:m.name,cat:m.cat,unit:m.unit,records:[],manual:[],dispose:[],totalUnits:0,totalText:'',totalCost:0,patientCount:0,recordCount:0};order.push(code);}
+      return g[code];
+    }
+    (dates||[]).forEach(function(dt){
+      var d=days[dt]; if(!d)return;
+      d.sales.forEach(function(s){
+        var maps=DPROC[s.proc.n]; if(!maps)return;
+        maps.forEach(function(mm){
+          var code=mm[0],u=mm[1];
+          var m=DMAT_BY[code],gr=grp(code); if(!m||!gr)return;
+          var cost=Math.round(u*(m.price/(Number(m.cap)||1)));
+          gr.records.push({date:dt,patient:demoMaskName(s.name||''),chart:String(s.chart||''),proc:s.proc.n,
+            units:u,qtyText:demoQtyText(m,u),cost:cost,kind:'sale',extra:false});
+        });
+      });
+    });
+    /* 수동 출고 · 폐기 샘플 (구분 배지 시연) */
+    var gm=grp('DM04'),gd=grp('DM11');
+    if(gm)gm.manual.push({date:demoPortalISO(-3),units:1,qtyText:'100U (1개)',cost:121000,note:'가상 수동 출고'});
+    if(gd)gd.dispose.push({date:demoPortalISO(-4),units:1,qtyText:'2개',cost:5000,note:'가상 유통기한 만료',reason:'유통기한 만료'});
+    var items=[],tot={records:0,sale:0,pending:0,manual:0,dispose:0,cost:0,disposeCost:0};
+    order.forEach(function(code){
+      var gr=g[code],m=DMAT_BY[code],tu=0,tc=0,pat={},dead={};
+      gr.records.forEach(function(x){tu+=x.units;tc+=x.cost;if(dead[x.patient+'|'+x.chart])return;dead[x.patient+'|'+x.chart]=1;pat[x.patient]=1;});
+      gr.manual.forEach(function(x){tc+=x.cost;});
+      gr.dispose.forEach(function(x){tot.disposeCost+=x.cost;});
+      gr.totalUnits=Math.round(tu*100)/100;gr.totalText=(tu>0?demoQtyText(m,tu):'');gr.totalCost=Math.round(tc);
+      gr.patientCount=Object.keys(pat).length;gr.recordCount=gr.records.length;
+      tot.records+=gr.records.length;tot.sale+=gr.recordCount;tot.manual+=gr.manual.length;tot.dispose+=gr.dispose.length;tot.cost+=gr.totalCost;
+      items.push(gr);
+    });
+    items.sort(function(a,b){if(b.totalCost!==a.totalCost)return b.totalCost-a.totalCost;return b.totalUnits-a.totalUnits;});
+    return {from:(dates&&dates.length?dates[0]:today),to:(dates&&dates.length?dates[dates.length-1]:today),itemCount:items.length,
+      recordCount:tot.records,saleCount:tot.sale,pendingCount:tot.pending,manualCount:tot.manual,disposeCount:tot.dispose,
+      totalCost:Math.round(tot.cost),disposeCost:Math.round(tot.disposeCost),items:items};
+  }
   function dailyPayload(date){
     var a=agg([date]), ex=expensesFor([date]), n=netOf(a,ex), dt=parseISO(date);
     return {report_type:'daily',period_key:date,clinic_code:CL,clinic_name:HOSP,title:date+' ('+WEEKDAY_KO[dt.getDay()]+') 일간 리포트',
       range:{start:date,end:date,days:1,fixed:0},
       summary:{rev:a.rev,cnt:a.cnt,avg:a.cnt>0?Math.round(a.rev/a.cnt):0,mat:a.mat,fee:a.fee,comm:a.comm,exp:ex.total,expCnt:ex.count,fixed:0,varcost:a.mat+a.fee+a.comm,net:n.net,rate:n.rate},
       pay:payMap(a.pay),payTotal:a.rev,expenses:ex,agencies:a.agencies,topProcedures:a.procList.slice(0,6),
-      orders:{count:0,items:[]},fixedDue:fixedDueFor(date),
+      orders:{count:0,items:[]},stock:demoStockSnap(),stockUsage:demoUsageFor([date]),fixedDue:fixedDueFor(date),
       comment:'가상 일간 리포트입니다. 매출 '+won(a.rev)+' · 재료원가 '+won(a.mat)+' · 지출 '+won(ex.total)+' · 예상 순이익 '+won(n.net)+' (마진 '+pct(n.rate)+').',
       nextFixed:{items:[],shown:0,total:0,allCount:0},nextRange:''};
   }
@@ -3625,7 +3996,7 @@ function demoPortalData(){
         otUnsettled:{mode:'all',hasSettle:false,settledCount:0,label:'정산 이력 없음 · 전체 누적',basisNote:'가상 데이터입니다.',dataStart:demoPortalISO(-40),periodStart:demoPortalISO(-40),rangeLabel:demoPortalISO(-40)+' ~ '+today,asOf:today,
           staff:HR_STAFF.filter(function(x){return !x.excludeLeaveOt;}).map(function(x){return {staffId:x.id,name:x.name,role:x.role,otMin:x.otMin,otDays:x.otDays,otHours:Math.round(x.otMin/60*100)/100,accrued:x.compAccrued,used:x.compUsed,left:x.compLeft};}),
           total:{otMin:330,otDays:6,otHours:5.5,accrued:9,used:4,left:5,staffCnt:4}}},
-      orders:{count:0,items:[]},requests:[],requestsPending:[],
+      orders:{count:0,items:[]},stock:demoStockSnap(),stockUsage:demoUsageFor(wkDates),requests:[],requestsPending:[],
       nextFixed:{items:[],shown:0,total:0,allCount:0},nextRange:'',
       comment:'가상 주간 리포트입니다. 매출 '+won(wkA.rev)+' · 변동원가 '+won(wkA.mat+wkA.fee+wkA.comm)+' · 지출 '+won(wkEx.total)+' · 예상 순이익 '+won(wkN.net)+' (마진 '+pct(wkN.rate)+').'};
     addReport('weekly',pk,title,payload,0);
@@ -3644,7 +4015,7 @@ function demoPortalData(){
       hr:{headline:'근태·식대 요약 (5명)',rows:HR_ROWS.slice(0,5),staff:HR_STAFF},
       hrPeriod:hrPeriodFor(mStart,mEnd),
       vendors:{items:vdItems,openTotal:vdItems.reduce(function(s,x){return s+x.balance;},0),unconfirmed:0},
-      orders:{count:0,items:[]},requests:[],requestsPending:[],
+      orders:{count:0,items:[]},stock:demoStockSnap(),stockUsage:demoUsageFor(mDates),requests:[],requestsPending:[],
       nextFixed:{items:[],shown:0,total:0,allCount:0},nextRange:'',
       comment:'가상 월간 리포트입니다. 매출 '+won(mA.rev)+' · 변동원가 '+won(mA.mat+mA.fee+mA.comm)+' · 지출 '+won(mEx.total)+' · 예상 순이익 '+won(mN.net)+' (마진 '+pct(mN.rate)+').'};
     addReport('monthly',ym,title,payload,0);

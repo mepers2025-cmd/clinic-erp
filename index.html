@@ -15821,6 +15821,156 @@ function hrPeriodSummary(r){
     leavesCount:leaves.length,attendanceCount:atts.length,
     total:{otMin:tot.otMin,otHours:Math.round(tot.otMin/60*100)/100,otDays:tot.otDays,accrued:Math.round(tot.accrued*100)/100,used:Math.round(tot.used*100)/100,leaveAnnual:tot.leaveAnnual,leaveHalf:tot.leaveHalf,leaveCompH:Math.round(tot.leaveCompH*100)/100}};
 }
+/* =========================================================================
+   원장님 포털: 주요 품목 현재고 · 기간 사용(환자별) 내역 (2026-12-24 추가)
+   · 포털Stock: 재고 관리 대상(!matNoStock) 품목의 현재고 스냅샷
+     (품목명·카테고리·현재고 구매단위/사용단위 환산·안전재고·상태·재고자산·기간 사용량)
+   · 포털StockUsage: 리포트 기간(start~end) 동안 매출 시술 소진(연결 재료 + 추가 소모품)과
+     수납 대기 소진을 품목별로 묶어 환자별(마스킹 이름·차트번호·시술명·날짜·사용량)로 기록.
+     수동 출고(stockMoves type 'use')·폐기('dispose')는 별도 목록(manual/dispose)으로 구분한다.
+   · 환자명 원문은 payload 에 넣지 않는다 — maskName() 마스킹 값만 넣는다.
+   ========================================================================= */
+function portalRealTodayStr(){
+  try{
+    if(typeof __autoOrigToday==='function')return iso(__autoOrigToday());
+    var d=new Date();d.setHours(0,0,0,0);return iso(d);
+  }catch(e){return todayStr();}
+}
+/* 현재고 수량 숫자 — 정수에 가까우면 정수, 아니면 소수 1자리 (7.167 → 7.2 / 17200.08 → 17,200.1) */
+function portalStockNum(v){
+  var x=Number(v)||0,r=Math.round(x);
+  if(Math.abs(x-r)<0.05)return num(r,0);
+  return num(Math.round(x*10)/10,1);
+}
+/* 현재고 표기: 구매단위 · 사용단위 (예: 7개 · 4,200샷 / 14개) */
+function portalStockQtyText(m,units){
+  var u=roundQty(Number(units)||0,4),unit=unitNameOf(m),buy=buyShort(m),cap=Number(m.cap)||1;
+  if(!(cap>1)||buy===unit)return portalStockNum(u)+unit;
+  if(u<=1e-9)return '0'+buy;
+  return portalStockNum(u/cap)+buy+' · '+portalStockNum(u)+unit;
+}
+/* 상태: 재고 0(zero) / 발주 필요(low: 안전재고 이하) / 정상(ok). needOrder 는 ERP portalLowItems 와 같은 기준(safe>0 && stock<safe) */
+function portalStockStatus(m,units){
+  var cap=Number(m&&m.cap)>0?Number(m.cap):1;
+  var u=roundQty(Number(units)||0,4),packs=u/cap,safe=Number(m&&m.safe)||0;
+  var needOrder=safe>0&&packs<safe-1e-9;
+  if(u<=1e-9)return {code:'zero',label:'재고 0',needOrder:needOrder};
+  if(needOrder)return {code:'low',label:'발주 필요',needOrder:true};
+  return {code:'ok',label:'정상',needOrder:false};
+}
+function portalStockSnapshot(usageByCode){
+  var items=[],totalValue=0,lowCount=0,zeroCount=0;
+  (db.materials||[]).forEach(function(m){
+    if(!m||matNoStock(m))return;
+    var code=m.code,cap=Number(m.cap)>0?Number(m.cap):1;
+    var ls=lotsFor(code),units=0,value=0;
+    if(ls.length){
+      units=roundQty(stockUnits(code),4);
+      ls.forEach(function(l){value+=(Number(l.remainingUnits)||0)*(Number(l.unitCost)||0);});
+    }else{
+      units=roundQty((Number(m.stock)||0)*cap,4);
+      value=(Number(m.stock)||0)*(Number(m.price)||0);
+    }
+    value=Math.round(value);totalValue+=value;
+    var st=portalStockStatus(m,units);
+    if(st.needOrder)lowCount++;
+    if(units<=1e-9)zeroCount++;
+    var uc=usageByCode&&usageByCode[code]?usageByCode[code]:null;
+    var used=uc?(Number(uc.units)||0):0,usedCost=uc?Math.round(Number(uc.cost)||0):0;
+    var safe=roundQty(Number(m.safe)||0,4);
+    items.push({code:code,name:m.name||code,cat:m.cat||'',unit:unitNameOf(m),buy:buyShort(m),cap:cap,volUnit:String(m.unit||''),
+      spec:unitSpecText(m),stockUnits:units,stock:roundQty(units/cap,4),qtyText:portalStockQtyText(m,units),
+      safe:safe,safeUnits:roundQty(safe*cap,4),safeText:portalStockQtyText(m,safe*cap),
+      status:st.code,statusLabel:st.label,needOrder:st.needOrder,
+      value:value,price:Number(m.price)||0,
+      usedUnits:roundQty(used,4),usedText:used>0?useQtyShort(m,used):'',usedCost:usedCost});
+  });
+  /* 정렬: 발주 필요(부족 비율 ↑) → 재고 0 → 기간 사용금액 ↑ → 재고자산 ↑ */
+  items.sort(function(a,b){
+    if(a.needOrder!==b.needOrder)return a.needOrder?-1:1;
+    if(a.needOrder&&b.needOrder){
+      var ra=a.safe>0?a.stock/a.safe:9,rb=b.safe>0?b.stock/b.safe:9;
+      if(ra!==rb)return ra-rb;
+    }
+    var za=a.stockUnits<=0?0:1,zb=b.stockUnits<=0?0:1;
+    if(za!==zb)return za-zb;
+    if(b.usedCost!==a.usedCost)return b.usedCost-a.usedCost;
+    return b.value-a.value;
+  });
+  return {asOf:portalRealTodayStr(),totalValue:totalValue,itemCount:items.length,lowCount:lowCount,zeroCount:zeroCount,items:items};
+}
+function portalStockUsage(r){
+  var g={},order=[],tot={sale:0,pending:0,manual:0,dispose:0,records:0,cost:0,disposeCost:0};
+  function group(code){
+    var m=itemOf(code);if(!m)return null;
+    if(!g[code]){
+      g[code]={code:code,name:m.name||code,cat:m.cat||'',unit:unitNameOf(m),buy:buyShort(m),cap:Number(m.cap)>0?Number(m.cap):1,
+        volUnit:String(m.unit||''),records:[],manual:[],dispose:[],totalUnits:0,totalText:'',totalCost:0,patientCount:0,recordCount:0};
+      order.push(code);
+    }
+    return g[code];
+  }
+  function addSale(s,kind){
+    var per={};(s.lotConsumptions||[]).forEach(function(c){
+      if(!c||!c.materialId)return;
+      var u=Number(c.units)||0;if(!(u>0))return;
+      var x=per[c.materialId]||(per[c.materialId]={units:0,cost:0});
+      x.units+=u;x.cost+=u*(Number(c.unitCost)||0);
+    });
+    var keys=Object.keys(per);if(!keys.length)return;
+    var procs=[];
+    (s.lines||[]).forEach(function(l){if(l&&l.code&&l.name&&procs.indexOf(l.name)<0)procs.push(l.name);});
+    var procText=procs.slice(0,6).join(' · ')+(procs.length>6?' 외 '+(procs.length-6)+'개':'');
+    var nm=String(s.name||'');
+    var bulk=(s.kind==='daily'||nm==='일일 합계 마감');
+    var pat=bulk?'일일 합계':maskName(nm);
+    var date=String(s.date||'').slice(0,10);
+    keys.forEach(function(code){
+      var gr=group(code);if(!gr)return;
+      var m=itemOf(code),u=roundQty(per[code].units,4);
+      var extra=false;
+      (s.lines||[]).forEach(function(l){if(l&&l.matCode===code&&!l.code)extra=true;});
+      gr.records.push({date:date,patient:pat,chart:String(s.chart||''),procs:procs.slice(0,6),proc:procText,
+        units:u,qtyText:useQtyShort(m,u),cost:Math.round(per[code].cost),kind:kind,extra:extra});
+    });
+  }
+  (db.sales||[]).forEach(function(s){if(!s||!inRange(String(s.date||'').slice(0,10),r))return;addSale(s,'sale');});
+  (db.pendingSales||[]).forEach(function(s){if(!s||!inRange(String(s.date||'').slice(0,10),r))return;addSale(s,'pending');});
+  (db.stockMoves||[]).forEach(function(mv){
+    if(!mv||!inRange(String(mv.date||'').slice(0,10),r))return;
+    var t=String(mv.type||'');
+    if(t!=='use'&&t!=='dispose')return;
+    var gr=group(mv.materialId);if(!gr)return;
+    var m=itemOf(mv.materialId),u=roundQty(Number(mv.units)||0,4);
+    var rec={date:String(mv.date||'').slice(0,10),units:u,qtyText:useQtyShort(m,u),cost:Math.round(Number(mv.amount)||0),note:String(mv.note||'').slice(0,80)};
+    if(t==='dispose'){rec.reason=String(mv.reason||'').slice(0,30);gr.dispose.push(rec);}
+    else gr.manual.push(rec);
+  });
+  function byDateDesc(a,b){
+    if(a.date!==b.date)return a.date<b.date?1:-1;
+    var ca=String(a.chart||''),cb=String(b.chart||'');
+    return ca<cb?-1:ca>cb?1:0;
+  }
+  var items=[];
+  order.forEach(function(code){
+    var gr=g[code],m=itemOf(code),tu=0,tc=0,pat={};
+    gr.records.forEach(function(x){
+      tu+=x.units;tc+=x.cost;
+      if(x.patient)pat[x.patient+'|'+x.chart]=1;
+      if(x.kind==='pending')tot.pending++;else tot.sale++;
+    });
+    gr.manual.forEach(function(x){tc+=x.cost;});
+    gr.dispose.forEach(function(x){tot.disposeCost+=x.cost;});
+    gr.records.sort(byDateDesc);gr.manual.sort(byDateDesc);gr.dispose.sort(byDateDesc);
+    gr.totalUnits=roundQty(tu,4);gr.totalText=tu>0?useQtyShort(m,tu):'';
+    gr.totalCost=Math.round(tc);gr.recordCount=gr.records.length;gr.patientCount=Object.keys(pat).length;
+    tot.records+=gr.records.length;tot.manual+=gr.manual.length;tot.dispose+=gr.dispose.length;tot.cost+=gr.totalCost;
+    items.push(gr);
+  });
+  items.sort(function(a,b){if(b.totalCost!==a.totalCost)return b.totalCost-a.totalCost;return b.totalUnits-a.totalUnits;});
+  return {from:r.start,to:r.end,itemCount:items.length,recordCount:tot.records,saleCount:tot.sale,pendingCount:tot.pending,
+    manualCount:tot.manual,disposeCount:tot.dispose,totalCost:Math.round(tot.cost),disposeCost:Math.round(tot.disposeCost),items:items};
+}
 function buildPortalPayload(type,per){
   var r=per.r,a=agg(r),mix=payMix(r),rank=rankData(r);
   var pay={};SALE_PAYS.forEach(function(p){pay[p]=Number(mix.o[p])||0;});
@@ -15910,6 +16060,10 @@ function buildPortalPayload(type,per){
   var hrPeriod=hrPeriodSummary(r);
   var hrDetail=hrIn.map(function(x){return {id:x.s.id,name:x.s.name,role:x.s.role||'',joinDate:x.s.joinDate||'',annualGrant:x.annualGrant,annualCarry:x.annualCarry,annualCredit:x.annualCredit,annualAdj:x.annualAdj,annualUsed:x.annualUsed,annualLeft:x.annualLeft,compInitial:x.compInitial,compAccrued:x.compAccrued,compUsed:x.compUsed,compLeft:x.compLeft,otMin:x.min,otDays:x.cnt,mealDays:x.mealDays,mealPay:x.mealPay};});
   var hrMonth=hrPeriodSummary(rangeFor('month'));
+  /* 📦 주요 품목 현재고 · 💉 사용한 재고(환자별) 내역 — 기간 사용 내역을 먼저 만든 뒤 현재고에 품목별 기간 사용량을 붙인다 */
+  var stockUsage=portalStockUsage(r);
+  var usageByCode={};stockUsage.items.forEach(function(x){usageByCode[x.code]={units:x.totalUnits,cost:x.totalCost};});
+  var stock=portalStockSnapshot(usageByCode);
   return {v:1,report_type:type,period_key:per.periodKey,title:per.title,clinic_code:portalCode(),clinic_name:db.settings.hospital||'우리 클리닉',
     range:{start:r.start,end:r.end,days:days,fixed:Math.round(r.fixed)},generated_at:new Date().toISOString(),
     summary:{rev:a.rev,mat:a.mat,fee:a.fee,comm:a.comm,exp:a.exp,expCnt:a.expCnt,fixed:Math.round(a.fixed),net:net,rate:rate,cnt:a.cnt,avg:a.cnt>0?Math.round(a.rev/a.cnt):0,varcost:a.varcost},
@@ -15920,6 +16074,7 @@ function buildPortalPayload(type,per){
     hr:{headline:'근태·식대 요약 ('+db.staff.length+'명) · 연차·OT 대상 '+hrIn.length+'명',rows:hrRows,staff:hrStaff,staffDetail:hrDetail,month:hrMonth,totalMin:hrMin,mealTotal:hrMeal,mealRate:db.settings.mealRate,otUnsettled:otUnsettledSummary()},
     approvals:{pending:pend.length,pendingAmount:pTot,done:apprList('done').length},
     orders:{count:low.length,items:low},
+    stock:stock,stockUsage:stockUsage,
     fixedDue:fxd,
     nextRange:nextRange,nextFixed:nextFixed,comment:comment};
 }
