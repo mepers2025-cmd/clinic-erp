@@ -1322,6 +1322,23 @@ body[data-role="viewer"] .ai-top-btn,body[data-role="director"] .ai-top-btn{disp
 .okmsg{font-size:10.5px;font-weight:600;color:var(--teal-ink);margin-top:6px;line-height:1.45}
 .warnmsg{font-size:10.5px;font-weight:600;color:var(--red);margin-top:6px;line-height:1.45}
 
+.vialcard .mat.vial-item{border-color:var(--teal)}
+.vialcard .mat.vial-item.due{border-color:var(--red);background:var(--red-soft)}
+.vialhistbar{margin-top:8px}
+.vial-hist{margin-top:4px}
+.vialsel{border:1px dashed var(--teal);border-radius:10px;background:var(--teal-soft);padding:8px 9px;margin-top:8px}
+.vialsel-t{font-size:11px;font-weight:800;color:var(--teal-ink);margin-bottom:4px}
+.vialsel-row{padding:6px 0;border-top:1px dashed var(--line)}
+.vialsel-row:first-of-type{border-top:0;padding-top:2px}
+.vialsel-h{display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:11px;margin-bottom:5px;color:var(--ink)}
+.vialsel .seg button{font-size:10.5px;padding:6px 4px}
+.vialsel .seg button:disabled{opacity:.45;cursor:not-allowed}
+.vialsel-hint{font-size:9.8px;line-height:1.4;color:var(--sub);margin:5px 0 0;word-break:keep-all}
+.vials{display:flex;flex-direction:column;gap:3px;margin-top:5px}
+.vialpick{border:1px solid var(--line);border-radius:8px;background:var(--card);padding:6px 8px;font-size:10.5px;cursor:pointer;text-align:left;color:var(--ink);font-weight:600}
+.vialpick.on{border-color:var(--teal);box-shadow:inset 0 0 0 1px var(--teal)}
+.vialpick b{color:var(--teal-ink)}
+.vial-uses{margin-top:5px;padding-top:4px;border-top:1px dashed var(--line)}
 </style>
 </head>
 <body class="auth-locked">
@@ -1425,14 +1442,15 @@ var K={
   trash:'meppers_erp_trash',
   stockMoves:'meppers_erp_stock_moves',
   pendingSales:'meppers_erp_pending_sales',
+  openVials:'meppers_erp_open_vials',
   undo:'meppers_erp_undo',
   clinicCode:'meppers_erp_clinic_code',
   requests:'meppers_erp_requests',
   dataMode:'meppers_erp_data_mode',
   stateTs:'meppers_erp_state_ts', stateDirty:'meppers_erp_state_dirty', stateLocalTs:'meppers_erp_state_local_ts'
 };
-var KEYS=['sales','expenses','materials','procedures','settings','staff','attendance','leaves','lots','agencies','vendors','vendorTxns','reminders','approvals','trash','stockMoves','pendingSales','purchaseOrders','buyRequests'];
-var CLEAR_KEYS=['sales','expenses','materials','lots','procedures','vendors','vendorTxns','purchaseOrders','buyRequests','staff','attendance','leaves','approvals','stockMoves'];
+var KEYS=['sales','expenses','materials','procedures','settings','staff','attendance','leaves','lots','agencies','vendors','vendorTxns','reminders','approvals','trash','stockMoves','pendingSales','purchaseOrders','buyRequests','openVials'];
+var CLEAR_KEYS=['sales','expenses','materials','lots','procedures','vendors','vendorTxns','purchaseOrders','buyRequests','staff','attendance','leaves','approvals','stockMoves','openVials'];
 /* 🧪 ?demo=1 · ?demo=true — 실서버·로컬 저장 없이 브라우저 메모리(db)에서만 동작하는 시연 모드 */
 var DEMO_MODE=(function(){try{return /(?:^|[?&])demo=(?:1|true)(?:&|$)/i.test(String((typeof location!=='undefined'&&location&&location.search)||''));}catch(e){return false;}})();
 var CATS=['소모품','식대·복리후생','비품·수선','마케팅·광고','외주·용역','기타'];
@@ -1493,6 +1511,11 @@ var REM_CATS=['고정지출','급여','세무','기타'];
 var MAT_CATS=['레이저팁','스킨부스터','보톡스','필러','실리프팅','실/리프팅','소모품','의료기기','약제','기타'];
 var MAT_BUYS=['개'];
 var MAT_UNITS=['개','샷','U'];
+/* 🧪 개봉 후 추적(2주 폐기 관리) — 기본 유효일수 14일 · 톡신 품목 자동 추천 키워드 */
+var OPEN_TRACK_DAYS_DEFAULT=14;
+var OPEN_TRACK_KEYWORDS=['보톡스','톡신','제오민','나보타','리즈톡스','보툴렉스','코어톡스','디스포트'];
+function isOpenTrackName(name){var s=String(name||'').toLowerCase();if(!s)return false;for(var i=0;i<OPEN_TRACK_KEYWORDS.length;i++){if(s.indexOf(OPEN_TRACK_KEYWORDS[i])>=0)return true;}return false;}
+function openTrackDaysOf(m){var d=Math.round(Number(m&&m.openDays)||0);return (d>0&&d<=90)?d:OPEN_TRACK_DAYS_DEFAULT;}
 var CARRY_ASOF_DEFAULT='2026-12-18';
 var STAFF_LIMIT=5;
 var REM_WARNS=[0,1,3,5,7,10,14];
@@ -2130,10 +2153,10 @@ function matRep(m){
 /* =========================================================================
    3. 저장소
    ========================================================================= */
-var db={sales:[],expenses:[],materials:[],procedures:[],settings:clone(DEFAULT_SETTINGS),staff:[],attendance:[],leaves:[],lots:[],agencies:[],vendors:[],vendorTxns:[],reminders:[],approvals:[],trash:[],stockMoves:[],pendingSales:[],purchaseOrders:[],buyRequests:[],requests:[]};
+var db={sales:[],expenses:[],materials:[],procedures:[],settings:clone(DEFAULT_SETTINGS),staff:[],attendance:[],leaves:[],lots:[],agencies:[],vendors:[],vendorTxns:[],reminders:[],approvals:[],trash:[],stockMoves:[],pendingSales:[],purchaseOrders:[],buyRequests:[],openVials:[],requests:[]};
 var view={
   tab:'sales',period:'day',cart:[],openLots:{},
-  nurse:{sub:'chart',name:'',chart:'',birthDecade:'',memo:'',date:todayStr(),procQ:'',cart:[],extras:[],extraCode:'',extraUnits:'',stockQ:'',stockF:'all',matMore:false,procListQ:'',qsOpen:false,qsQ:'',qsSel:{}},
+  nurse:{sub:'chart',name:'',chart:'',birthDecade:'',memo:'',date:todayStr(),procQ:'',cart:[],extras:[],extraCode:'',extraUnits:'',stockQ:'',stockF:'all',matMore:false,procListQ:'',qsOpen:false,qsQ:'',qsSel:{},vialChoice:{}},
   confirmPendingId:'',pconfirm:null,pcancelAsk:'',mNew:null,mPwReset:null,
   salesMode:'single',daily:null,saleEdit:null,
   chipQ:'',stockView:'mats',matQ:'',matSel:{},matAsk:false,procQ2:'',procSel:{},procAsk:false,procCostF:'all',
@@ -2314,6 +2337,7 @@ function fresh(k){
   if(k==='pendingSales')return [];
   if(k==='purchaseOrders')return [];
   if(k==='buyRequests')return [];
+  if(k==='openVials')return [];
   return null;
 }
 /* 결제수단 '예약금' 제거(2026-12-24) 마이그레이션 — 과거 저장분의 pay:'예약금' / paySplit['예약금'] 을 '위챗페이'로 옮긴다.
@@ -2441,6 +2465,10 @@ function normalize(k,v){
       /* 재고 관리안함 · 원가 관리안함 플래그 보존 */
       if(m.noStock===true||m.noStock==='true'||m.noStock===1)m.noStock=true;else delete m.noStock;
       if(m.noCost===true||m.noCost==='true'||m.noCost===1)m.noCost=true;else delete m.noCost;
+      /* 🧪 개봉 후 추적(2주 폐기 관리) — 켜진 품목만 openTrack/openDays 보존, 재고 미관리 품목은 해제 */
+      if(m.noStock){delete m.openTrack;delete m.openDays;}
+      else if(m.openTrack===true||m.openTrack==='true'||m.openTrack===1){m.openTrack=true;m.openDays=clamp(Math.round(Number(m.openDays)||OPEN_TRACK_DAYS_DEFAULT),1,90);}
+      else{delete m.openTrack;delete m.openDays;}
       /* 발주 담당 필드가 없던 저장본은 표본 품목의 기본 발주처·담당자로 매운다 */
       var sd=seedItemByCode(m.code);
       if(sd){
@@ -2769,6 +2797,27 @@ function normalize(k,v){
         payAmount:Math.max(0,Math.round(Number(x.payAmount)||0)),expenseId:String(x.expenseId||''),updatedBy:String(x.updatedBy||'')};
       return o;
     }).slice(-500);
+  }
+  if(k==='openVials'){
+    return (Array.isArray(v)?v:[]).filter(function(x){return x&&x.id&&x.materialId;}).map(function(x){
+      var od=String(x.openDate||'').slice(0,10);if(!validISODate(od))od=todayStr();
+      var days=clamp(Math.round(Number(x.days)||OPEN_TRACK_DAYS_DEFAULT),1,90);
+      var ex=String(x.expiryDate||'').slice(0,10);
+      if(!validISODate(ex))ex=iso(shift(parseISO(od),days));
+      var o={id:String(x.id),ts:Number(x.ts)||0,materialId:String(x.materialId),materialName:String(x.materialName||'').slice(0,60),
+        openDate:od,expiryDate:ex,days:days,status:(x.status==='disposed'?'disposed':'open'),uses:[],
+        openedBy:String(x.openedBy||'').slice(0,40),openedByUid:String(x.openedByUid||'').slice(0,60),
+        disposedAt:Number(x.disposedAt)||0,disposedDate:String(x.disposedDate||'').slice(0,10),disposedBy:String(x.disposedBy||'').slice(0,40)};
+      if(x.openedPendingId)o.openedPendingId=String(x.openedPendingId);
+      o.uses=(Array.isArray(x.uses)?x.uses:[]).filter(function(u){return u&&(u.date||u.name||u.chart);}).map(function(u){
+        var ud=String(u.date||'').slice(0,10);if(!validISODate(ud))ud=od;
+        var ur={date:ud,name:String(u.name||'').slice(0,40),chart:String(u.chart||'').slice(0,24),ts:Number(u.ts)||0};
+        if(u.pendingId)ur.pendingId=String(u.pendingId);
+        return ur;
+      }).slice(-500);
+      if(o.status==='disposed'&&!o.disposedDate&&o.disposedAt)o.disposedDate=iso(new Date(o.disposedAt));
+      return o;
+    }).slice(-2000);
   }
   if(k==='trash')return v.filter(function(x){return x&&x.tid&&x.kind&&x.data;}).slice(0,500);
   return v;
@@ -7292,9 +7341,11 @@ function pendingCancel(id){
     codes.forEach(function(c){var m=itemOf(c);if(m)syncStock(c);});
     saveMany(['lots','materials']);
   }
+  var __vialRoll=vialRollbackPending(id); /* 🧪 이 수납 대기에서 새로 개봉한 바이알 등록 취소·사용 이력 제거 */
   db.pendingSales=(db.pendingSales||[]).filter(function(x){return x.id!==id;});
   if(view.confirmPendingId===id){view.confirmPendingId='';view.pconfirm=null;}
   save('pendingSales');
+  if(__vialRoll)save('openVials');
   cloudFlushNow(); /* 수납 대기 변경은 데스크 화면에 바로 보여야 하므로 즉시 저장 */
   render();
   toast('수납 대기를 취소했습니다 · 차감된 재고를 복원했습니다','ok');
@@ -7456,6 +7507,7 @@ function nurseState(){
   if(!Array.isArray(n.cart))n.cart=[];
   if(!Array.isArray(n.extras))n.extras=[];
   if(!n.qsSel||typeof n.qsSel!=='object'||Array.isArray(n.qsSel))n.qsSel={};
+  if(!n.vialChoice||typeof n.vialChoice!=='object'||Array.isArray(n.vialChoice))n.vialChoice={};
   if(n.qsQ==null)n.qsQ='';
   if(['chart','queue','stock','procs','req','buy'].indexOf(n.sub)<0||!nurseSubAllowed(n.sub)){
     var pick='';
@@ -7665,6 +7717,7 @@ function nurseReceiptHTML(){
   return '<div class="rc-top"><span>WARD · '+esc(labelMD(parseISO(d)))+'</span><b>'+(n.cart.length?'수납 대기 전':'준비 중')+'</b></div>'
    +(n.cart.length?n.cart.map(nurseCartLineHTML).join(''):'<div class="empty" style="margin-top:9px"><b>담긴 시술이 없습니다</b><span>왼쪽에서 시술을 눌러 담아 주세요.</span></div>')
    +(n.extras.length?'<div class="rc-sep"></div>'+n.extras.map(function(x){var m=itemOf(x.matCode);return '<div class="rc-row"><span>+ '+esc(x.name||'')+'</span><span class="num">'+esc(m?qtyVolShort(m,Number(x.units)||0):num(x.units))+'</span></div>';}).join(''):'')
+   +nurseVialSelectHTML()
    +'<div class="rc-sep"></div>'
    +'<label class="fld span2"><span>메모 (선택)</span><input type="text" id="nMemo" data-nf="memo" maxlength="60" value="'+esc(n.memo)+'" placeholder="예: 리도(+), 듀오덤(+)"></label>'
    +'<button class="btn-primary" type="button" data-act="nPushPending"'+(n.cart.length?'':' disabled')+'>수납 대기 올리기</button>'
@@ -8084,6 +8137,17 @@ function nursePushPending(){
   if(!validISODate(dstr)){fail('시술 날짜를 선택해 주세요.');return false;}
   if(dstr>todayStr()){fail('오늘 이후(미래) 날짜로는 등록할 수 없습니다.');toast('오늘 이후(미래) 날짜로는 등록할 수 없습니다.','warn');return false;}
   var touched={},cons=[],shortMats=[],lines=[],totalCost=0;
+  /* 🧪 개봉 후 추적 품목 — 새 바이알 개봉/기존 개봉 바이알 사용 선택 검증 */
+  var otMats=nurseCartOpenTrackMats(),otChoice={};
+  for(var oi=0;oi<otMats.length;oi++){
+    var om=otMats[oi].m,oc=nurseOpenTrackChoiceOf(om.code);
+    if(oc.mode==='open'){
+      var ov=openVialById(oc.vialId);
+      if(!ov||(ov.status||'open')!=='open'||ov.materialId!==om.code){fail('개봉 중인 '+om.name+' 바이알을 찾을 수 없습니다. 새 바이알 개봉으로 선택해 주세요.');return false;}
+    }
+    otChoice[om.code]={mode:oc.mode,vialId:oc.mode==='open'?oc.vialId:''};
+  }
+  var otOpened={};
   n.cart.forEach(function(l){
     var p=procOf(l.code);if(!p)return;
     var qty=Number(l.qty)||1,uvol=procHasVol(p)?lineVolOf(l,p):0,vol=procHasVol(p)?roundQty(uvol):0;
@@ -8092,6 +8156,21 @@ function nursePushPending(){
       if(!(ux.units>0))return;
       var m=itemOf(ux.item);if(!m)return;
       if(m.noStock){matCost+=fifoCostOf(ux.item,ux.units);}
+      else if(m.openTrack&&otChoice[ux.item]){
+        if(otChoice[ux.item].mode==='open'){
+          /* 기존 개봉 중 바이알 사용 — 미개봉 재고는 차감하지 않는다 */
+        }else if(!otOpened[ux.item]){
+          /* 새 바이알 개봉 — 미개봉 재고 1개(1바이알 = cap) 차감 */
+          otOpened[ux.item]=1;
+          ensureLots(m);
+          var capV=Number(m.cap)>0?Number(m.cap):ux.units;
+          var resV=consumeFIFO(ux.item,capV);
+          matCost+=resV.cost;
+          resV.lines.forEach(function(c){cons.push(c);});
+          if(resV.short>0)shortMats.push(m.name);
+          touched[ux.item]=1;
+        }
+      }
       else{
         ensureLots(m);
         var res=consumeFIFO(ux.item,ux.units);
@@ -8111,6 +8190,20 @@ function nursePushPending(){
     var units=round4(Number(x.units)||0);if(!(units>0))return;
     var matCost=0;
     if(m.noStock){matCost+=fifoCostOf(m.code,units);}
+    else if(m.openTrack&&otChoice[m.code]){
+      if(otChoice[m.code].mode==='open'){
+        /* 기존 개봉 중 바이알 사용 — 미개봉 재고 차감 없음 */
+      }else if(!otOpened[m.code]){
+        otOpened[m.code]=1;
+        ensureLots(m);
+        var capE=Number(m.cap)>0?Number(m.cap):units;
+        var resE=consumeFIFO(m.code,capE);
+        matCost+=resE.cost;
+        resE.lines.forEach(function(c){cons.push(c);});
+        if(resE.short>0)shortMats.push(m.name);
+        touched[m.code]=1;
+      }
+    }
     else{
       ensureLots(m);
       var res2=consumeFIFO(m.code,units);
@@ -8132,10 +8225,34 @@ function nursePushPending(){
     lines:lines,lotConsumptions:cons,stockDeducted:true,cost:totalCost,
     createdBy:myUid(),createdByEmail:myEmail(),createdByName:myName()};
   db.pendingSales.push(rec);
+  /* 🧪 개봉 후 추적 품목 — 새 바이알 등록 또는 기존 개봉 바이알에 사용 이력 추가 */
+  var otChanged=false;
+  if(otMats.length){
+    if(!Array.isArray(db.openVials))db.openVials=[];
+    otMats.forEach(function(x){
+      var m=x.m,oc=otChoice[m.code];if(!oc)return;
+      var use={date:dstr,name:rec.name,chart:rec.chart,ts:Date.now(),pendingId:rec.id};
+      if(oc.mode==='open'){
+        var v=openVialById(oc.vialId);
+        if(v&&(v.status||'open')==='open'){
+          if(!Array.isArray(v.uses))v.uses=[];
+          v.uses.push(use);otChanged=true;
+        }
+      }else{
+        var vdays=openTrackDaysOf(m);
+        var nv={id:'OV'+uid(),ts:Date.now(),materialId:m.code,materialName:m.name,openDate:dstr,
+          expiryDate:iso(shift(parseISO(dstr),vdays)),days:vdays,status:'open',uses:[use],
+          openedBy:String(myName()||''),openedByUid:String(myUid()||''),openedPendingId:rec.id,
+          disposedAt:0,disposedDate:'',disposedBy:''};
+        db.openVials.push(nv);otChanged=true;
+      }
+    });
+  }
   Object.keys(touched).forEach(function(code){var m=itemOf(code);if(m)syncStock(code);});
+  if(otChanged)save('openVials');
   saveMany(['lots','materials','pendingSales']);
   cloudFlushNow(); /* 수납 대기는 데스크 화면에 바로 보여야 하므로 800ms 디바운스 없이 즉시 저장 */
-  n.name='';n.chart='';n.birthDecade='';n.memo='';n.cart=[];n.extras=[];n.procQ='';n.date=todayStr();
+  n.name='';n.chart='';n.birthDecade='';n.memo='';n.cart=[];n.extras=[];n.procQ='';n.date=todayStr();n.vialChoice={};
   chartAutoReset('nurse');
   n.sub='queue';
   render();
@@ -8267,11 +8384,197 @@ function nurseHistCard(){
    +(list.length>show.length?'<p class="note">최근 '+show.length+'건만 표시합니다 (전체 '+num(list.length,0)+'건)</p>':'')
    +'<p class="note">사용 이력은 수납 대기·매출 저장 시 선입선출로 차감된 로트 기록에서, 전달·반납·수동 사용·실사·폐기/파손은 이동 기록에서 가져옵니다. 폐기/파손은 [↩ 되돌리기]로 차감을 원래대로 돌릴 수 있습니다.</p></div>';
 }
+/* ---------- 🧪 개봉 중 바이알 (2주 폐기 관리, db.openVials) ---------- */
+function isoDiffDays(a,b){
+  var pa=String(a||'').split('-'),pb=String(b||'').split('-');
+  if(pa.length!==3||pb.length!==3)return 0;
+  var ta=Date.UTC(Number(pa[0])||1970,(Number(pa[1])||1)-1,Number(pa[2])||1);
+  var tb=Date.UTC(Number(pb[0])||1970,(Number(pb[1])||1)-1,Number(pb[2])||1);
+  return Math.round((ta-tb)/86400000);
+}
+function openVialsAll(){return (db.openVials||[]).filter(function(v){return v&&v.id&&v.materialId;});}
+function openVialById(id){var out=null;openVialsAll().forEach(function(v){if(!out&&String(v.id)===String(id))out=v;});return out;}
+function openVialSort(a,b){
+  var ea=String(a.expiryDate||''),eb=String(b.expiryDate||'');
+  if(ea!==eb)return ea<eb?-1:1;
+  return (Number(a.ts)||0)-(Number(b.ts)||0);
+}
+function openVialsOpenList(){return openVialsAll().filter(function(v){return (v.status||'open')==='open';}).sort(openVialSort);}
+function openVialsFor(code){return openVialsOpenList().filter(function(v){return v.materialId===code;});}
+function openVialDaysLeft(v){return isoDiffDays(v&&v.expiryDate,todayStr());}
+function openVialDday(v){
+  var d=openVialDaysLeft(v);
+  return {days:d,label:(d>=0?('D-'+d):('D+'+(-d))),cls:(d<0?'warn':(d<=2?'amber':'ok'))};
+}
+function openVialTimeText(ts){
+  var n=Number(ts)||0;if(!n)return '';
+  var d=new Date(n);if(isNaN(d.getTime()))return '';
+  return iso(d)+' '+pad2(d.getHours())+':'+pad2(d.getMinutes());
+}
+function openVialUseName(u){return maskName(String((u&&u.name)||''));}
+function openVialsManageHTML(){
+  var opens=openVialsOpenList();
+  var dueN=opens.filter(function(v){return openVialDaysLeft(v)<0;}).length;
+  var disposed=openVialsAll().filter(function(v){return (v.status||'open')==='disposed';}).sort(function(a,b){
+    return (Number(b.disposedAt)||0)-(Number(a.disposedAt)||0);
+  });
+  var vu=view.vialUses||{};
+  var h='<div class="card vialcard" id="openVialsCard">'
+   +'<div class="card-h"><b>🧪 개봉 중 바이알 (2주 폐기 관리)</b>'
+   +'<span class="cnt"><span class="badge ok" id="vialOpenCount">개봉 중 '+opens.length+'개</span> <span class="badge'+(dueN?' warn':'')+'" id="vialDueCount">폐기 대상(2주 경과) '+dueN+'개</span></span></div>'
+   +'<p class="note" style="margin-top:0">톡신처럼 개봉 후 2주가 지나면 폐기하는 품목의 개봉 바이알입니다. 개봉일 + 유효일수가 지나면 <b>폐기 대상</b>으로 표시되고, [🗑️ 폐기 완료]는 미개봉 재고를 차감하지 않고 기록만 남깁니다.</p>';
+  if(!opens.length)h+='<div class="empty" style="margin-top:4px"><b>개봉 중인 바이알이 없습니다</b><span>간호팀 차트 입력에서 시술을 담고 새 바이알을 개봉하면 여기에 등록됩니다.</span></div>';
+  else h+='<div class="mats" id="openVialList">'+opens.map(function(v){
+    var m=itemOf(v.materialId),nm=m?m.name:(v.materialName||v.materialId),dd=openVialDday(v);
+    var uses=Array.isArray(v.uses)?v.uses:[];
+    var uo=!!vu[v.id];
+    return '<div class="mat vial-item'+(dd.days<0?' due':'')+'" data-vial-id="'+esc(v.id)+'" id="vial-'+esc(v.id)+'">'
+     +'<div class="mat-h"><div class="mat-n">🧪 '+esc(nm)+'</div><span class="badge '+dd.cls+'" data-vial-dday="'+esc(v.id)+'">'+esc(dd.label)+'</span></div>'
+     +'<div class="stocknow"><span>개봉일</span><b class="num">'+esc(v.openDate)+'</b><small>→ 폐기예정 '+esc(v.expiryDate)+' ('+esc(String(openTrackDaysOf({openDays:v.days})))+'일)</small></div>'
+     +(dd.days<0?'<div class="warn-note" role="note">⚠️ <b>폐기 예정일 경과 ('+esc(dd.label)+')</b> — 이 바이알은 폐기 대상입니다.</div>':'')
+     +'<div class="mat-f"><span class="left">개봉 '+esc(openVialTimeText(v.ts)||v.openDate)+(v.openedBy?' · '+esc(v.openedBy):'')+'</span><span class="acts">'
+     +'<button class="mini" type="button" data-act="vialUsesToggle" data-id="'+esc(v.id)+'" aria-expanded="'+(uo?'true':'false')+'">'+uses.length+'명 사용 '+(uo?'▴':'▾')+'</button>'
+     +'<button class="mini danger" type="button" data-act="vialDispose" data-id="'+esc(v.id)+'">🗑️ 폐기 완료</button>'
+     +'</span></div>'
+     +(uo?('<div class="vial-uses" id="vialUses-'+esc(v.id)+'">'+(uses.length?uses.slice().reverse().map(function(u){
+         return '<div class="brow"><div class="l"><b>'+esc(openVialUseName(u))+'</b><span>'+esc(u.date)+(u.chart?' · '+esc(u.chart):'')+(u.pendingId?' · 수납 대기':'')+'</span></div></div>';
+       }).join(''):'<p class="note" style="margin:2px 0">사용 이력이 없습니다.</p>')+'</div>'):'')
+     +'</div>';
+  }).join('')+'</div>';
+  h+='<div class="vialhistbar"><button class="mini" type="button" data-act="vialHistToggle" aria-expanded="'+(view.vialHistOpen?'true':'false')+'">'+(view.vialHistOpen?'▾':'▸')+' 최근 폐기 이력 '+disposed.length+'건</button></div>';
+  if(view.vialHistOpen){
+    h+='<div class="vial-hist" id="vialHistList">'+(disposed.length?disposed.slice(0,20).map(function(v){
+      var m=itemOf(v.materialId),nm=m?m.name:(v.materialName||v.materialId);
+      return '<div class="brow"><div class="l"><b><span class="badge">폐기 완료</span> '+esc(nm)+'</b><span>개봉 '+esc(v.openDate)+' → 폐기 '+esc(v.disposedDate||openVialTimeText(v.disposedAt))+' · 담당 '+esc(v.disposedBy||'-')+' · '+(Array.isArray(v.uses)?v.uses.length:0)+'명 사용</span></div></div>';
+    }).join(''):'<p class="note" style="margin:2px 0">폐기 완료된 바이알이 없습니다.</p>')+'</div>';
+  }
+  return h+'</div>';
+}
+function vialDispose(id){
+  if(!canEdit()){toast('권한이 없습니다','warn');return false;}
+  var v=openVialById(id);
+  if(!v){toast('개봉 바이알을 찾을 수 없습니다','warn');return false;}
+  if((v.status||'open')==='disposed'){toast('이미 폐기 완료된 바이알입니다','warn');return false;}
+  v.status='disposed';v.disposedAt=Date.now();v.disposedDate=todayStr();v.disposedBy=String(myName()||'');
+  save('openVials');
+  try{cloudFlushNow();}catch(e){}
+  render();
+  var m=itemOf(v.materialId);
+  toast('🗑️ '+(m?m.name:(v.materialName||v.materialId))+' 개봉 바이알을 폐기 완료 처리했습니다 (미개봉 재고 차감 없음)','ok');
+  return true;
+}
+function vialRollbackPending(pendingId){
+  var list=db.openVials||[],changed=false,out=[];
+  list.forEach(function(v){
+    if(!v)return;
+    if(v.openedPendingId&&String(v.openedPendingId)===String(pendingId)){changed=true;return;} /* 이 수납 대기에서 새로 개봉한 바이알 → 등록 취소 */
+    var uses=Array.isArray(v.uses)?v.uses:[];
+    var kept=uses.filter(function(u){return !(u&&u.pendingId&&String(u.pendingId)===String(pendingId));});
+    if(kept.length!==uses.length){v.uses=kept;changed=true;}
+    out.push(v);
+  });
+  if(changed)db.openVials=out;
+  return changed;
+}
+/* ---------- 개봉 후 추적 품목 자동 추천 (관리자 재고 화면) ---------- */
+function openTrackSuggestList(){
+  return (db.materials||[]).filter(function(m){return m&&!m.noStock&&!m.openTrack&&isOpenTrackName(m.name);});
+}
+function openTrackSuggestHTML(){
+  var list=openTrackSuggestList();
+  if(!list.length)return '';
+  return '<div class="card vialsug" id="openTrackSuggestCard">'
+   +'<div class="card-h"><b>🧪 톡신 품목 — 개봉 후 추적(2주 폐기) 추천</b><span class="cnt">'+list.length+'종</span></div>'
+   +'<p class="note" style="margin-top:0">이름으로 보아 톡신 품목입니다: <b>'+list.slice(0,8).map(function(m){return esc(m.name);}).join(' · ')+(list.length>8?' 외 '+(list.length-8)+'종':'')+'</b><br>개봉 후 추적을 켜면 시술 입력 때 <b>새 바이알 개봉</b>과 <b>개봉 중 바이알 사용</b>을 골라 2주 폐기를 관리할 수 있습니다.</p>'
+   +list.map(function(m){
+      return '<div class="brow"><div class="l"><b>'+esc(m.name)+'</b><span>'+esc(m.code)+' · 1'+esc(buyShort(m))+' = '+num(m.cap,2)+esc(m.unit||'')+(m.stock!=null?' · 현재고 '+num(m.stock,2)+esc(buyShort(m)):'')+'</span></div>'
+       +'<div class="r"><button class="mini plus" type="button" data-act="matOpenOn" data-code="'+esc(m.code)+'">🧪 추적 켜기 ('+OPEN_TRACK_DAYS_DEFAULT+'일)</button></div></div>';
+    }).join('')
+   +'</div>';
+}
+function matOpenTrackOn(code){
+  if(!canEdit()||!(isAdmin()||perm('stock_mgr')||perm('proc_edit'))){toast('품목 수정 권한이 없습니다','warn');return false;}
+  var m=itemOf(code);
+  if(!m)return false;
+  if(m.noStock){toast('재고 미관리 품목은 개봉 후 추적을 켤 수 없습니다','warn');return false;}
+  m.openTrack=true;m.openDays=clamp(Math.round(Number(m.openDays)||OPEN_TRACK_DAYS_DEFAULT),1,90);
+  save('materials');
+  render();
+  toast('🧪 '+m.name+' 개봉 후 추적을 켰습니다 ('+m.openDays+'일)','ok');
+  return true;
+}
+/* ---------- 간호팀 차트 입력: 개봉 후 추적 품목 선택 UI ---------- */
+function nurseCartOpenTrackMats(){
+  var n=nurseState(),out=[],seen={};
+  function add(code,units,label){
+    var m=itemOf(code);if(!m||!m.openTrack||m.noStock)return;
+    if(!seen[code]){seen[code]={code:code,m:m,units:0,names:[]};out.push(seen[code]);}
+    seen[code].units=roundQty((Number(seen[code].units)||0)+(Number(units)||0),4);
+    if(label&&seen[code].names.indexOf(label)<0)seen[code].names.push(label);
+  }
+  (n.cart||[]).forEach(function(l){
+    var p=l.code?procOf(l.code):null;if(!p)return;
+    var qty=Number(l.qty)||1,uvol=procHasVol(p)?lineVolOf(l,p):0;
+    procLineMatUnits(p,qty,uvol,false).forEach(function(ux){
+      var m=itemOf(ux.item);
+      if(m&&m.openTrack&&!m.noStock)add(ux.item,ux.units,p.name);
+    });
+  });
+  (n.extras||[]).forEach(function(x){
+    var m=itemOf(x.matCode);
+    if(m&&m.openTrack&&!m.noStock)add(x.matCode,Number(x.units)||0,m.name);
+  });
+  return out;
+}
+function nurseOpenTrackChoiceOf(code){
+  var n=nurseState();
+  if(!n.vialChoice||typeof n.vialChoice!=='object'||Array.isArray(n.vialChoice))n.vialChoice={};
+  var c=n.vialChoice[code],opens=openVialsFor(code);
+  if(!c||typeof c!=='object')c=n.vialChoice[code]={mode:'new',vialId:''};
+  if(c.mode!=='open'){c.mode='new';c.vialId='';return c;}
+  if(!opens.length){c.mode='new';c.vialId='';return c;}
+  var hit=null;opens.forEach(function(v){if(v.id===c.vialId)hit=v;});
+  if(!hit)c.vialId=opens[0].id;
+  return c;
+}
+function nurseVialSelectHTML(){
+  var mats=nurseCartOpenTrackMats();
+  if(!mats.length)return '';
+  var n=nurseState(),ndate=validISODate(n.date)?n.date:todayStr();
+  var h='<div class="vialsel" id="vialSelBox"><div class="vialsel-t">🧪 개봉 후 추적 품목</div>';
+  mats.forEach(function(x){
+    var m=x.m,code=m.code,opens=openVialsFor(code),c=nurseOpenTrackChoiceOf(code),days=openTrackDaysOf(m);
+    var expNew=iso(shift(parseISO(ndate),days));
+    h+='<div class="vialsel-row" data-vial-sel="'+esc(code)+'">'
+     +'<div class="vialsel-h"><b>🧪 '+esc(m.name)+'</b><span>'+esc(num(x.units,2))+esc(m.unit||'')+' · 개봉 중 '+opens.length+'개</span></div>'
+     +'<div class="seg wide" style="grid-template-columns:1fr 1fr" role="group" aria-label="'+esc(m.name)+' 개봉 선택">'
+     +'<button type="button" data-act="vialMode" data-code="'+esc(code)+'" data-v="new" aria-pressed="'+(c.mode==='new'?'true':'false')+'">새 바이알 개봉</button>'
+     +'<button type="button" data-act="vialMode" data-code="'+esc(code)+'" data-v="open" aria-pressed="'+(c.mode==='open'?'true':'false')+'"'+(opens.length?'':' disabled')+'>기존 개봉 바이알 사용</button>'
+     +'</div>';
+    if(c.mode==='open'&&opens.length){
+      h+='<div class="vials">'+opens.map(function(v){
+        var dd=openVialDday(v),on=(c.vialId===v.id);
+        return '<button type="button" class="vialpick'+(on?' on':'')+'" data-act="vialPick" data-code="'+esc(code)+'" data-id="'+esc(v.id)+'" aria-pressed="'+on+'">'
+          +esc(v.openDate)+' 개봉 · 폐기예정 '+esc(v.expiryDate)+' · <b>'+esc(dd.label)+'</b> · '+(Array.isArray(v.uses)?v.uses.length:0)+'명 사용'+(dd.days<0?' · 폐기 필요':'')+'</button>';
+      }).join('')+'</div>';
+      var v0=openVialById(c.vialId);
+      if(v0){
+        var dd0=openVialDday(v0);
+        h+='<p class="vialsel-hint">미개봉 재고 차감 없음 · '+esc(v0.openDate)+' 개봉 바이알에 이번 환자 사용 이력을 추가합니다'+(dd0.days<0?' · <b style="color:var(--red)">폐기 기한 경과 — 폐기 완료 후 새 바이알 개봉을 권장합니다</b>':'')+'</p>';
+      }
+    }else{
+      h+='<p class="vialsel-hint">미개봉 재고 1개 차감 + 개봉 바이알 자동 등록 · 개봉일 '+esc(ndate)+' · 폐기예정 '+esc(expNew)+' ('+days+'일)</p>';
+    }
+    h+='</div>';
+  });
+  return h+'</div>';
+}
 function nurseStockHTML(){
   var n=nurseState();
   var list=nurseMatFiltered(),more=!!n.matMore;
   var low=lowMaterials().length;
   var h='<div class="sec-h"><b>📦 재고 관리</b><span class="cnt">품목 '+db.materials.length+'개 · 발주 필요 '+low+'개</span></div>'
+   +openVialsManageHTML()
    +'<div class="proc-addbar"><button class="mini" type="button" id="dspBtn" data-act="dspOpen" aria-expanded="'+(view.dsp?'true':'false')+'">🗑️ 폐기·파손 처리</button><span class="cnt">파손·낙하 · 유통기한 만료 · 오염/불량 품목을 현재 재고에서 선입선출로 차감합니다</span></div>'
    +(view.dsp?dspCard():'')
    +'<div class="ltools"><div class="psearch"><input type="text" id="nStockQ" data-nf="stockQ" value="'+esc(n.stockQ||'')+'" placeholder="품목명 검색" autocomplete="off" aria-label="품목명 검색"></div>'
@@ -9702,6 +10005,8 @@ function procBulkDelete(){
 function matStockSection(){
   if(!db.materials.length)return '<div class="card" style="margin-top:12px">'+emptyGuideHTML('materials',true)+'</div>';
   return '<div class="sec-h"><b>📦 품목·재고</b><span class="cnt">'+db.materials.length+'개 · 재고자산 '+won(stockInvValue())+'</span></div>'
+   +openTrackSuggestHTML()
+   +openVialsManageHTML()
    +matToolsHTML()
    +'<div class="mats" id="matList">'+matCardsHTML()+'</div>'
    +stockCheckCard()
@@ -10304,7 +10609,7 @@ function prbBuildXlsxU8(sheets){
 /* ---------- 새 상품 건별 등록 (매입단위 · 사용단위 · 3단 구성 · 단위당 원가 미리보기) ---------- */
 function blankNewMat(){
   return {name:'',cat:'',buy:'개',unit:'개',pieceCount:'1',pieceSize:'',pieceUnit:'',stockMode:'',
-    price:'',safe:'',stock0:'',vendorId:'',noStock:false,noCost:false};
+    price:'',safe:'',stock0:'',vendorId:'',noStock:false,noCost:false,openTrack:false,openDays:'14',autoSuggested:false};
 }
 function nextMatCode(){
   var used={};
@@ -10423,6 +10728,11 @@ function matNewCard(){
    +'<label class="'+(ns?'on':'')+'"><input type="checkbox" id="npNoStock"'+(ns?' checked':'')+'><span>재고 관리안함</span></label>'
    +'<label class="'+(nc?'on':'')+'"><input type="checkbox" id="npNoCost"'+(nc?' checked':'')+'><span>원가 관리안함</span></label>'
    +'</div>'
+   +(!ns?('<div class="npchk" role="group" aria-label="개봉 후 추적 설정" style="grid-template-columns:1fr">'
+     +'<label class="'+(f.openTrack?'on':'')+'"><input type="checkbox" id="npOpenTrack"'+(f.openTrack?' checked':'')+'><span>🧪 개봉 후 추적 (2주 폐기 관리)</span></label>'
+     +'</div>'
+     +(f.openTrack?'<div class="mgrid" style="margin-top:7px;grid-template-columns:1fr"><label class="fld"><span>개봉 후 유효일수 (일) — 개봉일 + 이 일수 = 폐기예정일</span><input type="number" id="npOpenDays" min="1" max="90" step="1" inputmode="numeric" value="'+esc(f.openDays||OPEN_TRACK_DAYS_DEFAULT)+'" placeholder="14"></label></div>':'')
+     +(isOpenTrackName(f.name)?('<p class="note" style="margin-top:5px;color:var(--teal-ink)">💡 <b>톡신 품목</b>으로 보입니다 — 개봉 후 추적을 켜면 시술 입력 때 새 바이알 개봉/개봉 중 바이알 사용을 골라 2주 폐기를 관리합니다.'+(f.openTrack?'':' <button class="mini plus" type="button" data-act="npOpenTrackOn">🧪 추적 켜기</button>')+'</p>'):'')):'')
    +(!ns?('<div class="mgrid" style="margin-top:8px">'
    +'<label class="fld"><span>매입단위 (고정)</span><input type="text" id="npBuy" list="npBuyList" value="개" readonly tabindex="-1" aria-readonly="true"></label>'
    +'<label class="fld"><span>사용단위</span><select id="npUnit">'+unitOpts+'</select></label>'
@@ -10522,6 +10832,7 @@ function saveNewMat(){
     vendorId:vid,repName:'',repPhone:'',pieceCount:pc,pieceSize:round4(ps),pieceUnit:pu};
   if(noStock)m.noStock=true;
   if(noCost)m.noCost=true;
+  if(!noStock&&f.openTrack){m.openTrack=true;m.openDays=clamp(Math.round(Number(f.openDays)||OPEN_TRACK_DAYS_DEFAULT),1,90);}
   db.materials.unshift(m);
   if(!noStock&&stock0>0){
     /* 구성수>1 품목에서 '낱개' 기준으로 입력했으면 낱개 → 사용단위(qtyUnits)로 정확 환산 */
@@ -10539,6 +10850,7 @@ function saveNewMat(){
   view.matQ='';
   render();
   var msg=name+' 상품을 등록했습니다';
+  if(m.openTrack)msg+=' · 🧪 개봉 후 추적 '+m.openDays+'일';
   if(noStock&&noCost)msg+=' · 재고·원가 관리 안 함';
   else if(noStock)msg+=' · 재고 미관리 · 1회 원가 '+won(price)+'원';
   else if(noCost)msg+=(packDesc(m)?' · '+packDesc(m):'')+' · 원가 미관리';
@@ -11162,8 +11474,10 @@ function matCard(m){
     ?'<div class="npchk" role="group" aria-label="재고·원가 관리 설정">'
       +'<label class="'+(d.noStock?'on':'')+'"><input type="checkbox" data-mat="noStock" data-code="'+esc(m.code)+'"'+(d.noStock?' checked':'')+'><span>재고 관리안함</span></label>'
       +'<label class="'+(d.noCost?'on':'')+'"><input type="checkbox" data-mat="noCost" data-code="'+esc(m.code)+'"'+(d.noCost?' checked':'')+'><span>원가 관리안함</span></label>'
+      +'<label class="'+(d.openTrack?'on':'')+'" style="grid-column:1/-1"><input type="checkbox" data-mat="openTrack" data-code="'+esc(m.code)+'"'+(d.openTrack?' checked':'')+'><span>🧪 개봉 후 추적 (2주 폐기 관리)</span></label>'
      +'</div>'
-    :'<div class="roline"><span class="rochip">재고 관리 <b>'+(ns?'안함':'함')+'</b></span><span class="rochip">원가 관리 <b>'+(nc?'안함':'함')+'</b></span></div>';
+     +(d.openTrack&&!d.noStock?'<div class="mgrid" style="margin-top:7px;grid-template-columns:1fr"><label class="fld"><span>개봉 후 유효일수 (일) — 개봉일 + 이 일수 = 폐기예정일</span><input type="number" min="1" max="90" step="1" inputmode="numeric" data-mat="openDays" data-code="'+esc(m.code)+'" value="'+esc(openTrackDaysOf({openDays:d.openDays}))+'"></label></div>':'')
+    :'<div class="roline"><span class="rochip">재고 관리 <b>'+(ns?'안함':'함')+'</b></span><span class="rochip">원가 관리 <b>'+(nc?'안함':'함')+'</b></span>'+(m.openTrack&&!ns?'<span class="rochip">🧪 개봉 후 추적 <b>'+openTrackDaysOf(m)+'일</b></span>':'')+'</div>';
   var roChip=ed?'<span class="badge edited">✏️ 편집 중</span>':'';
   var h='<div class="mat'+(low?' low':'')+(miss?' nocost':'')+(ns||nc?' flag':'')+'" id="mat-'+esc(m.code)+'">'
    +'<div class="mat-h">'
@@ -11174,6 +11488,7 @@ function matCard(m){
    +'</div>'
    +askHTML('material',m.code,'이 품목을 삭제할까요? 로트·재고·발주 정보도 함께 삭제되고 매입·거래처 기록은 남습니다.')
    +chkRow
+   +(!ed&&!ns&&isOpenTrackName(m.name)&&!m.openTrack?'<div class="warn-note" role="note" style="border-color:var(--teal);background:var(--teal-soft);color:var(--teal-ink)">💡 <b>톡신 품목</b>으로 보입니다 — 개봉 후 추적을 켜면 2주 폐기 관리를 할 수 있습니다. <button class="mini plus" type="button" data-act="matOpenOn" data-code="'+esc(m.code)+'">🧪 추적 켜기 ('+OPEN_TRACK_DAYS_DEFAULT+'일)</button></div>':'')
    +(!ns&&!nc&&miss?'<div class="warn-note" role="note">⚠️ <b>원가 미입력 — 순이익 과대평가 주의</b>'+(zlots.length?' · 단가 0원 로트 '+zlots.length+'건':'')+' <button class="mini" type="button" data-act="costFixOpen" data-code="'+esc(m.code)+'">로트 단가 입력</button></div>':'')
    +(!ns&&!nc&&view.costAsk&&view.costAsk.code===m.code?'<div class="ask" role="alertdialog" aria-label="0원 매입가 저장 확인"><span><b>최근 매입가를 0원으로 저장할까요?</b> 재고가 있는데 단가가 0원이면 재료원가·순이익이 과대평가됩니다.</span><button class="mini danger" type="button" data-act="costAskYes" data-code="'+esc(m.code)+'">0원 저장</button><button class="mini" type="button" data-act="costAskNo">취소</button></div>':'')
    +(m.portalOrder?'<div class="portal-ord">✅ 원장님 발주 승인'+(m.portalOrder.comment?' · '+esc(m.portalOrder.comment):'')+(m.portalOrder.approvedAt?' · '+esc(String(m.portalOrder.approvedAt).slice(0,10)):'')+'</div>':'');
@@ -11331,7 +11646,8 @@ function matEditStart(m){
     buy:String(m.buy||'개'),unit:String(m.unit||'개'),
     cap:String(Number(m.cap)||0),stock:String(wP),safe:String(Number(m.safe)||0),
     pieceCount:String(pieceCountOf(m)),pieceUnit:cleanPieceUnit(m.pieceUnit),pieceSize:String(pieceSizeOf(m)||1),
-    vendorId:String(m.vendorId||''),repName:String(m.repName||''),repPhone:String(m.repPhone||'')});
+    vendorId:String(m.vendorId||''),repName:String(m.repName||''),repPhone:String(m.repPhone||''),
+    openTrack:!!m.openTrack,openDays:String(openTrackDaysOf(m))});
   view.costAsk=null;
   render();
 }
@@ -11344,6 +11660,15 @@ function matCommit(code){
   var changed=false,lotsChanged=false,salesChanged=false,msgs=[];
   if(ns!==prevNS){m.noStock=ns;if(!ns){try{syncStock(m.code);}catch(x){}}changed=true;msgs.push(m.name+(ns?' 재고 관리 안 함 — 입고·매출 재고 차감을 건너뜁니다':' 재고 관리함 — 매출 시 재고를 차감합니다'));}
   if(nc!==prevNC){m.noCost=nc;changed=true;msgs.push(m.name+(nc?' 원가 관리 안 함 — 재료원가 0원으로 계산합니다':' 원가 관리함 — 매입가·로트 단가로 계산합니다'));}
+  /* 🧪 개봉 후 추적 — 유효일수(기본 14일). 재고 미관리 품목은 해제 */
+  var prevOT=!!m.openTrack,prevOD=openTrackDaysOf(m);
+  var nOT=!!d.openTrack&&!ns;
+  var nOD=clamp(Math.round(Number(d.openDays)||OPEN_TRACK_DAYS_DEFAULT),1,90);
+  if(nOT!==prevOT){
+    if(nOT){m.openTrack=true;m.openDays=nOD;msgs.push(m.name+' 🧪 개봉 후 추적 켜짐 ('+nOD+'일)');}
+    else{delete m.openTrack;delete m.openDays;msgs.push(m.name+' 개봉 후 추적 꺼짐');}
+    changed=true;
+  }else if(nOT&&nOD!==prevOD){m.openDays=nOD;changed=true;msgs.push(m.name+' 개봉 후 유효일수 '+nOD+'일');}
   /* 매입단위·사용단위 직접 변경 — 표시 기준이 바뀔 뿐 수량(용량) 계산은 그대로 */
   var prevBuy=String(m.buy||'개'),prevUnit=String(m.unit||'개');
   var nBuy=String(d.buy==null?'':d.buy).trim().slice(0,12)||'개';
@@ -14623,7 +14948,7 @@ function isNurse(){return myRole()==='nurse';}
 function isDesk(){return myRole()==='desk';}
 function canEdit(){return myRole()==='admin'||myRole()==='staff'||myRole()==='nurse'||myRole()==='desk';}
 function roleCanSave(k){
-  if(isNurse())return ['materials','lots','procedures','stockMoves','pendingSales','settings','buyRequests'].indexOf(k)>=0;
+  if(isNurse())return ['materials','lots','procedures','stockMoves','pendingSales','settings','buyRequests','openVials'].indexOf(k)>=0;
   if(isDesk())return ['sales','pendingSales','lots','materials'].indexOf(k)>=0;
   if(myRole()==='staff'){
     if(['expenses','staff','attendance','leaves','reminders','mealLedger'].indexOf(k)>=0&&!perm('hr_expense'))return false;
@@ -14631,7 +14956,7 @@ function roleCanSave(k){
     if(['vendors','vendorTxns','purchaseOrders'].indexOf(k)>=0&&!perm('vendors'))return false;
     if(k==='approvals'&&!perm('portal'))return false;
     if(['materials','lots','procedures','stockMoves'].indexOf(k)>=0&&!(perm('stock_mgr')||perm('proc_edit'))){ if(!(perm('vendors')&&['materials','lots','stockMoves'].indexOf(k)>=0))return false; }
-    if(k==='settings'||k==='trash'||k==='agencies')return false;
+    if(k==='settings'||k==='trash'||k==='agencies'||k==='openVials')return false;
   }
   return true;
 }
@@ -14680,10 +15005,10 @@ function permAllowAct(act){
   if(act==='saveSale'||act==='pConfirmOpen'||act==='pConfirmCancel'||act==='pConfirmPay'||act==='pConfirmRateReset'||act==='pConfirmSave'||act==='pConfirmSplit'||act==='pay'||act==='addProc'||act==='qtyInc'||act==='qtyDec'||act==='lineDel'||act==='saleTotalMode'||act==='saleCommReset'||act==='procQClear'||act==='salePeriod'||act==='salePrevDay'||act==='saleHistMore'||act==='saleHistLess'||act==='saleQsOpen'||act==='saleQsClose'||act==='saleQsQClear'||act==='saleQsClear'||act==='saleQsSave'||act==='saleSplit')return P.sales_input||P.sales_edit3||P.cost_view;
   if(act==='saleEdit'||act==='saleEditCancel'||act==='saleEditSave'||act==='saleEditPay'||act==='saleEditSplit'||act==='saleEditAddAg'||act==='saleEditDelAg'||act==='saleEditCommReset'||act==='saleEditAddLine'||act==='saleEditDelLine')return P.sales_edit3;
   if(act==='saveExp'||act==='expEdit'||act==='expEditPay'||act==='expEditDone'||act==='expPeriod'||act==='expPrevDay'||act==='expHistMore'||act==='expHistLess')return P.hr_expense;
-  if(act==='saveBuy'||act==='buyUnitMode'||act==='npStockMode'||act==='matNewSave'||act==='matNewToggle'||act==='matNewCancel'||act==='matEdit'||act==='matEditDone'||act==='mvOpen'||act==='mvSave'||act==='mvClose'||act==='mvKind'||act==='cntApply'||act==='matPieceYes'||act==='matPiece'||act==='matPieceNo'||act==='poToggle'||act==='poIn'||act==='poOpen'||act==='buyQuickOpen'||act==='buyQuickClose'||act==='lotEdit'||act==='lotEditDone'||act==='costFixOpen'||act==='costAskYes'||act==='nStockFilter'||act==='nMatMore'||act==='nMatLess'||act==='stockPeriod'||act==='dspOpen'||act==='dspClose'||act==='dspSave'||act==='dspQClear'||act==='disposeUndo'||act==='disposeUndoBar')return P.stock_mgr;
+  if(act==='saveBuy'||act==='buyUnitMode'||act==='npStockMode'||act==='matNewSave'||act==='matNewToggle'||act==='matNewCancel'||act==='matEdit'||act==='matEditDone'||act==='mvOpen'||act==='mvSave'||act==='mvClose'||act==='mvKind'||act==='cntApply'||act==='matPieceYes'||act==='matPiece'||act==='matPieceNo'||act==='poToggle'||act==='poIn'||act==='poOpen'||act==='buyQuickOpen'||act==='buyQuickClose'||act==='lotEdit'||act==='lotEditDone'||act==='costFixOpen'||act==='costAskYes'||act==='nStockFilter'||act==='nMatMore'||act==='nMatLess'||act==='stockPeriod'||act==='dspOpen'||act==='dspClose'||act==='dspSave'||act==='dspQClear'||act==='disposeUndo'||act==='disposeUndoBar'||act==='vialUsesToggle'||act==='vialHistToggle'||act==='vialDispose'||act==='matOpenOn'||act==='npOpenTrackOn')return P.stock_mgr;
   if(act==='lotToggle'||act==='stockView')return P.stock_mgr||P.proc_edit;
   if(act==='procNewToggle'||act==='procNewCancel'||act==='procNewSave'||act==='procEdit'||act==='procMatAdd'||act==='procMatDel'||act==='procDraftPiece'||act==='procMatQuickAdd'||act==='procMatQuickClear'||act==='procMatQClear'||act==='procHisAdd'||act==='procHisDel')return P.proc_edit;
-  if(act==='nPushPending'||act==='nAddProc'||act==='nQtyInc'||act==='nQtyDec'||act==='nLineDel'||act==='nExtraAdd'||act==='nExtraDel'||act==='nCartClear'||act==='nProcQClear'||act==='nqsOpen'||act==='nqsClose'||act==='nqsQClear'||act==='nqsClear'||act==='nqsSave')return P.pending_input;
+  if(act==='nPushPending'||act==='nAddProc'||act==='nQtyInc'||act==='nQtyDec'||act==='nLineDel'||act==='nExtraAdd'||act==='nExtraDel'||act==='nCartClear'||act==='nProcQClear'||act==='nqsOpen'||act==='nqsClose'||act==='nqsQClear'||act==='nqsClear'||act==='nqsSave'||act==='vialMode'||act==='vialPick')return P.pending_input;
   if(act==='poFilter'||act==='poMore'||act==='poLess'||act==='poVendorPick'||act==='poItemPick')return true;
   if(act==='brSubmit')return true;
   if(act==='brStatus'||act==='brToPo')return P.vendors;
@@ -15247,7 +15572,7 @@ function auditFlush(){
   }catch(e){}
 }
 /* ---------- 변경 감지(장부 저장 시 자동 감사) ---------- */
-var AUDIT_KEY_META={sales:{entity:'sale',label:'매출'},expenses:{entity:'expense',label:'지출'},materials:{entity:'material',label:'품목'},procedures:{entity:'procedure',label:'시술'},staff:{entity:'staff',label:'직원'},attendance:{entity:'attendance',label:'근태'},leaves:{entity:'leave',label:'휴가'},lots:{entity:'lot',label:'재고 로트'},agencies:{entity:'agency',label:'에이전시'},vendors:{entity:'vendor',label:'거래처'},vendorTxns:{entity:'vendor_txn',label:'거래처 대금'},purchaseOrders:{entity:'purchase_order',label:'발주'},reminders:{entity:'reminder',label:'고정지출'},approvals:{entity:'approval',label:'결재'},trash:{entity:'trash',label:'휴지통'}};
+var AUDIT_KEY_META={sales:{entity:'sale',label:'매출'},expenses:{entity:'expense',label:'지출'},materials:{entity:'material',label:'품목'},procedures:{entity:'procedure',label:'시술'},staff:{entity:'staff',label:'직원'},attendance:{entity:'attendance',label:'근태'},leaves:{entity:'leave',label:'휴가'},lots:{entity:'lot',label:'재고 로트'},agencies:{entity:'agency',label:'에이전시'},vendors:{entity:'vendor',label:'거래처'},vendorTxns:{entity:'vendor_txn',label:'거래처 대금'},purchaseOrders:{entity:'purchase_order',label:'발주'},reminders:{entity:'reminder',label:'고정지출'},approvals:{entity:'approval',label:'결재'},trash:{entity:'trash',label:'휴지통'},openVials:{entity:'open_vial',label:'개봉 바이알'}};
 function auditKeyOf(k,item){
   if(item==null)return '';
   if(k==='materials'||k==='procedures')return String(item.code||'');
@@ -15327,6 +15652,7 @@ var NURSE_ACTS={tab:1,nurseSub:1,authLogout:1,birthDecade:1,brSubmit:1,nProcQCle
   dspOpen:1,dspClose:1,dspSave:1,dspQClear:1,disposeUndo:1,disposeUndoBar:1,
   procNewToggle:1,procNewCancel:1,procNewSave:1,procEdit:1,procMatAdd:1,procMatDel:1,procDraftPiece:1,procMatQuickAdd:1,procMatQuickClear:1,procMatQClear:1,
   pcancelAsk:1,pcancelYes:1,pcancelNo:1,editCancel:1,undoDismiss:1,
+  vialMode:1,vialPick:1,vialUsesToggle:1,vialHistToggle:1,vialDispose:1,matOpenOn:1,npOpenTrackOn:1,
   reqNew:1,reqCancel:1,reqCat:1,reqSubmit:1};
 var DESK_ACTS={tab:1,authLogout:1,birthDecade:1,pay:1,saleSplit:1,addProc:1,qtyInc:1,qtyDec:1,lineDel:1,saveSale:1,saleTotalMode:1,saleCommReset:1,procQClear:1,
   salePeriod:1,salePrevDay:1,saleHistMore:1,saleHistLess:1,saleEdit:1,saleEditCancel:1,saleEditSave:1,saleEditPay:1,saleEditSplit:1,saleEditAddAg:1,saleEditDelAg:1,saleEditCommReset:1,saleEditAddLine:1,saleEditDelLine:1,
@@ -18147,6 +18473,7 @@ function doReset(){
   db.reminders=seedReminders();
   db.approvals=seedApprovals();
   db.purchaseOrders=[];
+  db.openVials=[];
   reconcileStocks();
   KEYS.forEach(save);
   view.cart=[];view.pending=null;view.imp=null;view.impEnc='';view.openLots={};
@@ -22557,6 +22884,13 @@ function onClick(e){
     case 'nExtraDel': if(view.nurse&&view.nurse.extras){view.nurse.extras.splice(Number(el.getAttribute('data-i')),1);refreshNurseCart();} break;
     case 'nCartClear': if(view.nurse){view.nurse.cart=[];view.nurse.extras=[];refreshNurseCart();} break;
     case 'nPushPending': nursePushPending(); break;
+    case 'vialMode': { var __vn=nurseState(),__vc=el.getAttribute('data-code')||'',__vm=(el.getAttribute('data-v')==='open')?'open':'new'; var __vmat=itemOf(__vc); if(__vmat&&__vmat.openTrack&&__vmat.code){ var __vch=nurseOpenTrackChoiceOf(__vc); if(__vm==='open'){ var __vops=openVialsFor(__vc); if(__vops.length){__vch.mode='open'; if(!openVialById(__vch.vialId))__vch.vialId=__vops[0].id;} else {toast('개봉 중인 바이알이 없습니다','warn');} } else {__vch.mode='new';__vch.vialId='';} refreshNurseCart(); } break; }
+    case 'vialPick': { var __vp=nurseState(),__vpc=el.getAttribute('data-code')||'',__vpi=el.getAttribute('data-id')||''; var __vpv=openVialById(__vpi); if(__vpv&&(__vpv.status||'open')==='open'&&__vpv.materialId===__vpc){ var __vpch=nurseOpenTrackChoiceOf(__vpc); __vpch.mode='open'; __vpch.vialId=__vpv.id; refreshNurseCart(); } break; }
+    case 'vialUsesToggle': if(view.vialUses){ if(view.vialUses[id])delete view.vialUses[id]; else view.vialUses[id]=1; } else { view.vialUses={}; view.vialUses[id]=1; } render(); break;
+    case 'vialHistToggle': view.vialHistOpen=!view.vialHistOpen; render(); break;
+    case 'vialDispose': vialDispose(id); break;
+    case 'npOpenTrackOn': { var __npf2=view.form.newMat||(view.form.newMat=blankNewMat()); __npf2.openTrack=true; __npf2.openDays=String(__npf2.openDays||OPEN_TRACK_DAYS_DEFAULT); render(); break; }
+    case 'matOpenOn': matOpenTrackOn(code); break;
     case 'pcancelAsk': view.pcancelAsk=id||''; render(); break;
     case 'pcancelNo': view.pcancelAsk=''; render(); break;
     case 'pcancelYes': view.pcancelAsk=''; pendingCancel(id); break;
@@ -23097,6 +23431,8 @@ function onChange(e){
   if(id==='nsExempt'){view.form.newStaff.annualExempt=!!t.checked;return;}
   if(id==='npNoStock'){var __nm=view.form.newMat||(view.form.newMat=blankNewMat());__nm.noStock=!!t.checked;view.newMatErr='';render();return;}
   if(id==='npNoCost'){var __nm2=view.form.newMat||(view.form.newMat=blankNewMat());__nm2.noCost=!!t.checked;view.newMatErr='';render();return;}
+  if(id==='npOpenTrack'){var __nmO=view.form.newMat||(view.form.newMat=blankNewMat());__nmO.openTrack=!!t.checked;if(__nmO.openTrack&&!__nmO.openDays)__nmO.openDays=String(OPEN_TRACK_DAYS_DEFAULT);view.newMatErr='';render();return;}
+  if(id==='npOpenDays'){var __nmD=view.form.newMat||(view.form.newMat=blankNewMat());__nmD.openDays=String(t.value==null?'':t.value);return;}
   if(id==='npUnit'){var __nmu=view.form.newMat||(view.form.newMat=blankNewMat());var __nmuV=String(t.value||'').trim()||'개';if(__nmuV==='u')__nmuV='U';__nmu.unit=__nmuV;view.newMatErr='';render();return;}
   if(id==='prNoMat'){
     var __npf=procDraft();__npf.noMat=!!t.checked;
@@ -23240,6 +23576,7 @@ function onChange(e){
   if(id==='buyDate'){view.form.buy.date=t.value;return;}
   if(id==='buyVendor'){view.form.buy.vendorId=t.value;render();return;}
   if(id==='npVendor'){view.form.newMat.vendorId=t.value;return;}
+  if(id==='npName'){var __nmN=view.form.newMat||(view.form.newMat=blankNewMat());__nmN.name=String(t.value||'');if(isOpenTrackName(__nmN.name)&&!__nmN.noStock&&!__nmN.openTrack){__nmN.openTrack=true;__nmN.openDays=String(__nmN.openDays||OPEN_TRACK_DAYS_DEFAULT);__nmN.autoSuggested=true;render();}return;}
   if(id==='vtxVendor'){view.form.vtx.vendorId=t.value;render();return;}
   if(id==='vdtItem'){vendDetState().item=String(t.value||'');render();return;}
   if(id==='vdtStart'){var vds=vendDetState();vds.start=String(t.value||'');vds.quick='custom';render();return;}
@@ -23345,7 +23682,7 @@ function onChange(e){
   if(t.hasAttribute&&t.hasAttribute('data-mat')){
     var edm=view.edit,mcode=String(t.getAttribute('data-code')||''),mf=t.getAttribute('data-mat');
     if(!edm||edm.kind!=='mat'||String(edm.id)!==mcode||!edm.d)return;
-    if(mf==='noStock'||mf==='noCost')edm.d[mf]=!!t.checked;
+    if(mf==='noStock'||mf==='noCost'||mf==='openTrack')edm.d[mf]=!!t.checked;
     else if(mf==='pieceUnit')edm.d.pieceUnit=cleanPieceUnit(t.value);
     else if(mf==='pieceSize'){
       edm.d.pieceSize=String(t.value==null?'':t.value);
@@ -23364,6 +23701,7 @@ function onChange(e){
       render();
       return;
     }else edm.d[mf]=String(t.value==null?'':t.value);
+    if(mf==='openTrack')render();
     return; /* 편집 초안만 바꾼다 — [완료] 눌러야 저장 */
   }
   if(t.hasAttribute&&t.hasAttribute('data-ag')){
@@ -23429,8 +23767,8 @@ function buildDemoState(){
   ];
   /* ---------- 품목 15종 ---------- */
   var mats=[
-    {code:'DM01',name:'가상 톡신 100U',cat:'보톡스',buy:'병',price:78000,cap:100,unit:'U',pieceCount:1,pieceSize:100,pieceUnit:'병',safe:2,vendorId:'DV01',repName:'김가상 과장',repPhone:'010-0000-0001'},
-    {code:'DM02',name:'가상 톡신 50U',cat:'보톡스',buy:'병',price:52000,cap:50,unit:'U',pieceCount:1,pieceSize:50,pieceUnit:'병',safe:2,vendorId:'DV01',repName:'김가상 과장',repPhone:'010-0000-0001'},
+    {code:'DM01',name:'가상 톡신 100U',cat:'보톡스',buy:'병',price:78000,cap:100,unit:'U',pieceCount:1,pieceSize:100,pieceUnit:'병',safe:2,vendorId:'DV01',repName:'김가상 과장',repPhone:'010-0000-0001',openTrack:true,openDays:14},
+    {code:'DM02',name:'가상 톡신 50U',cat:'보톡스',buy:'병',price:52000,cap:50,unit:'U',pieceCount:1,pieceSize:50,pieceUnit:'병',safe:2,vendorId:'DV01',repName:'김가상 과장',repPhone:'010-0000-0001',openTrack:true,openDays:14},
     {code:'DM03',name:'가상 필러 1cc',cat:'필러',buy:'시린지',price:58000,cap:1,unit:'cc',pieceCount:0,pieceSize:0,pieceUnit:'',safe:10,vendorId:'DV02',repName:'이가상 차장',repPhone:'010-0000-0002'},
     {code:'DM04',name:'가상 필러 2cc',cat:'필러',buy:'시린지',price:96000,cap:2,unit:'cc',pieceCount:0,pieceSize:0,pieceUnit:'',safe:4,vendorId:'DV02',repName:'이가상 차장',repPhone:'010-0000-0002'},
     {code:'DM05',name:'가상 스킨부스터 2cc',cat:'스킨부스터',buy:'박스',price:186000,cap:4,unit:'cc',pieceCount:2,pieceSize:2,pieceUnit:'시린지',safe:2,vendorId:'DV05',repName:'최가상 팀장',repPhone:'010-0000-0005'},
@@ -23655,6 +23993,19 @@ function buildDemoState(){
     {id:'DBR-0002',ts:demoTS(-1,16,40),updatedTs:demoTS(-1,16,40),date:demoISO(-1),requester:'정유진',createdBy:'demo-nurse',vendor:'누리약품',itemName:'가상 마취크림 30g',matCode:'DM12',qtyText:'6통',url:'',note:'재고 부족',urgent:false,status:'pending',orderedAt:0,doneAt:0,rejectedAt:0,payAmount:0,expenseId:'',updatedBy:''}
   ];
 
+  /* ---------- 🧪 개봉 중 바이알 3건 — 정상 진행 1 · 14일 경과 폐기 대상 1 · 폐기 완료 1 ---------- */
+  var openVials=[
+    {id:'DOV-0001',ts:demoTS(-5,9,40),materialId:'DM01',materialName:'가상 톡신 100U',openDate:demoISO(-5),expiryDate:demoISO(9),days:14,status:'open',
+      uses:[{date:demoISO(-5),name:'김서연',chart:'D-1001',ts:demoTS(-5,10,10)},{date:demoISO(-3),name:'박도윤',chart:'D-1002',ts:demoTS(-3,11,20)},{date:demoISO(0),name:'이하은',chart:'D-1003',ts:demoTS(0,11,5)}],
+      openedBy:'박하늘',openedByUid:'demo-nurse',openedPendingId:'',disposedAt:0,disposedDate:'',disposedBy:''},
+    {id:'DOV-0002',ts:demoTS(-16,9,30),materialId:'DM01',materialName:'가상 톡신 100U',openDate:demoISO(-16),expiryDate:demoISO(-2),days:14,status:'open',
+      uses:[{date:demoISO(-16),name:'한유나',chart:'D-1006',ts:demoTS(-16,10,0)},{date:demoISO(-14),name:'서지민',chart:'D-1008',ts:demoTS(-14,15,0)}],
+      openedBy:'정유진',openedByUid:'demo-nurse',openedPendingId:'',disposedAt:0,disposedDate:'',disposedBy:''},
+    {id:'DOV-0000',ts:demoTS(-22,9,10),materialId:'DM02',materialName:'가상 톡신 50U',openDate:demoISO(-22),expiryDate:demoISO(-8),days:14,status:'disposed',
+      uses:[{date:demoISO(-22),name:'최지우',chart:'D-1004',ts:demoTS(-22,10,0)}],
+      openedBy:'박하늘',openedByUid:'demo-nurse',openedPendingId:'',disposedAt:demoTS(-8,18,15),disposedDate:demoISO(-8),disposedBy:'박하늘'}
+  ];
+
   /* ---------- 지출·고정지출 ---------- */
   var exps=[];
   [ [-13,'소모품','가상 소모품 구매','카드',128000],
@@ -23710,7 +24061,7 @@ function buildDemoState(){
 
   return {settings:settings,agencies:ags,vendors:vendors,materials:mats,procedures:procs,lots:lots,sales:sales,
     expenses:exps,reminders:rems,staff:staff,attendance:atts,leaves:leaves,vendorTxns:vt,purchaseOrders:pos,
-    buyRequests:brs,stockMoves:moves,pendingSales:pendingSales,approvals:[],trash:[],requests:[]};
+    buyRequests:brs,stockMoves:moves,pendingSales:pendingSales,openVials:openVials,approvals:[],trash:[],requests:[]};
 }
 function loadDemoState(){
   var st=buildDemoState();
