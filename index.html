@@ -428,6 +428,11 @@ main{min-width:0}
 .demobar .db-t{flex:1 1 220px;min-width:0}
 .demobar .mini{background:#fff;border:1px solid #c4b5fd;border-radius:8px;padding:4px 9px;font-size:10.5px;font-weight:700;color:#4c1d95;text-decoration:none;white-space:nowrap}
 .demobar a.mini{display:inline-block}
+.demorolebar{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;background:#eef2ff;border-bottom:1px solid #c7d2fe;color:#1e3a8a;font-size:11px;font-weight:700;padding:6px 12px;line-height:1.4}
+.demorolebar .drb-t{flex:0 1 auto;white-space:nowrap}
+.demorolebar .drb-btn{background:#fff;border:1px solid #a5b4fc;border-radius:999px;padding:5px 12px;font-size:11px;font-weight:700;color:#1e3a8a;cursor:pointer;white-space:nowrap}
+.demorolebar .drb-btn[aria-pressed="true"]{background:#1e3a8a;color:#fff;border-color:#1e3a8a}
+.demorolebar .drb-note{font-weight:500;font-size:10px;color:#3730a3;opacity:.85}
 .dblchk{display:flex;flex-wrap:wrap;align-items:baseline;gap:3px 6px;font-size:10px;color:var(--sub);background:var(--chip);border-radius:9px;padding:7px 9px;margin:6px 0 0;line-height:1.5}
 .dblchk b{color:var(--ink);font-size:11px}
 .dblchk b.hot{color:var(--red)}
@@ -1412,13 +1417,14 @@ body[data-role="viewer"] .ai-top-btn,body[data-role="director"] .ai-top-btn{disp
         <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6.2 9.2a5.8 5.8 0 0 1 11.6 0c0 3.9 1.4 5.6 1.4 5.6H4.8s1.4-1.7 1.4-5.6z"/><path d="M10.1 18.2a2 2 0 0 0 3.8 0"/></svg>
         <span class="bell-n" id="bellN" hidden></span>
       </button>
-      <button class="icon admin-only" type="button" id="settingsBtn" data-act="settings" aria-label="기본 설정" aria-expanded="false">
+      <button class="icon" type="button" id="settingsBtn" data-act="settings" aria-label="기본 설정" aria-expanded="false" hidden>
         <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h9M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2.2"/><circle cx="10" cy="17" r="2.2"/></svg>
       </button>
     </div>
   </div>
 </header>
 <div id="demoBar" hidden></div>
+<div id="demoRoleBar" class="demorolebar" hidden></div>
 <div class="wrap">
   <div class="settings bellpanel" id="bellPanel" hidden></div>
   <div class="settings" id="settingsPanel" hidden></div>
@@ -4694,6 +4700,7 @@ function render(){
   if(__allow.length&&__allow.indexOf(view.tab)<0)view.tab=__allow[0];
   if(view.tab==='report'&&__allow.indexOf('report')>=0)chartCache=bucketData(view.period);
   try{renderDemoBar();}catch(e){}
+  try{renderDemoRoleBar();}catch(e){}
   var el=document.getElementById('view');
   if(!el)return;
   /* 매출 화면: 다시 그리기 직전에 날짜 입력칸의 최신 값(#saleDate)을 상태로 동기화
@@ -4739,7 +4746,12 @@ function renderNav(){
     tabs[i].setAttribute('aria-selected',tb===view.tab?'true':'false');
   }
   var btn=document.getElementById('settingsBtn');
-  if(btn)btn.setAttribute('aria-expanded',view.settingsOpen?'true':'false');
+  if(btn){
+    var __cs=canSettings();
+    btn.hidden=!__cs;
+    if(btn.style)btn.style.display=__cs?'':'none';
+    btn.setAttribute('aria-expanded',view.settingsOpen?'true':'false');
+  }
 }
 /* 상단 헤더 고정 [🤖 AI 통합 등록] — 권한 있는 계정에만 보이고 활성화된다 */
 function renderAiTopBtn(){
@@ -4912,7 +4924,7 @@ function dangerZoneHTML(){
 function renderSettings(){
   var p=document.getElementById('settingsPanel');
   if(!p)return;
-  if(!view.settingsOpen||!isAdmin()){
+  if(!view.settingsOpen||!canSettings()){
     p.hidden=true;p.innerHTML='';p.className='settings';
     try{if(document.body&&document.body.classList)document.body.classList.remove('settings-open');}catch(e){}
     return;
@@ -4926,10 +4938,12 @@ function renderSettings(){
   }).join('');
   var mealOpts='<option value="급여포함"'+(s.mealMode==='급여포함'?' selected':'')+'>급여 포함 (별도 지급 없음)</option>'
    +'<option value="근무일"'+(s.mealMode!=='급여포함'?' selected':'')+'>근무일 기준 (반차일 제외)</option>';
+  var __adm=isAdmin();
   p.innerHTML='<div class="set-h set-page-h"><b>⚙️ 기본 설정</b><button class="x" type="button" data-act="settingsClose" aria-label="기본 설정 닫기">✕</button></div>'
-   +demoServerResetHTML()
-   +geminiSettingsHTML()
-   +aiLearnSettingsHTML()
+   +(!__adm?'<p class="note" style="margin-top:0">🔐 <b>기본 설정 관리</b> 권한으로 열린 화면입니다 — 기본 설정·결제수수료율·에이전시 커미션 정책을 저장할 수 있습니다. 계정 관리·백업·클라우드 초기화는 최고관리자 전용입니다.</p>':'')
+   +(__adm?demoServerResetHTML():'')
+   +(__adm?geminiSettingsHTML():'')
+   +(__adm?aiLearnSettingsHTML():'')
    +setBasicHTML(s)
    +(Number(s.compLeaveMultiplier)===1?'<p class="warn-note" role="note">⚠️ 보상휴가 배율이 1.0배(1:1 대체)로 설정되어 있습니다. 근로기준법상 법정 기준은 1.5배 가산입니다. 직원 동의 등 별도 근거가 없다면 1.5배로 바꿔 주세요.</p>':'')
    +'<p class="note">고정비는 임대료·인건비·관리비 등 매달 나가는 총액입니다. 일별·주별 리포트에는 30일 기준으로 나눠 반영됩니다. 시간외 초과근무는 건별로 수당 정산(시간 기록) 또는 보상휴가 적립으로 처리하며, 적립은 초과시간 × 보상휴가 배율로 계산합니다.</p>'
@@ -4942,10 +4956,10 @@ function renderSettings(){
    +'</div>'
    +'<p class="err" id="agErr"></p>'
    +'<p class="note">해외환자 소개 업체를 등록하면 매출입력에서 유입경로를 골라 쓸 수 있고, 실제 결제금액 × 커미션율이 그 매출의 원가에 함께 반영됩니다. 여기 요율은 <b>기본값</b>이며, 환자·방문정보에서 방문경로를 고르면 이 값이 자동으로 채워지고 조건에 따라 그 매출 건에만 다른 요율로 고칠 수 있습니다.</p>'
-   +portalSettingsHTML()
-   +cloudSettingsHTML()
-   +securitySettingsHTML()
-   +dangerZoneHTML();
+   +(__adm?portalSettingsHTML():'')
+   +(__adm?cloudSettingsHTML():'')
+   +(__adm?securitySettingsHTML():'')
+   +(__adm?dangerZoneHTML():'');
   /* 설정(전체 화면) 내부 스크롤 위치 보존 — 에이전시 ✏️ 수정→완료 시 보던 자리 유지 */
   if(__setScrollTop){try{p.scrollTop=__setScrollTop;}catch(e){}}
 }
@@ -4985,7 +4999,7 @@ function agRow(a){
 }
 /* 에이전시 순서 위/아래 한 칸 이동 — 배열 내 위치만 바꾸므로 매출·수납대기·수정의 agencyId 매핑(agencyOf)에는 영향 없음 */
 function agMove(id,dir){
-  if(!isAdmin())return;
+  if(!canSettings())return;
   dir=Number(dir)===1?1:-1;
   var list=db.agencies||[],i=-1,k;
   id=String(id||'');
@@ -7636,7 +7650,7 @@ function pConfirmSave(){
 function nurseSubAllowed(sub){
   if(isAdmin())return true;
   if(sub==='req'||sub==='buy')return true;
-  if(sub==='stock')return perm('stock_mgr');
+  if(sub==='stock')return perm('stock_mgr')||perm('stock_audit');
   if(sub==='procs')return perm('proc_edit');
   if(sub==='chart'||sub==='queue')return perm('pending_input');
   return false;
@@ -8425,22 +8439,23 @@ function nurseStockCardsHTML(){
 function nurseMovePanelHTML(m){
   var mv=view.move;
   if(!mv||mv.code!==m.code)return '';
-  var single=isSingleStock();
+  var single=isSingleStock(),sm=canStockMgr();
   var kind=single?((mv.kind==='count')?'count':'use'):(mv.kind||'transfer');
+  if(!sm)kind='count';
   var cap=Number(m.cap)>0?Number(m.cap):1;
   var wU=whUnits(m.code),nU=nurseUnits(m.code),left=stockUnits(m.code);
   var d=iso(today());
   var h='<div class="po mvc" id="mvPanel"><div class="po-h"><b>🔄 '+esc(m.name)+' 재고 처리</b>'+(single?'<span class="badge">현재고 '+esc(qtyVolShort(m,left))+'</span>':'<span class="badge">🏬 '+esc(qtyVolShort(m,wU))+' · 🏥 '+esc(qtyVolShort(m,nU))+'</span>')+'</div>';
   if(single){
     h+='<div class="seg wide mvseg mvseg3" role="group" aria-label="재고 처리 종류">'
-     +'<button type="button" data-act="mvKind" data-v="use" aria-pressed="'+(kind==='use'?'true':'false')+'">−<br>수동 사용</button>'
+     +(sm?'<button type="button" data-act="mvKind" data-v="use" aria-pressed="'+(kind==='use'?'true':'false')+'">−<br>수동 사용</button>':'')
      +'<button type="button" data-act="mvKind" data-v="count" aria-pressed="'+(kind==='count'?'true':'false')+'">🧮<br>실사</button>'
      +'</div>';
   }else{
     h+='<div class="seg wide mvseg" role="group" aria-label="재고 처리 종류">'
-     +'<button type="button" data-act="mvKind" data-v="transfer" aria-pressed="'+(kind==='transfer'?'true':'false')+'">📦→🏥<br>전달</button>'
+     +(sm?'<button type="button" data-act="mvKind" data-v="transfer" aria-pressed="'+(kind==='transfer'?'true':'false')+'">📦→🏥<br>전달</button>'
      +'<button type="button" data-act="mvKind" data-v="return" aria-pressed="'+(kind==='return'?'true':'false')+'">🏥→📦<br>반납</button>'
-     +'<button type="button" data-act="mvKind" data-v="use" aria-pressed="'+(kind==='use'?'true':'false')+'">−<br>수동 사용</button>'
+     +'<button type="button" data-act="mvKind" data-v="use" aria-pressed="'+(kind==='use'?'true':'false')+'">−<br>수동 사용</button>':'')
      +'<button type="button" data-act="mvKind" data-v="count" aria-pressed="'+(kind==='count'?'true':'false')+'">🧮<br>실사</button>'
      +'</div>';
   }
@@ -8512,11 +8527,11 @@ function nurseMatCard(m){
      +'</div>')
    +matDbCheckHTML(m,lastCnt)
    +'<div class="mat-f"><span class="left">잔여 <b class="num">'+esc(qtyVol(m,left))+'</b> <span style="opacity:.7">· 로트 '+lotsFor(m.code).length+'</span></span><span class="acts">'
-   +(single?'':'<button class="mini" type="button" data-act="mvOpen" data-kind="transfer" data-code="'+esc(m.code)+'">📦→🏥 전달</button>'
+   +((single||!canStockMgr())?'':'<button class="mini" type="button" data-act="mvOpen" data-kind="transfer" data-code="'+esc(m.code)+'">📦→🏥 전달</button>'
      +'<button class="mini" type="button" data-act="mvOpen" data-kind="return" data-code="'+esc(m.code)+'">🏥→📦 반납</button>')
-   +'<button class="mini" type="button" data-act="mvOpen" data-kind="use" data-code="'+esc(m.code)+'">− 수동 사용</button>'
-   +'<button class="mini" type="button" data-act="mvOpen" data-kind="count" data-code="'+esc(m.code)+'">🧮 실사</button>'
-   +'<button class="mini" type="button" data-act="dspOpen" data-code="'+esc(m.code)+'">🗑️ 폐기</button>'
+   +(canStockMgr()?'<button class="mini" type="button" data-act="mvOpen" data-kind="use" data-code="'+esc(m.code)+'">− 수동 사용</button>':'')
+   +(canStockAudit()?'<button class="mini" type="button" data-act="mvOpen" data-kind="count" data-code="'+esc(m.code)+'">🧮 실사</button>':'')
+   +(canStockAudit()?'<button class="mini" type="button" data-act="dspOpen" data-code="'+esc(m.code)+'">🗑️ 폐기</button>':'')
    +'</span></div>'
    +(mvHere?nurseMovePanelHTML(m):'')
    +'<button class="lotbtn" type="button" data-act="lotToggle" data-code="'+esc(m.code)+'" aria-expanded="'+(open?'true':'false')+'">'+(open?'▾':'▸')+' 잔여 로트 '+lotsFor(m.code).length+'건</button>'
@@ -8552,11 +8567,18 @@ function nurseHistRowHTML(x){
 function nurseHistCard(){
   var st=view.stockF||(view.stockF={mode:'today',start:'',end:'',code:''});
   var all=stockHistAll(),r=stockRange(),d=drInputDates(r,drEarliest(all)||todayStr());
-  var list=stockHistFiltered().filter(function(x){return x.kind!=='move'||(x.mv&&x.mv.type!=='refund');});
-  var show=list.slice(0,120);
+  var base=stockHistFiltered().filter(function(x){return x.kind!=='move'||(x.mv&&x.mv.type!=='refund');});
+  var showUse=!!view.stockHistUse;
+  var list=showUse?base:base.filter(function(x){return x.kind!=='out';});
+  var lim=Math.max(10,Number(view.stockHistLimit)||10);
+  var show=list.slice(0,lim);
   var body=show.map(nurseHistRowHTML).join('');
-  if(!body)body='<div class="empty"><b>조건에 맞는 입출고·사용 이력이 없습니다</b><span>기간을 바꿔 보세요.</span></div>';
-  return '<div class="card" style="margin-top:10px" id="stockHistCard"><div class="card-h"><b>재고 입출고·이동·실사 이력</b><span class="cnt">'+esc(drLabel(st,r))+' · '+list.length+'건</span></div>'
+  if(!body)body='<div class="empty"><b>'+(showUse?'조건에 맞는 시술 사용 이력이 없습니다':'조건에 맞는 재고 이동·입출고 이력이 없습니다')+'</b><span>기간을 바꿔 보세요'+(showUse?'':' · 시술 사용 로그는 [💉 시술 사용 로그] 버튼에서 볼 수 있습니다')+'.</span></div>';
+  return '<div class="card" style="margin-top:10px" id="stockHistCard"><div class="card-h"><b>📜 재고 입출고·이동·실사 이력</b><span class="cnt">'+esc(drLabel(st,r))+' · '+list.length+'건'+(list.length>show.length?' · 최근 '+show.length+'건 표시':'')+'</span></div>'
+   +'<div class="vchips" role="group" aria-label="이력 종류">'
+   +'<button class="vchip" type="button" data-act="stockHistUse" data-v="0" aria-pressed="'+(showUse?'false':'true')+'">📦 재고 이동·입출고</button>'
+   +'<button class="vchip" type="button" data-act="stockHistUse" data-v="1" aria-pressed="'+(showUse?'true':'false')+'">💉 시술 사용 로그</button>'
+   +'</div>'
    +'<div class="vchips">'
    +'<button class="vchip" type="button" data-act="stockPeriod" data-v="today" aria-pressed="'+(st.mode==='today'?'true':'false')+'">오늘</button>'
    +'<button class="vchip" type="button" data-act="stockPeriod" data-v="week" aria-pressed="'+(st.mode==='week'?'true':'false')+'">이번 주</button>'
@@ -8566,10 +8588,10 @@ function nurseHistCard(){
    +'<div class="vdate"><label class="fld"><span>시작일</span><input type="date" id="stockFStart" value="'+esc(d.from)+'"></label><div class="tilde">~</div>'
    +'<label class="fld"><span>종료일</span><input type="date" id="stockFEnd" value="'+esc(d.to)+'"></label></div>'
    +'<div class="buylist" style="margin-top:6px">'+body+'</div>'
-   +(list.length>show.length?'<p class="note">최근 '+show.length+'건만 표시합니다 (전체 '+num(list.length,0)+'건)</p>':'')
-   +'<p class="note">사용 이력은 수납 대기·매출 저장 시 선입선출로 차감된 로트 기록에서, 전달·반납·수동 사용·실사·폐기/파손은 이동 기록에서 가져옵니다. 폐기/파손은 [↩ 되돌리기]로 차감을 원래대로 돌릴 수 있습니다.</p></div>';
+   +(list.length>show.length?'<div class="lmore"><button class="mini" type="button" data-act="stockHistMore">▾ 더보기 · '+(list.length-show.length)+'건 더 (최근 '+show.length+'/'+list.length+'건)</button></div>':'')
+   +'<p class="note">기본은 재고 이동·입출고(전달·반납·입고·반품·실사·폐기)만 표시합니다. 시술로 차감된 사용 로그는 [💉 시술 사용 로그] 버튼을 눌렀을 때만 보입니다. 폐기/파손은 [↩ 되돌리기]로 차감을 원래대로 돌릴 수 있습니다.</p></div>';
 }
-/* ---------- 🧪 개봉 중 바이알 (2주 폐기 관리, db.openVials) ---------- */
+
 function isoDiffDays(a,b){
   var pa=String(a||'').split('-'),pb=String(b||'').split('-');
   if(pa.length!==3||pb.length!==3)return 0;
@@ -8759,6 +8781,7 @@ function nurseStockHTML(){
   var list=nurseMatFiltered(),more=!!n.matMore;
   var low=lowMaterials().length;
   var h='<div class="sec-h"><b>📦 재고 관리</b><span class="cnt">품목 '+db.materials.length+'개 · 발주 필요 '+low+'개</span></div>'
+   +nurseHistCard()
    +openVialsManageHTML()
    +'<div class="proc-addbar"><button class="mini" type="button" id="dspBtn" data-act="dspOpen" aria-expanded="'+(view.dsp?'true':'false')+'">🗑️ 폐기·파손 처리</button><span class="cnt">파손·낙하 · 유통기한 만료 · 오염/불량 품목을 '+(isSingleStock()?'현재 재고에서 선입선출로':'선택한 위치(창고/간호팀)의 재고에서 선입선출로')+' 차감합니다</span></div>'
    +(view.dsp?dspCard():'')
@@ -8771,7 +8794,6 @@ function nurseStockHTML(){
     h+='<div class="lmore"><button class="mini'+(more?'':' plus')+'" type="button" data-act="'+(more?'nMatLess':'nMatMore')+'">'+(more?'▴ 접기':'▾ 더보기 · '+(list.length-MAT_LIMIT)+'개 남음 (전체 '+list.length+'개)')+'</button></div>';
   }
   h+=stockCheckCard();
-  h+=nurseHistCard();
   return h;
 }
 
@@ -9854,14 +9876,14 @@ function stockViewMode(){
   var v=view.stockView==='procs'?'procs':'mats';
   if(!isAdmin()){
     if(v==='procs'&&!perm('proc_edit'))v='mats';
-    if(v==='mats'&&!perm('stock_mgr')&&perm('proc_edit'))v='procs';
+    if(v==='mats'&&!perm('stock_mgr')&&!perm('stock_audit')&&perm('proc_edit'))v='procs';
   }
   return v;
 }
 function stockTabsHTML(){
   var v=stockViewMode();
   var items=[['mats','📦 품목·재고 ('+db.materials.length+')'],['procs','💉 시술·수가 ('+db.procedures.length+')']];
-  if(!isAdmin())items=items.filter(function(x){return x[0]==='mats'?perm('stock_mgr'):perm('proc_edit');});
+  if(!isAdmin())items=items.filter(function(x){return x[0]==='mats'?(perm('stock_mgr')||perm('stock_audit')):perm('proc_edit');});
   if(!items.length)return '';
   return '<div class="modeseg two" role="group" aria-label="원가·재고 목록 전환">'+items.map(function(x){
     return '<button type="button" data-act="stockView" data-v="'+x[0]+'" aria-pressed="'+(v===x[0]?'true':'false')+'">'+x[1]+'</button>';
@@ -10045,9 +10067,13 @@ function matToolsHTML(){
   var cats=[];(db.materials||[]).forEach(function(m){var c=String(m.cat||'기타');if(cats.indexOf(c)<0)cats.push(c);});
   cats.sort();
   var catOpts='<option value="">전체 분류</option>'+cats.map(function(c){return '<option value="'+esc(c)+'"'+(view.matCatF===c?' selected':'')+'>'+esc(c)+'</option>';}).join('');
-  var sorts=[['default','등록순'],['name','이름순'],['stock','재고 적은 순'],['price','매입가 높은 순'],['cat','분류순']];
+  var sorts=[['default','등록순'],['name','이름순'],['stock','재고 적은 순']];
+  if(canViewCost())sorts.push(['price','매입가 높은 순']);
+  sorts.push(['cat','분류순']);
   var sortOpts=sorts.map(function(s){return '<option value="'+s[0]+'"'+((view.matSort||'default')===s[0]?' selected':'')+'>'+s[1]+'</option>';}).join('');
-  var chips=[['all','전체'],['low','발주 필요'],['costmiss','원가 미입력'],['normal','정상']];
+  var chips=[['all','전체'],['low','발주 필요']];
+  if(canViewCost())chips.push(['costmiss','원가 미입력']);
+  chips.push(['normal','정상']);
   return '<div class="ltools">'
    +'<div class="psearch">'
    +'<input type="text" id="matQ" value="'+esc(view.matQ||'')+'" placeholder="품목명 검색 (예: 리쥬란, 보톡스, 마취크림...)" autocomplete="off" enterkeyhint="search" aria-label="품목명 검색">'
@@ -10080,7 +10106,7 @@ function procToolsHTML(){
    +'<input type="text" id="procStockQ" value="'+esc(view.procQ2||'')+'" placeholder="시술명 검색 (예: 울쎄라, 리쥬란, 쥬비덤...)" autocomplete="off" enterkeyhint="search" aria-label="시술명 검색">'
    +'<button class="x" type="button" id="procStockQClear" data-act="procStockQClear" aria-label="검색어 지우기"'+(procStockQuery()?'':' hidden')+'>✕</button>'
    +'</div>'
-   +procCostChipsHTML()
+   +(canViewCost()?procCostChipsHTML():'')
    +'<div class="lbar">'
    +'<span class="lmeta" id="procQMeta">'+esc(procMetaText())+'</span>'
    +'<button class="mini" type="button" id="procSelAllBtn" data-act="procSelAll">'+(procAllSelected()?'전체 해제':'전체 선택')+'</button>'
@@ -10193,22 +10219,22 @@ function procBulkDelete(){
 }
 function matStockSection(){
   if(!db.materials.length)return '<div class="card" style="margin-top:12px">'+emptyGuideHTML('materials',true)+'</div>';
-  return '<div class="sec-h"><b>📦 품목·재고</b><span class="cnt">'+db.materials.length+'개 · 재고자산 '+won(stockInvValue())+'</span></div>'
+  return '<div class="sec-h"><b>📦 품목·재고</b><span class="cnt">'+db.materials.length+'개'+(canViewCost()?' · 재고자산 '+won(stockInvValue()):'')+'</span></div>'
    +openTrackSuggestHTML()
+   +buyHistoryCard()
    +openVialsManageHTML()
    +matToolsHTML()
    +'<div class="mats" id="matList">'+matCardsHTML()+'</div>'
-   +stockCheckCard()
-   +buyHistoryCard();
+   +stockCheckCard();
 }
 function procStockSection(){
   var topForm=view.newProcOpen&&!view.newProcEditCode;
   var bar='<div class="proc-addbar"><button class="mini plus" type="button" id="procNewBtn" data-act="procNewToggle" aria-expanded="'+(topForm?'true':'false')+'">'+(topForm?'✕ 새 시술 등록 닫기':'＋ 새 시술 추가')+'</button>'
-   +'<span class="cnt">시술명·분류·수가만 입력해도 바로 등록 · 재료는 여러 개 연결하거나 재료 없이(재고·원가 미관리) 등록</span></div>';
+   +'<span class="cnt">'+(canViewCost()?'시술명·분류·수가만 입력해도 바로 등록 · 재료는 여러 개 연결하거나 재료 없이(재고·원가 미관리) 등록':'시술명·분류·재료만 입력해 바로 등록 · 재료는 여러 개 연결하거나 재료 없이 등록')+'</span></div>';
   var form=topForm?procNewCard():'';
   if(!db.procedures.length)return bar+form+'<div class="card" style="margin-top:12px">'+emptyGuideHTML('procedures',true)+'</div>';
   return bar+form
-   +'<div class="sec-h"><b>💉 시술별 수가 · 재료원가</b><span class="cnt">'+db.procedures.length+'종 · FIFO 적용 · 단가·소모량 수정 가능 · 미관리 배지 표시</span></div>'
+   +'<div class="sec-h"><b>'+(canViewCost()?'💉 시술별 수가 · 재료원가':'💉 시술 목록')+'</b><span class="cnt">'+db.procedures.length+'종'+(canViewCost()?' · FIFO 적용 · 단가·소모량 수정 가능 · 미관리 배지 표시':' · 재료 연결·1회 소모량 수정')+'</span></div>'
    +procToolsHTML()
    +'<div class="procs" id="procList">'+procCardsHTML()+'</div>';
 }
@@ -10301,7 +10327,7 @@ function procMatDel(i){
 function procMatMatch(m,q){return listQMatch(m.name+' '+m.code+' '+(m.cat||''),q);}
 function procMatOptsHTML(i){
   var f=procDraft(),r=f.mats[i]||{};
-  var q=String(r.q||'').trim(),sel=String(r.item||''),showCost=!isNurse();
+  var q=String(r.q||'').trim(),sel=String(r.item||''),showCost=canViewCost();
   var list=(db.materials||[]).filter(function(m){return procMatMatch(m,q);});
   var hasSel=false;
   function opt(m){
@@ -10351,7 +10377,7 @@ function procMatRowCostHTML(it,r,i,edit){
   return txt;
 }
 function procMatTotalInner(){
-  if(isNurse())return '재료 <b>'+(procDraft().mats||[]).filter(function(r){return r.item;}).length+'</b>개 연결 · 수납 대기·매출 저장 시 품목별 1회 소모량만큼 재고가 차감됩니다.';
+  if(!canViewCost())return '재료 <b>'+(procDraft().mats||[]).filter(function(r){return r.item;}).length+'</b>개 연결 · 수납 대기·매출 저장 시 품목별 1회 소모량만큼 재고가 차감됩니다.';
   var d=procDraftCosts();
   var h='재료 원가 합계 (1회) <b class="num">'+won(d.mat)+'</b>원'
    +(d.sub>0?' + 기타 원가 <b class="num">'+won(d.sub)+'</b>원':'')
@@ -10369,13 +10395,13 @@ function updateProcCost(){
   var f=procDraft(),edit=!!view.newProcEditCode;
   (f.mats||[]).forEach(function(r,i){
     var it=r.item?itemOf(r.item):null,el=document.getElementById('prmCost'+i);
-    if(el&&it&&!isNurse())el.innerHTML=procMatRowCostHTML(it,r,i,edit);
+    if(el&&it&&canViewCost())el.innerHTML=procMatRowCostHTML(it,r,i,edit);
   });
 }
 function procMatRowHTML(r,i,edit){
   var it=r.item?itemOf(r.item):null;
   var unit=it?String(it.unit||'개'):'소모량';
-  var q=String(r.q||''),canCost=!isNurse();
+  var q=String(r.q||''),canCost=canViewCost();
   return '<div class="prm-row" id="prmRow'+i+'">'
    +'<div>'
    +'<div class="prm-search"><input type="text" data-prmsearch="'+i+'" id="prmSearch'+i+'" value="'+esc(q)+'" placeholder="재료명·코드 실시간 검색" autocomplete="off" aria-label="재료 검색 '+(i+1)+'">'
@@ -10394,7 +10420,7 @@ function procMatQuickListHTML(){
   var f=procDraft(),used={};(f.mats||[]).forEach(function(r){if(r.item)used[r.item]=1;});
   var list=(db.materials||[]).filter(function(m){return procMatMatch(m,q);});
   if(!list.length)return '<span class="prm-none" style="margin:0">검색 결과가 없습니다 — 다른 이름이나 코드로 찾아보세요.</span>';
-  var show=list.slice(0,8),showCost=!isNurse();
+  var show=list.slice(0,8),showCost=canViewCost();
   var h=show.map(function(m){
     var u=used[m.code],uc=showCost?(fifoUnitCost(m.code)||unitCost(m)):0;
     return '<button class="qbtn" type="button" data-act="procMatQuickAdd" data-code="'+esc(m.code)+'"'+(u?' disabled':'')+'>'+esc(m.name)+' <small>'+esc(m.code)+' · '+esc(m.unit||'개')+(m.noStock?(m.noCost?' · 재고·원가 미관리':' · 재고 미관리'):'')+(showCost&&!m.noCost&&uc>0?' · '+num(uc,0)+'원/'+esc(m.unit||'개'):'')+(u?' · 추가됨':'')+'</small></button>';
@@ -10520,19 +10546,19 @@ function procNewCard(){
   var pieceIt=(!nm&&(f.mats||[]).length===1&&f.mats[0].item)?itemOf(f.mats[0].item):null;
   var pieceVol=(pieceIt&&hasPieceDef(pieceIt))?pieceSizeOf(pieceIt):0;
   return '<div class="card proc-new mat-new" id="procNewCard"'+(edit?(' data-edit-code="'+esc(f.code)+'"'):'')+'>'
-   +'<div class="card-h"><b>'+(edit?'✎ 시술 수정 · '+esc(f.name):'＋ 새 시술 등록')+'</b><span class="cnt">'+(edit?('코드 '+esc(f.code)+' · 분류·'+(isNurse()?'재료':'수가·재료')+' 수정'):(isNurse()?'시술 코드는 자동 생성 · 시술 목록에 바로 표시':'시술 코드는 자동 생성 · 매출 입력에 바로 표시'))+'</span>'
+   +'<div class="card-h"><b>'+(edit?'✎ 시술 수정 · '+esc(f.name):'＋ 새 시술 등록')+'</b><span class="cnt">'+(edit?('코드 '+esc(f.code)+' · 분류·'+(canViewCost()?'수가·재료':'재료')+' 수정'):(canViewCost()?'시술 코드는 자동 생성 · 매출 입력에 바로 표시':'시술 코드는 자동 생성 · 시술 목록에 바로 표시'))+'</span>'
    +'<button class="np-close" type="button" data-act="procNewCancel" aria-label="새 시술 등록 닫기">✕ 닫기</button></div>'
    +'<div class="grid2">'
    +'<label class="fld"><span>시술명 *</span><input type="text" id="prName" maxlength="40" value="'+esc(f.name)+'" placeholder="예: 울쎄라 600샷" autocomplete="off"></label>'
    +'<label class="fld"><span>분류 (선택 · 직접 입력 가능)</span><input type="text" id="prCat" list="prCatList" maxlength="20" value="'+esc(f.cat)+'" placeholder="예: 스킨부스터"></label>'
-   +(isNurse()?'':('<label class="fld"><span>수가 (원) *</span><input type="text" inputmode="numeric" id="prPrice" value="'+priceVal+'" placeholder="0"></label>'
-   +'<label class="fld"><span>1회 기타 원가 (재료 외 · 선택)</span><input type="text" inputmode="numeric" id="prSub" value="'+subVal+'" placeholder="0"></label>'))
+   +(canViewCost()?('<label class="fld"><span>수가 (원) *</span><input type="text" inputmode="numeric" id="prPrice" value="'+priceVal+'" placeholder="0"></label>'
+   +'<label class="fld"><span>1회 기타 원가 (재료 외 · 선택)</span><input type="text" inputmode="numeric" id="prSub" value="'+subVal+'" placeholder="0"></label>'):'')
    +(edit?'<label class="fld span2"><span>1회 기본 용량'+(pieceIt?' ('+esc(pieceIt.unit)+')':'')+' (선택 · 비우면 기준용량 전체)</span><input type="number" step="any" min="0" id="prDefVol" value="'+esc(f.defVol||'')+'" placeholder="예: 600"></label>':'')
    +'</div>'
-   +(isNurse()?'':procHisSectionHTML())
-   +'<div class="npchk'+(isNurse()?' one':'')+'"><label class="'+(nm?'on':'')+'"><input type="checkbox" id="prNoMat"'+(nm?' checked':'')+'><span>'+(isNurse()?'재료 없이 등록 (재고 미관리)':'재고·원가 미관리 (재료 없이 등록)')+'</span></label>'
-   +(!isNurse()?('<label class="'+(f.noCost?'on':'')+'" title="상담료·진찰료·기본관리처럼 원가 0원이 정상인 시술 — 마감 체크리스트 제외"><input type="checkbox" id="prNoCost" data-pe="noCost"'+(f.noCost?' checked':'')+'><span>원가 관리안함 (0원 정상)</span></label>'):'')
-   +(!isNurse()?('<label class="'+(f.noComm?'on':'')+'" title="상담비처럼 에이전시 커미션을 주지 않는 시술 — 시술명·분류에 상담이 있으면 체크 없이도 자동 제외"><input type="checkbox" id="prNoComm" data-pe="noComm"'+(f.noComm?' checked':'')+'><span>에이전시 커미션 제외</span></label>'):'')
+   +(canViewCost()?procHisSectionHTML():'')
+   +'<div class="npchk'+(canViewCost()?'':' one')+'"><label class="'+(nm?'on':'')+'"><input type="checkbox" id="prNoMat"'+(nm?' checked':'')+'><span>'+(canViewCost()?'재고·원가 미관리 (재료 없이 등록)':'재료 없이 등록 (재고 미관리)')+'</span></label>'
+   +(canViewCost()?('<label class="'+(f.noCost?'on':'')+'" title="상담료·진찰료·기본관리처럼 원가 0원이 정상인 시술 — 마감 체크리스트 제외"><input type="checkbox" id="prNoCost" data-pe="noCost"'+(f.noCost?' checked':'')+'><span>원가 관리안함 (0원 정상)</span></label>'):'')
+   +(canViewCost()?('<label class="'+(f.noComm?'on':'')+'" title="상담비처럼 에이전시 커미션을 주지 않는 시술 — 시술명·분류에 상담이 있으면 체크 없이도 자동 제외"><input type="checkbox" id="prNoComm" data-pe="noComm"'+(f.noComm?' checked':'')+'><span>에이전시 커미션 제외</span></label>'):'')
    +'</div>'
    +(!nm?('<div class="prm-rows">'+(matRows||'')+'</div>'
      +'<div class="prm-add" style="display:flex;gap:6px;flex-wrap:wrap"><button class="mini plus" type="button" data-act="procMatAdd">＋ 빈 재료 행 추가</button>'
@@ -10540,15 +10566,15 @@ function procNewCard(){
      +'</div>'
      +procMatQuickHTML()
      +procMatTotalHTML()
-     +'<p class="prm-meta">'+(isNurse()?'재료는 이름·코드로 검색해 여러 개를 한 번에 추가할 수 있습니다. 품목을 하나도 고르지 않아도 시술명만으로 등록됩니다(재료 없는 시술로 저장). 재료를 연결하면 수납 대기·매출 저장 시 품목별 1회 소모량만큼 재고가 차감됩니다.':'재료는 이름·코드로 검색해 여러 개를 한 번에 추가할 수 있습니다. 각 재료의 1회 소모량을 적으면 재료 원가 합계가 자동 계산됩니다. 품목을 하나도 고르지 않아도 시술명·수가만으로 등록됩니다(재료 없는 시술로 저장).')+'</p>')
-   :('<p class="prm-none">'+(isNurse()?'재료를 연결하지 않고 등록합니다 — 재고 차감 없음.':'재료를 연결하지 않고 등록합니다 — 매출 시 재고 차감·재료원가 없음(1회 기타 원가만 있다면 위에 입력).')+'</p>'))
+     +'<p class="prm-meta">'+(canViewCost()?'재료는 이름·코드로 검색해 여러 개를 한 번에 추가할 수 있습니다. 각 재료의 1회 소모량을 적으면 재료 원가 합계가 자동 계산됩니다. 품목을 하나도 고르지 않아도 시술명·수가만으로 등록됩니다(재료 없는 시술로 저장).':'재료는 이름·코드로 검색해 여러 개를 한 번에 추가할 수 있습니다. 품목을 하나도 고르지 않아도 시술명만으로 등록됩니다(재료 없는 시술로 저장). 재료를 연결하면 수납 대기·매출 저장 시 품목별 1회 소모량만큼 재고가 차감됩니다.')+'</p>')
+   :('<p class="prm-none">'+(canViewCost()?'재료를 연결하지 않고 등록합니다 — 매출 시 재고 차감·재료원가 없음(1회 기타 원가만 있다면 위에 입력).':'재료를 연결하지 않고 등록합니다 — 재고 차감 없음.')+'</p>'))
    +'<div class="sale-eact" style="margin-top:8px"><button class="btn-teal" type="button" data-act="procNewSave">'+(edit?'완료 (수정 저장)':'시술 등록')+'</button>'
    +'<button class="btn-line" type="button" data-act="procNewCancel">취소</button></div>'
    +'<p class="err" id="prErr">'+esc(view.newProcErr||'')+'</p>'
    +'<datalist id="prCatList">'+catOpts+'</datalist>'
    +'<p class="note">'+(edit?('코드 '+esc(f.code)+' · '):'코드는 기존 시술·품목과 겹치지 않게 자동으로 붙습니다 · ')
    +'분류는 목록에서 고르거나 새로 입력해도 됩니다. 재료의 1회 소모량은 품목 사용단위(개·샷·U 등) 기준입니다.'
-   +(!isNurse()?' 상담료·진찰료·기본관리처럼 원가 0원이 정상인 시술은 <b>원가 관리안함</b>을 체크하면 마감 전 점검의 \'원가 0원 시술\'에서 빠집니다. 상담비처럼 에이전시 커미션을 주지 않는 시술은 시술명·분류에 <b>상담</b>이 들어가면 자동으로 커미션 대상에서 제외되며, <b>에이전시 커미션 제외</b>를 체크해 명시적으로 뺄 수도 있습니다.':'')+'</p>'
+   +(canViewCost()?' 상담료·진찰료·기본관리처럼 원가 0원이 정상인 시술은 <b>원가 관리안함</b>을 체크하면 마감 전 점검의 \'원가 0원 시술\'에서 빠집니다. 상담비처럼 에이전시 커미션을 주지 않는 시술은 시술명·분류에 <b>상담</b>이 들어가면 자동으로 커미션 대상에서 제외되며, <b>에이전시 커미션 제외</b>를 체크해 명시적으로 뺄 수도 있습니다.':'')+'</p>'
    +'</div>';
 }
 function saveNewProc(){
@@ -10566,7 +10592,7 @@ function saveNewProc(){
     if(pp&&pp.code!==editCode&&String(pp.name||'').trim().toLowerCase()===lname){fail('이미 등록된 시술명입니다. 다른 이름으로 등록해 주세요.','prName');return false;}
   }
   var price=0,sub=0;
-  if(!isNurse()){
+  if(canViewCost()){
     var praw=String(f.price==null?'':f.price).replace(/[^0-9]/g,'');
     if(praw===''){fail('수가를 입력해 주세요. (0원 이상)','prPrice');return false;}
     price=Math.max(0,Math.round(Number(praw)||0));
@@ -10594,14 +10620,14 @@ function saveNewProc(){
   }
   if(!mats.length)noMat=true;
   var phRes={list:[]};
-  if(!isNurse()){
+  if(canViewCost()){
     phRes=procHisCollect(f);
     if(phRes.err){fail(phRes.err,phRes.field||'prPrice');return false;}
   }
   if(editCode){
     var p=procOf(editCode);
     if(!p){view.newProcEditCode='';fail('수정할 시술을 찾을 수 없습니다. 다시 골라 주세요.','prName');return false;}
-    p.name=name;if(!isNurse()){p.price=price;p.sub=sub;if(phRes.list.length)p.priceHistory=phRes.list;else delete p.priceHistory;if(noCost)p.noCost=true;else delete p.noCost;if(noComm)p.noComm=true;else delete p.noComm;}
+    p.name=name;if(canViewCost()){p.price=price;p.sub=sub;if(phRes.list.length)p.priceHistory=phRes.list;else delete p.priceHistory;if(noCost)p.noCost=true;else delete p.noCost;if(noComm)p.noComm=true;else delete p.noComm;}
     if(cat)p.cat=cat;else delete p.cat;
     p.item=mats.length?mats[0].item:'';
     p.qty=mats.length?mats[0].qty:0;
@@ -10619,8 +10645,8 @@ function saveNewProc(){
   var np={code:code,name:name,price:price,item:mats.length?mats[0].item:'',qty:mats.length?mats[0].qty:0,sub:sub,defVol:0};
   if(phRes.list.length)np.priceHistory=phRes.list;
   if(cat)np.cat=cat;
-  if(!isNurse()&&noCost)np.noCost=true;
-  if(!isNurse()&&noComm)np.noComm=true;
+  if(canViewCost()&&noCost)np.noCost=true;
+  if(canViewCost()&&noComm)np.noComm=true;
   if(mats.length)np.mats=mats;else np.noMat=true;
   db.procedures.unshift(np);
   save('procedures');
@@ -10960,6 +10986,7 @@ function matNewCard(){
    +'</div>';
 }
 function matNewOpenForm(){
+  if(!canStockMgr()||!canViewCost()){toast('새 상품 등록(매입 단가) 권한이 없습니다','warn');return;}
   view.stockView='mats';
   view.newMatOpen=true;
   view.newMatErr='';
@@ -10975,6 +11002,7 @@ function matNewClose(){
   render();
 }
 function saveNewMat(){
+  if(!canStockMgr()||!canViewCost()){toast('새 상품 등록(매입 단가) 권한이 없습니다','warn');return false;}
   var f=view.form.newMat||blankNewMat(),errEl=document.getElementById('npErr');
   function fail(msg,id){
     view.newMatErr=msg;
@@ -11057,20 +11085,21 @@ function paneStock(){
   var single=isSingleStock();
   return '<section class="pane">'
    +'<div class="pane-head"><div><h2>📦 원가·재고</h2><p class="hint">'+(single?'재고는 <b>간호팀 단일 재고</b>로 관리합니다. 입고·초기재고·조정은 모두 현재 재고에 합산되고, 매출 시술 소진·수동 사용·거래처 반품환불·폐기·파손은 모두 선입선출(FIFO)로 차감되어 이력이 남습니다. 실사와 매출 기준 이론 재고를 비교해 차이(오차·로스)를 더블체크합니다.':'재고를 🏬 창고 / 🏥 간호팀으로 나눠 관리합니다. 입고 시 입고처(창고·간호팀 직입고)를 고르고, 창고↔간호팀 전달·반납·수동 사용·거래처 반품환불을 기록하면 이동 이력이 남습니다. 매출 시술 소진은 간호팀 재고에서 먼저 차감(선입선출)되고, 간호팀 실사와 비교해 차이(오차·로스)를 더블체크합니다.')+'</p></div>'
-   +'<div class="pane-act"><button class="mini plus" type="button" id="buyQuickBtn" data-act="buyQuickOpen" aria-expanded="'+(view.buyOpen?'true':'false')+'">＋ 재고 입고</button>'
-   +'<button class="mini plus" type="button" id="matNewBtn" data-act="matNewToggle" aria-expanded="'+(view.newMatOpen?'true':'false')+'">＋ 새 상품 등록</button>'
-   +'<button class="mini" type="button" id="dspBtn" data-act="dspOpen" aria-expanded="'+(view.dsp?'true':'false')+'">🗑️ 폐기·파손</button>'
-   +(single?'':'<button class="mini" type="button" data-act="splitOpen">🏬🏥 엑셀 배분</button>')+'</div></div>'
+   +'<div class="pane-act">'
+   +((canStockMgr()&&canViewCost())?'<button class="mini plus" type="button" id="buyQuickBtn" data-act="buyQuickOpen" aria-expanded="'+(view.buyOpen?'true':'false')+'">＋ 재고 입고</button>':'')
+   +((canStockMgr()&&canViewCost())?'<button class="mini plus" type="button" id="matNewBtn" data-act="matNewToggle" aria-expanded="'+(view.newMatOpen?'true':'false')+'">＋ 새 상품 등록</button>':'')
+   +(canStockAudit()?'<button class="mini" type="button" id="dspBtn" data-act="dspOpen" aria-expanded="'+(view.dsp?'true':'false')+'">🗑️ 폐기·파손</button>':'')
+   +((single||!canStockMgr())?'':'<button class="mini" type="button" data-act="splitOpen">🏬🏥 엑셀 배분</button>')+'</div></div>'
    +'<div class="sumstrip">'
-   +'<div><span>재고자산 (로트 단가)</span><b class="num">'+won(inv)+'</b></div>'
-   +(single?'':'<div><span>🏬 창고 · 🏥 간호팀 재고자산</span><b class="num">'+won(locValue('wh'))+' · '+won(locValue('nurse'))+'</b></div>')
+   +(canViewCost()?'<div><span>재고자산 (로트 단가)</span><b class="num">'+won(inv)+'</b></div>':'')
+   +((!single&&canViewCost())?'<div><span>🏬 창고 · 🏥 간호팀 재고자산</span><b class="num">'+won(locValue('wh'))+' · '+won(locValue('nurse'))+'</b></div>':'')
    +'<div><span>등록 품목 · 로트</span><b class="num">'+db.materials.length+' · '+(db.lots||[]).length+'</b></div>'
    +'<div><span>발주 필요</span><b class="num'+(need?' hot':'')+'">'+need+'</b></div>'
    +'</div>'
-   +(missN?'<div class="warn-note" role="note">⚠️ <b>원가 미입력 품목 '+missN+'종</b> — 재고가 있지만 매입가·FIFO 단가가 0원입니다. 재료원가가 0원으로 계산되어 <b>순이익이 과대평가</b>될 수 있습니다. 각 품목의 [로트 단가 입력]으로 실제 매입가를 채워 주세요.</div>':'')
+   +((missN&&canViewCost())?'<div class="warn-note" role="note">⚠️ <b>원가 미입력 품목 '+missN+'종</b> — 재고가 있지만 매입가·FIFO 단가가 0원입니다. 재료원가가 0원으로 계산되어 <b>순이익이 과대평가</b>될 수 있습니다. 각 품목의 [로트 단가 입력]으로 실제 매입가를 채워 주세요.</div>':'')
    +stockTabsHTML()
    +(v==='procs'?procStockSection():((view.dsp?dspCard():'')+(single?'':(view.splitOpen?splitPanelHTML():''))+(view.newMatOpen?matNewCard():'')+(view.buyOpen?buyCard():'')+matStockSection()))
-   +'<p class="note" style="margin-top:12px">재료원가 = 로트별 잔여에서 빠져나간 수량 × 그 로트의 매입 단가. 재고가 모자라면 마지막 로트의 단가로 계산합니다. '+(single?'모든 차감(매출 자동 차감·수동 사용·반품환불·폐기·파손)은 <b>창고·간호팀 구분 없는 단일 재고</b>에서 입고일 순(선입선출)으로 처리됩니다.':'매출 자동 차감은 <b>간호팀 재고 → 부족분은 창고 대체 차감</b> 순서로 처리됩니다(이력에 표시).')+' 거래처 반품·환불은 '+(single?'재고를 줄이고':'선택한 위치의 재고를 줄이고')+' 거래처 대금 원장에 −금액을 기록합니다. <b>🗑️ 폐기·파손</b>은 '+(single?'재고에서 선입선출로 차감하고':'선택한 위치(창고/간호팀)의 재고에서만 선입선출로 차감하고')+' 이력에 사유·손실 원가를 남기며 [↩ 되돌리기]로 복원할 수 있습니다. 실제 결제금액에는 에이전시 소개 커미션도 원가로 함께 집힙니다.</p>'
+   +(canViewCost()?'<p class="note" style="margin-top:12px">재료원가 = 로트별 잔여에서 빠져나간 수량 × 그 로트의 매입 단가. 재고가 모자라면 마지막 로트의 단가로 계산합니다. '+(single?'모든 차감(매출 자동 차감·수동 사용·반품환불·폐기·파손)은 <b>창고·간호팀 구분 없는 단일 재고</b>에서 입고일 순(선입선출)으로 처리됩니다.':'매출 자동 차감은 <b>간호팀 재고 → 부족분은 창고 대체 차감</b> 순서로 처리됩니다(이력에 표시).')+' 거래처 반품·환불은 '+(single?'재고를 줄이고':'선택한 위치의 재고를 줄이고')+' 거래처 대금 원장에 −금액을 기록합니다. <b>🗑️ 폐기·파손</b>은 '+(single?'재고에서 선입선출로 차감하고':'선택한 위치(창고/간호팀)의 재고에서만 선입선출로 차감하고')+' 이력에 사유·손실 원가를 남기며 [↩ 되돌리기]로 복원할 수 있습니다. 실제 결제금액에는 에이전시 소개 커미션도 원가로 함께 집힙니다.</p>':'')
    +'</section>';
 }
 /* Phase 2.1: 선택 품목과 매입가 기본값을 항상 같은 품목 기준으로 맞춘다 (다른 품목 가격이 남는 버그 방지) */
@@ -11087,6 +11116,7 @@ function buySyncCostItem(){
   return m;
 }
 function buyQuickOpen(){
+  if(!canStockMgr()||!canViewCost()){toast('재고 입고·매입 단가 권한이 없습니다','warn');return;}
   view.tab='stock';view.stockView='mats';view.buyOpen=true;
   view.form.buy.unitMode='';
   try{sessionStorage.setItem('meppers_erp_tab','stock');}catch(e){}
@@ -11223,24 +11253,25 @@ function stockHistFiltered(){
 }
 function stockHistRowHTML(x){
   var m=x.m;
+  var cv=canViewCost();
   if(x.kind==='move'){
     var xm=x.mv,t=xm.type,mm=x.m;
     var cls=(t==='refund'||t==='dispose')?'warn':((t==='count'||t==='adjust')?'amber':'ok');
     var single=isSingleStock(),desc='';
     if(t==='transfer')desc='🏬 창고 → 🏥 간호팀 · '+esc(useQtyShort(mm,xm.units));
     else if(t==='return')desc='🏥 간호팀 → 🏬 창고 · '+esc(useQtyShort(mm,xm.units));
-    else if(t==='use')desc=(single?'수동 출고 · '+esc(useQtyShort(mm,xm.units)):(locName(xm.from)+'에서 수동 출고 · '+esc(useQtyShort(mm,xm.units))))+(xm.amount?' · 원가 '+won(xm.amount)+'원':'');
+    else if(t==='use')desc=(single?'수동 출고 · '+esc(useQtyShort(mm,xm.units)):(locName(xm.from)+'에서 수동 출고 · '+esc(useQtyShort(mm,xm.units))))+(cv&&xm.amount?' · 원가 '+won(xm.amount)+'원':'');
     else if(t==='count')desc='이론(매출반영) '+esc(qtyVolShort(mm,xm.theoUnits))+' vs 실사 '+esc(qtyVolShort(mm,xm.units))+' · 차이 '+esc(signedUnitsText(mm,xm.diffUnits))+(xm.applied?' · 보정 완료':'');
     else if(t==='adjust')desc=(single?'실사 차이 보정 · '+esc(signedUnitsText(mm,xm.units)):(locName(xm.from)+' 실사 차이 보정 · '+esc(signedUnitsText(mm,xm.units))));
-    else if(t==='refund')desc=(single?'거래처 '+esc(xm.vendorId?vendorName(xm.vendorId):'미지정')+' 반품·환불 · '+esc(useQtyShort(mm,xm.units)):(locName(xm.from)+' → 거래처 '+esc(xm.vendorId?vendorName(xm.vendorId):'미지정')+' · '+esc(useQtyShort(mm,xm.units))));
-    else if(t==='dispose')desc=(single?'폐기·파손 · 사유 '+(xm.reason?'['+esc(xm.reason)+']':'')+' · '+esc(useQtyShort(mm,xm.units))+' · 손실 원가 '+won(x.amount)+'원':(locName(xm.from)+'에서 폐기·파손 · 사유 '+(xm.reason?'['+esc(xm.reason)+']':'')+' · '+esc(useQtyShort(mm,xm.units))+' · 손실 원가 '+won(x.amount)+'원'));
+    else if(t==='refund')desc=(single?'거래처 '+esc(xm.vendorId?vendorName(xm.vendorId):'미지정')+' 반품·환불 · '+esc(useQtyShort(mm,xm.units)):(locName(xm.from)+' → 거래처 '+esc(xm.vendorId?vendorName(xm.vendorId):'미지정')+' · '+esc(useQtyShort(mm,xm.units))))+(cv?' · 환불 '+won(x.amount)+'원':'');
+    else if(t==='dispose')desc=(single?'폐기·파손 · 사유 '+(xm.reason?'['+esc(xm.reason)+']':'')+' · '+esc(useQtyShort(mm,xm.units)):(locName(xm.from)+'에서 폐기·파손 · 사유 '+(xm.reason?'['+esc(xm.reason)+']':'')+' · '+esc(useQtyShort(mm,xm.units))))+(cv?' · 손실 원가 '+won(x.amount)+'원':'');
     else if(t==='in')desc=(single?'거래처 입고 · '+esc(qtyVolShort(mm,xm.units))+(xm.vendorId?' · '+esc(vendorName(xm.vendorId)):'')+(xm.poId?' · '+esc(xm.poId):''):'거래처 → '+esc(locName(xm.to||'wh'))+' 입고 · '+esc(qtyVolShort(mm,xm.units))+(xm.vendorId?' · '+esc(vendorName(xm.vendorId)):'')+(xm.poId?' · '+esc(xm.poId):''));
     else desc=esc(useQtyShort(mm,xm.units));
     var dUndo=(t==='dispose'&&Array.isArray(xm.lots)&&xm.lots.length)?'<button class="mini" type="button" data-act="disposeUndo" data-id="'+esc(xm.id)+'">↩ 되돌리기</button>':'';
     return '<div class="brow">'
      +'<div class="l"><b><span class="badge '+cls+'">'+stockMoveLabel(t)+'</span> '+esc(mm?mm.name:xm.materialId)+(xm.note?' <em>'+esc(xm.note)+'</em>':'')+'</b>'
      +'<span>'+esc(xm.date)+' · '+desc+'</span></div>'
-     +'<div class="r">'+(t==='refund'?'<b class="num" style="color:var(--red)">−'+won(x.amount)+'</b>':(t==='dispose'?'<b class="num" style="color:var(--red)">손실 '+won(x.amount)+'</b>':''))+dUndo+'</div>'
+     +'<div class="r">'+(cv?(t==='refund'?'<b class="num" style="color:var(--red)">−'+won(x.amount)+'</b>':(t==='dispose'?'<b class="num" style="color:var(--red)">손실 '+won(x.amount)+'</b>':'')):'')+dUndo+'</div>'
      +'</div>';
   }
   if(x.kind==='in'){
@@ -11250,8 +11281,8 @@ function stockHistRowHTML(x){
     var vt=vendorTxnForLot(l.id);
     return '<div class="brow">'
      +'<div class="l"><b><span class="badge ok">입고</span>'+(isSingleStock()?'':' <span class="badge">'+(x.loc==='nurse'?'🏥 간호팀':'🏬 창고')+'</span>')+' '+esc(m?m.name:l.materialId)+(l.note?' <em>'+esc(l.note)+'</em>':'')+'</b>'
-     +'<span>'+esc(l.date)+' · '+esc(packVol(m,l.packCount))+' × '+won(l.packCost)+'원 · '+num(l.unitCost,2)+'원/'+esc(m?m.unit:'')+(vt?' · '+esc(vendorName(vt.vendorId)):'')+'</span></div>'
-     +'<div class="r"><b class="num">'+won(x.amount)+'</b>'
+     +'<span>'+esc(l.date)+' · '+esc(packVol(m,l.packCount))+(cv?' × '+won(l.packCost)+'원 · '+num(l.unitCost,2)+'원/'+esc(m?m.unit:''):'')+(vt?' · '+esc(vendorName(vt.vendorId)):'')+'</span></div>'
+     +'<div class="r">'+(cv?'<b class="num">'+won(x.amount)+'</b>':'')
      +(untouched?'<button class="x" type="button" data-act="confirmLot" data-id="'+esc(l.id)+'" aria-label="입고 삭제">✕</button>':'<span class="badge">'+esc(qtyVolShort(m,l.remainingUnits))+' 남음</span>')
      +'</div>'
      +(isPending('lot',l.id)?askHTML('lot',l.id,'이 입고 건을 삭제할까요? 재고에서 빠집니다.'):'')
@@ -11260,14 +11291,16 @@ function stockHistRowHTML(x){
   var s=x.sale;
   return '<div class="brow">'
    +'<div class="l"><b><span class="badge">사용</span> '+esc(m?m.name:x.materialId)+' <em>'+(s.kind==='daily'||!s.id?esc(s.name||''):patNameHTML(s.name,s.id))+'</em></b>'
-   +'<span>'+esc(x.date)+' · '+esc(useQtyShort(m,x.units))+' · '+num(x.unitCost,2)+'원/'+esc(m?m.unit:'')+(isSingleStock()?'':(x.loc==='wh'?' · ⚠️ 창고 대체 차감':''))+(s.chart?' · '+esc(s.chart):'')+'</span></div>'
-   +'<div class="r"><b class="num">'+won(x.amount)+'</b></div>'
+   +'<span>'+esc(x.date)+' · '+esc(useQtyShort(m,x.units))+(cv?' · '+num(x.unitCost,2)+'원/'+esc(m?m.unit:''):'')+(isSingleStock()?'':(x.loc==='wh'?' · ⚠️ 창고 대체 차감':''))+(s.chart?' · '+esc(s.chart):'')+'</span></div>'
+   +(cv?'<div class="r"><b class="num">'+won(x.amount)+'</b></div>':'')
    +'</div>';
 }
 function buyHistoryCard(){
   var st=view.stockF||(view.stockF={mode:'today',start:'',end:'',code:''});
   var all=stockHistAll(),r=stockRange(),d=drInputDates(r,drEarliest(all)||todayStr());
-  var list=stockHistFiltered();
+  var base=stockHistFiltered();
+  var showUse=!!view.stockHistUse;
+  var list=showUse?base:base.filter(function(x){return x.kind!=='out';});
   var inAmt=0,inCnt=0,outAmt=0,outCnt=0,mvCnt=0,mvRefund=0,mvUse=0,mvDisp=0;
   list.forEach(function(x){
     if(x.kind==='in'){inCnt++;inAmt+=x.amount;}
@@ -11277,15 +11310,20 @@ function buyHistoryCard(){
   var itemOpts='<option value="">전체 품목</option>'+db.materials.map(function(m){
     return '<option value="'+esc(m.code)+'"'+(st.code===m.code?' selected':'')+'>'+esc(m.name)+'</option>';
   }).join('');
-  var show=list.slice(0,120);
+  var lim=Math.max(10,Number(view.stockHistLimit)||10);
+  var show=list.slice(0,lim);
   var body=show.map(stockHistRowHTML).join('');
   if(!body)body='<div class="empty"><b>조건에 맞는 입출고·사용 이력이 없습니다</b><span>기간이나 품목을 바꿔 보세요.</span></div>';
-  return '<div class="card" style="margin-top:10px" id="stockHistCard"><div class="card-h"><b>재고 입출고·이동·반품 이력</b><span class="cnt">'+esc(drLabel(st,r))+' · '+list.length+'건</span></div>'
+  return '<div class="card" style="margin-top:10px" id="stockHistCard"><div class="card-h"><b>📜 재고 입출고·이동·반품 이력</b><span class="cnt">'+esc(drLabel(st,r))+' · '+list.length+'건'+(list.length>show.length?' · 최근 '+show.length+'건 표시':'')+'</span></div>'
    +'<div class="vchips">'
    +'<button class="vchip" type="button" data-act="stockPeriod" data-v="today" aria-pressed="'+(st.mode==='today'?'true':'false')+'">오늘</button>'
    +'<button class="vchip" type="button" data-act="stockPeriod" data-v="week" aria-pressed="'+(st.mode==='week'?'true':'false')+'">이번 주</button>'
    +'<button class="vchip" type="button" data-act="stockPeriod" data-v="month" aria-pressed="'+(st.mode==='month'?'true':'false')+'">이번 달</button>'
    +'<button class="vchip" type="button" data-act="stockPeriod" data-v="all" aria-pressed="'+(st.mode==='all'?'true':'false')+'">전체</button>'
+   +'</div>'
+   +'<div class="vchips" role="group" aria-label="이력 종류">'
+   +'<button class="vchip" type="button" data-act="stockHistUse" data-v="0" aria-pressed="'+(showUse?'false':'true')+'">📦 재고 이동·입출고</button>'
+   +'<button class="vchip" type="button" data-act="stockHistUse" data-v="1" aria-pressed="'+(showUse?'true':'false')+'">💉 시술 사용 로그</button>'
    +'</div>'
    +'<div class="vdate">'
    +'<label class="fld"><span>시작일</span><input type="date" id="stockFStart" value="'+esc(d.from)+'"></label>'
@@ -11293,14 +11331,18 @@ function buyHistoryCard(){
    +'<label class="fld"><span>종료일</span><input type="date" id="stockFEnd" value="'+esc(d.to)+'"></label>'
    +'</div>'
    +'<label class="fld" style="margin-top:7px"><span>품목</span><select id="stockFItem">'+itemOpts+'</select></label>'
-   +'<div class="vkpis" style="grid-template-columns:repeat(3,minmax(0,1fr));margin-top:10px;margin-bottom:0">'
+   +(canViewCost()?('<div class="vkpis" style="grid-template-columns:repeat(3,minmax(0,1fr));margin-top:10px;margin-bottom:0">'
    +'<div class="vkpi"><span>기간 입고</span><b>'+won(inAmt)+'</b><small>'+inCnt+'건</small></div>'
    +'<div class="vkpi"><span>기간 사용(원가)</span><b>'+won(outAmt)+'</b><small>'+outCnt+'건</small></div>'
    +'<div class="vkpi"><span>이동·실사·반품·폐기</span><b>'+num(mvCnt,0)+'</b><small>'+((mvRefund||mvUse||mvDisp)?([mvRefund?'반품환불 '+won(mvRefund)+'원':'',mvUse?'수동사용 '+won(mvUse)+'원':'',mvDisp?'폐기손실 '+won(mvDisp)+'원':''].filter(function(z){return !!z;}).join(' · ')):'건')+'</small></div>'
-   +'</div>'
+   +'</div>'):('<div class="vkpis" style="grid-template-columns:repeat(3,minmax(0,1fr));margin-top:10px;margin-bottom:0">'
+   +'<div class="vkpi"><span>기간 입고</span><b>'+inCnt+'건</b></div>'
+   +'<div class="vkpi"><span>기간 사용</span><b>'+outCnt+'건</b></div>'
+   +'<div class="vkpi"><span>이동·실사·반품·폐기</span><b>'+num(mvCnt,0)+'건</b></div>'
+   +'</div>'))
    +'<div class="buylist" style="margin-top:6px">'+body+'</div>'
-   +(list.length>show.length?'<p class="note">최근 '+show.length+'건만 표시합니다 (전체 '+num(list.length,0)+'건)</p>':'')
-   +'<p class="note">입고는 아직 차감하지 않은 건만 삭제할 수 있습니다. 사용 이력은 매출 저장 시 선입선출로 차감된 로트 기록에서, '+(isSingleStock()?'수동 사용·실사·반품환불·폐기/파손은 이동 기록에서 가져옵니다(예전 창고↔간호팀 전달·반납 기록도 그대로 표시됩니다).':'전달·반납·수동 사용·실사·반품환불·폐기/파손은 이동 기록에서 가져옵니다.')+' 폐기/파손은 손실 원가가 함께 표시되고 [↩ 되돌리기]로 차감을 원래대로 돌릴 수 있습니다.</p></div>';
+   +(list.length>show.length?'<div class="lmore"><button class="mini" type="button" data-act="stockHistMore">▾ 더보기 · '+(list.length-show.length)+'건 더 (최근 '+show.length+'/'+list.length+'건)</button></div>':'')
+   +'<p class="note">기본은 재고 이동·입출고(전달·반납·입고·반품·실사·폐기)만 표시합니다. 매출 시술로 차감된 사용 로그는 [💉 시술 사용 로그] 버튼을 눌렀을 때만 보입니다. 입고는 아직 차감하지 않은 건만 삭제할 수 있습니다. '+(isSingleStock()?'수동 사용·실사·반품환불·폐기/파손은 이동 기록에서 가져옵니다(예전 창고↔간호팀 전달·반납 기록도 그대로 표시됩니다).':'전달·반납·수동 사용·실사·반품환불·폐기/파손은 이동 기록에서 가져옵니다.')+' 폐기/파손은 손실 원가가 함께 표시되고 [↩ 되돌리기]로 차감을 원래대로 돌릴 수 있습니다.</p></div>';
 }
 
 /* =========================================================================
@@ -11334,6 +11376,7 @@ function stockCheckCard(){
    +'<p class="note">차이 = '+(isSingleStock()?'실사':'간호팀 실사')+' − 매출 기준 이론. <b>음수(−)</b>는 실물이 이론보다 적음(오차·로스·미기록 사용), <b>양수(+)</b>는 이론보다 많음(과소 차감·기록 누락). [실사에 맞춰 보정]을 누르면 차이만큼 '+(isSingleStock()?'현재':'간호팀')+' 재고에 반영됩니다.</p></div>';
 }
 function countMoveApply(id){
+  if(!canStockAudit()){toast('재고 실사 권한이 없습니다','warn');return false;}
   var mv=null;
   (db.stockMoves||[]).forEach(function(x){if(x&&x.id===id&&x.type==='count')mv=x;});
   if(!mv){return false;}
@@ -11407,8 +11450,10 @@ function updateMvRes(){
 function movePanelHTML(m){
   var mv=view.move;
   if(!mv||mv.code!==m.code)return '';
-  var single=isSingleStock();
+  var single=isSingleStock(),sm=canStockMgr(),cvR=canViewCost();
   var kind=single?((mv.kind==='count'||mv.kind==='refund')?mv.kind:'use'):(mv.kind||'transfer');
+  if(!sm)kind='count';
+  else if(!cvR&&kind==='refund')kind='use';
   var cap=Number(m.cap)>0?Number(m.cap):1;
   var wU=whUnits(m.code),nU=nurseUnits(m.code),left=stockUnits(m.code);
   var d=iso(today());
@@ -11416,11 +11461,11 @@ function movePanelHTML(m){
   h+='<div class="po-h"><b>🔄 '+esc(m.name)+' 재고 처리</b>'+(single?'<span class="badge">현재고 '+esc(qtyVolShort(m,left))+'</span>':'<span class="badge">🏬 '+esc(qtyVolShort(m,wU))+' · 🏥 '+esc(qtyVolShort(m,nU))+'</span>')+'</div>';
   if(single){
     h+='<div class="seg wide mvseg mvseg3" role="group" aria-label="재고 처리 종류">'
-     +mvTabBtn(mv,'use','−<br>수동 사용')+mvTabBtn(mv,'count','🧮<br>실사')+mvTabBtn(mv,'refund','↩<br>반품·환불')
+     +(sm?(mvTabBtn(mv,'use','−<br>수동 사용')+mvTabBtn(mv,'count','🧮<br>실사')+(cvR?mvTabBtn(mv,'refund','↩<br>반품·환불'):'')):mvTabBtn(mv,'count','🧮<br>실사'))
      +'</div>';
   }else{
     h+='<div class="seg wide mvseg" role="group" aria-label="재고 처리 종류">'
-     +mvTabBtn(mv,'transfer','📦→🏥<br>전달')+mvTabBtn(mv,'return','🏥→📦<br>반납')+mvTabBtn(mv,'use','−<br>수동 사용')+mvTabBtn(mv,'count','🧮<br>실사')+mvTabBtn(mv,'refund','↩<br>반품·환불')
+     +(sm?(mvTabBtn(mv,'transfer','📦→🏥<br>전달')+mvTabBtn(mv,'return','🏥→📦<br>반납')+mvTabBtn(mv,'use','−<br>수동 사용')+mvTabBtn(mv,'count','🧮<br>실사')+(cvR?mvTabBtn(mv,'refund','↩<br>반품·환불'):'')):mvTabBtn(mv,'count','🧮<br>실사'))
      +'</div>';
   }
   if(kind==='transfer'){
@@ -11496,6 +11541,11 @@ function movePanelHTML(m){
 function mvOpenPanel(code,kind){
   var m=itemOf(code);
   if(!m)return;
+  if(!canStockMgr()&&!(canStockAudit()&&kind==='count')){
+    toast('이 계정은 재고 실사만 가능합니다 (입출고 권한 없음)','warn');
+    return;
+  }
+  if(kind==='refund'&&!canViewCost()){toast('원가 비공개 계정은 반품·환불(환불 단가)을 처리할 수 없습니다','warn');return;}
   var cap=Number(m.cap)>0?Number(m.cap):1;
   var single=isSingleStock(),mv;
   if(single){
@@ -11527,6 +11577,8 @@ function mvSave(){
   if(!m)return false;
   var single=isSingleStock();
   var kind=single?((mv.kind==='count'||mv.kind==='refund')?mv.kind:'use'):(mv.kind||'transfer');
+  if(!canStockMgr()&&kind!=='count'){toast('이 계정은 재고 실사만 가능합니다 (입출고 권한 없음)','warn');return false;}
+  if(kind==='count'&&!canStockAudit()){toast('재고 실사 권한이 없습니다','warn');return false;}
   var cap=Number(m.cap)>0?Number(m.cap):1;
   var qty=Number(String(mvVal('mvQty')||'').replace(/,/g,''));
   if(!(qty>=0))qty=0;
@@ -11552,7 +11604,7 @@ function mvSave(){
     stockMovePush({type:'use',materialId:m.code,from:uloc,to:'patient',units:ru.units,packs:roundQty(qty),date:date,note:note,amount:ru.cost});
     saveMany(['lots','materials','stockMoves']);
     view.move=null;render();
-    toast('수동 출고 · '+m.name+' '+qtyVolShort(m,ru.units)+' ('+(single?'재고':locName(uloc))+' 차감'+(ru.cost&&!isNurse()?' · 원가 '+won(ru.cost)+'원':'')+')','ok');
+    toast('수동 출고 · '+m.name+' '+qtyVolShort(m,ru.units)+' ('+(single?'재고':locName(uloc))+' 차감'+(ru.cost&&canViewCost()?' · 원가 '+won(ru.cost)+'원':'')+')','ok');
     return true;
   }
   if(kind==='count'){
@@ -11564,6 +11616,7 @@ function mvSave(){
     return true;
   }
   if(kind==='refund'){
+    if(!canViewCost()){toast('원가 비공개 계정은 반품·환불(환불 단가)을 처리할 수 없습니다','warn');return false;}
     if(!(qty>0)){toast('반품 수량을 입력해 주세요','warn');return false;}
     var rloc=single?'nurse':(mv.src==='nurse'?'nurse':'wh');
     var vid=mvVal('mvVendor')||'';
@@ -11654,7 +11707,7 @@ function dspState(){
   var d=view.dsp;
   if(isSingleStock())d.loc='nurse';
   else if(d.loc!=='nurse'&&d.loc!=='wh')d.loc='wh';
-  if(DSP_REASONS.indexOf(String(d.reason||''))<0)d.reason='파손/낙하';
+  if(DSP_REASONS.indexOf(String(d.reason||''))<0)d.reason='';
   if(!d.date)d.date=iso(today());
   if(d.q==null)d.q='';if(d.qty==null)d.qty='';if(d.note==null)d.note='';if(d.code==null)d.code='';
   return d;
@@ -11693,7 +11746,7 @@ function dspResHTML(){
   var after=Math.max(0,round4(avail-units)),over=units>avail+0.0001;
   var h='<span>'+(single?'현재고':(loc==='wh'?'🏬 창고':'🏥 간호팀'))+'</span><b>'+esc(qtyVolShort(m,avail))+'</b><span>→</span><b>'+esc(qtyVolShort(m,after))+'</b>'
    +'<span class="tot">· 폐기 '+esc(qtyVolShort(m,units))+'</span>';
-  if(!isNurse())h+='<span>· 예상 손실 원가</span><b>'+won(over?0:locFifoCost(m.code,loc,units))+'</b><span>원</span>';
+  if(canViewCost())h+='<span>· 예상 손실 원가</span><b>'+won(over?0:locFifoCost(m.code,loc,units))+'</b><span>원</span>';
   if(over)h+='<span style="color:var(--red);font-weight:700"> · 재고 초과 — 최대 '+num(avail/cap,2)+esc(buyShort(m))+'까지</span>';
   return h;
 }
@@ -11704,7 +11757,7 @@ function dspCard(){
   var single=isSingleStock();
   var wU=m?whUnits(m.code):0,nU=m?nurseUnits(m.code):0;
   var q=String(d.q||'');
-  var reasonOpts=DSP_REASONS.map(function(r){return '<option value="'+esc(r)+'"'+(d.reason===r?' selected':'')+'>'+esc(r)+'</option>';}).join('');
+  var reasonOpts='<option value=""'+(d.reason?'':' selected')+'>— 사유 선택 (필수) —</option>'+DSP_REASONS.map(function(r){return '<option value="'+esc(r)+'"'+(d.reason===r?' selected':'')+'>'+esc(r)+'</option>';}).join('');
   return '<div class="card proc-new dsp-card" id="dspCard">'
    +'<div class="card-h"><b>🗑️ 폐기·파손 처리</b><span class="cnt">'+(single?'현재 재고에서':'선택한 위치 재고에서')+' 선입선출(FIFO)로 차감 · 이력에 <b>폐기/파손</b> 배지·사유·손실 원가로 기록</span>'
    +'<button class="np-close" type="button" data-act="dspClose" aria-label="폐기·파손 처리 닫기">✕ 닫기</button></div>'
@@ -11732,12 +11785,13 @@ function dspCard(){
    +'</div>';
 }
 function dspOpen(code){
+  if(!canStockAudit()){toast('재고 실사·폐기 권한이 없습니다','warn');return;}
   code=code||'';
   view.stockView='mats';
   if(isNurse()){var ns=nurseState();if(nurseSubAllowed('stock'))ns.sub='stock';}
   var loc=isSingleStock()?'nurse':'wh';
   if(!isSingleStock()&&code){var m=itemOf(code);if(m&&nurseUnits(code)>0.0001)loc='nurse';}
-  view.dsp={code:code,loc:loc,qty:'',reason:'파손/낙하',note:'',date:iso(today()),q:''};
+  view.dsp={code:code,loc:loc,qty:'',reason:'',note:'',date:iso(today()),q:''};
   view.dspErr='';
   render();
   var el=document.getElementById(code?'dspQty':'dspQ');
@@ -11754,6 +11808,7 @@ function dspQClear(){
 }
 function dspSave(){
   if(!canEdit()){toast('권한이 없습니다','warn');return false;}
+  if(!canStockAudit()){toast('재고 실사·폐기 권한이 없습니다','warn');return false;}
   var d=dspState(),errEl=document.getElementById('dspErr');
   function fail(msg,id){view.dspErr=msg;if(errEl)errEl.textContent=msg;if(id){var el=document.getElementById(id);if(el&&el.focus){try{el.focus();}catch(e){}}}}
   var m=d.code?itemOf(d.code):null;
@@ -11769,7 +11824,8 @@ function dspSave(){
   var date=String(d.date||'').slice(0,10);
   if(!validISODate(date)){fail('처리일을 입력해 주세요.','dspDate');return false;}
   if(date>todayStr()){fail('오늘 이후(미래) 날짜로는 폐기·파손 처리할 수 없습니다.','dspDate');toast('오늘 이후(미래) 날짜로는 처리할 수 없습니다.','warn');return false;}
-  var reason=String(d.reason||'').trim();if(DSP_REASONS.indexOf(reason)<0)reason='기타';
+  var reason=String(d.reason||'').trim();
+  if(!reason||DSP_REASONS.indexOf(reason)<0){fail('폐기 사유를 선택해 주세요. (필수 입력)','dspReason');toast('폐기 사유를 선택해 주세요.','warn');return false;}
   var note=String(d.note||'').trim().slice(0,60);
   if(reason==='기타'&&!note){fail('기타 사유는 메모를 입력해 주세요.','dspNote');return false;}
   var res=disposeStock(m.code,loc,qty,date,reason,note);
@@ -11778,12 +11834,13 @@ function dspSave(){
   saveMany(['lots','materials','stockMoves']);
   view.dsp=null;view.dspErr='';
   render();
-  var label='폐기·파손 처리 · '+m.name+' '+qtyVolShort(m,res.units)+' ('+(single?'재고':locName(loc))+' 차감'+(res.cost&&!isNurse()?' · 손실 '+won(res.cost)+'원':'')+') · '+reason+(note?' · '+note:'');
+  var label='폐기·파손 처리 · '+m.name+' '+qtyVolShort(m,res.units)+' ('+(single?'재고':locName(loc))+' 차감'+(res.cost&&canViewCost()?' · 손실 '+won(res.cost)+'원':'')+') · '+reason+(note?' · '+note:'');
   undoShowDispose(rec.id,label);
   return true;
 }
 function matCard(m){
-  var ns=matNoStock(m), nc=matNoCost(m);
+  var cv=canViewCost(), sm=canStockMgr(), sa=canStockAudit();
+  var ns=matNoStock(m), nc0=matNoCost(m), nc=nc0&&cv;
   var uc=fifoUnitCost(m.code);
   var low=!m.discontinued&&m.stock<m.safe;
   var miss=matCostMissing(m),zlots=matZeroCostLots(m);
@@ -11811,44 +11868,45 @@ function matCard(m){
   var flagBadge=(ns||nc)
     ?((ns?'<span class="badge" title="재고 관리안함 — 입고·재고 차감 없음">재고 미관리</span>':'')+(nc?'<span class="badge amber" title="원가 관리안함 — 재료원가 0원">원가 미관리</span>':''))
     :(m.discontinued?'<span class="badge" title="발주중단 — 발주 필요 경고·추천에서 제외">🚫 발주중단</span>'
-      :(low?'<button class="badge warn po-badge" type="button" data-act="poToggle" data-code="'+esc(m.code)+'" aria-expanded="'+(poOpen?'true':'false')+'" aria-label="'+esc(m.name)+' 발주 담당 확인">발주필요</button>'
-      :(miss?'<span class="badge warn" title="원가 미입력 — 순이익 과대평가 주의">원가 미입력</span>':'<span class="badge ok">정상</span>')));
+      :(low?(sm?'<button class="badge warn po-badge" type="button" data-act="poToggle" data-code="'+esc(m.code)+'" aria-expanded="'+(poOpen?'true':'false')+'" aria-label="'+esc(m.name)+' 발주 담당 확인">발주필요</button>':'<span class="badge warn">발주필요</span>')
+      :((miss&&cv)?'<span class="badge warn" title="원가 미입력 — 순이익 과대평가 주의">원가 미입력</span>':'<span class="badge ok">정상</span>')));
   var chkRow=ed
     ?'<div class="npchk" role="group" aria-label="재고·원가 관리 설정">'
       +'<label class="'+(d.noStock?'on':'')+'"><input type="checkbox" data-mat="noStock" data-code="'+esc(m.code)+'"'+(d.noStock?' checked':'')+'><span>재고 관리안함</span></label>'
-      +'<label class="'+(d.noCost?'on':'')+'"><input type="checkbox" data-mat="noCost" data-code="'+esc(m.code)+'"'+(d.noCost?' checked':'')+'><span>원가 관리안함</span></label>'
+      +(cv?'<label class="'+(d.noCost?'on':'')+'"><input type="checkbox" data-mat="noCost" data-code="'+esc(m.code)+'"'+(d.noCost?' checked':'')+'><span>원가 관리안함</span></label>':'' )
       +'<label class="'+(d.discontinued?'on':'')+'" style="grid-column:1/-1" title="발주 필요 경고·추천·원장님 포털 발주 요청에서 제외합니다(과거 기록·원가는 유지)"><input type="checkbox" data-mat="discontinued" data-code="'+esc(m.code)+'"'+(d.discontinued?' checked':'')+'><span>🚫 발주중단</span></label>'
       +'<label class="'+(d.openTrack?'on':'')+'" style="grid-column:1/-1"><input type="checkbox" data-mat="openTrack" data-code="'+esc(m.code)+'"'+(d.openTrack?' checked':'')+'><span>🧪 개봉 후 추적 (2주 폐기 관리)</span></label>'
      +'</div>'
      +(d.openTrack&&!d.noStock?'<div class="mgrid" style="margin-top:7px;grid-template-columns:1fr"><label class="fld"><span>개봉 후 유효일수 (일) — 개봉일 + 이 일수 = 폐기예정일</span><input type="number" min="1" max="90" step="1" inputmode="numeric" data-mat="openDays" data-code="'+esc(m.code)+'" value="'+esc(openTrackDaysOf({openDays:d.openDays}))+'"></label></div>':'')
-    :'<div class="roline"><span class="rochip">재고 관리 <b>'+(ns?'안함':'함')+'</b></span><span class="rochip">원가 관리 <b>'+(nc?'안함':'함')+'</b></span>'+(m.discontinued?'<span class="rochip">🚫 발주중단 <b>발주 제외</b></span>':'')+(m.openTrack&&!ns?'<span class="rochip">🧪 개봉 후 추적 <b>'+openTrackDaysOf(m)+'일</b></span>':'')+'</div>';
+    :'<div class="roline"><span class="rochip">재고 관리 <b>'+(ns?'안함':'함')+'</b></span>'+(cv?'<span class="rochip">원가 관리 <b>'+(nc?'안함':'함')+'</b></span>':'')+(m.discontinued?'<span class="rochip">🚫 발주중단 <b>발주 제외</b></span>':'')+(m.openTrack&&!ns?'<span class="rochip">🧪 개봉 후 추적 <b>'+openTrackDaysOf(m)+'일</b></span>':'')+'</div>';
   var roChip=ed?'<span class="badge edited">✏️ 편집 중</span>':'';
   var h='<div class="mat'+(low?' low':'')+(miss?' nocost':'')+(ns||nc?' flag':'')+'" id="mat-'+esc(m.code)+'">'
    +'<div class="mat-h">'
-   +'<label class="pick"><input type="checkbox" data-matpick="'+esc(m.code)+'"'+((view.matSel||{})[m.code]?' checked':'')+' aria-label="'+esc(m.name)+' 선택"></label>'
+   +(sm?'<label class="pick"><input type="checkbox" data-matpick="'+esc(m.code)+'"'+((view.matSel||{})[m.code]?' checked':'')+' aria-label="'+esc(m.name)+' 선택"></label>':'')
    +'<div class="mat-n">'+esc(m.name)+'<span class="tag">'+esc(m.cat)+'</span></div>'
    +flagBadge+roChip
-   +'<span class="mat-acts">'+(ed?'':'<button class="mini" type="button" data-act="matEdit" data-code="'+esc(m.code)+'" aria-label="'+esc(m.name)+' 수정">✏️ 수정</button>')+'<button class="x" type="button" data-act="del" data-kind="material" data-id="'+esc(m.code)+'" aria-label="'+esc(m.name)+' 삭제">✕</button></span>'
+   +'<span class="mat-acts">'+(sm?(ed?'':'<button class="mini" type="button" data-act="matEdit" data-code="'+esc(m.code)+'" aria-label="'+esc(m.name)+' 수정">✏️ 수정</button>')+'<button class="x" type="button" data-act="del" data-kind="material" data-id="'+esc(m.code)+'" aria-label="'+esc(m.name)+' 삭제">✕</button>':'')+'</span>'
    +'</div>'
    +askHTML('material',m.code,'이 품목을 삭제할까요? 로트·재고·발주 정보도 함께 삭제되고 매입·거래처 기록은 남습니다.')
    +chkRow
    +(!ed&&!ns&&isOpenTrackName(m.name)&&!m.openTrack?'<div class="warn-note" role="note" style="border-color:var(--teal);background:var(--teal-soft);color:var(--teal-ink)">💡 <b>톡신 품목</b>으로 보입니다 — 개봉 후 추적을 켜면 2주 폐기 관리를 할 수 있습니다. <button class="mini plus" type="button" data-act="matOpenOn" data-code="'+esc(m.code)+'">🧪 추적 켜기 ('+OPEN_TRACK_DAYS_DEFAULT+'일)</button></div>':'')
-   +(!ns&&!nc&&miss?'<div class="warn-note" role="note">⚠️ <b>원가 미입력 — 순이익 과대평가 주의</b>'+(zlots.length?' · 단가 0원 로트 '+zlots.length+'건':'')+' <button class="mini" type="button" data-act="costFixOpen" data-code="'+esc(m.code)+'">로트 단가 입력</button></div>':'')
-   +(!ns&&!nc&&view.costAsk&&view.costAsk.code===m.code?'<div class="ask" role="alertdialog" aria-label="0원 매입가 저장 확인"><span><b>최근 매입가를 0원으로 저장할까요?</b> 재고가 있는데 단가가 0원이면 재료원가·순이익이 과대평가됩니다.</span><button class="mini danger" type="button" data-act="costAskYes" data-code="'+esc(m.code)+'">0원 저장</button><button class="mini" type="button" data-act="costAskNo">취소</button></div>':'')
+   +(!ns&&!nc&&miss&&cv?'<div class="warn-note" role="note">⚠️ <b>원가 미입력 — 순이익 과대평가 주의</b>'+(zlots.length?' · 단가 0원 로트 '+zlots.length+'건':'')+' <button class="mini" type="button" data-act="costFixOpen" data-code="'+esc(m.code)+'">로트 단가 입력</button></div>':'')
+   +(cv&&!ns&&!nc&&view.costAsk&&view.costAsk.code===m.code?'<div class="ask" role="alertdialog" aria-label="0원 매입가 저장 확인"><span><b>최근 매입가를 0원으로 저장할까요?</b> 재고가 있는데 단가가 0원이면 재료원가·순이익이 과대평가됩니다.</span><button class="mini danger" type="button" data-act="costAskYes" data-code="'+esc(m.code)+'">0원 저장</button><button class="mini" type="button" data-act="costAskNo">취소</button></div>':'')
    +(m.portalOrder?'<div class="portal-ord">✅ 원장님 발주 승인'+(m.portalOrder.comment?' · '+esc(m.portalOrder.comment):'')+(m.portalOrder.approvedAt?' · '+esc(String(m.portalOrder.approvedAt).slice(0,10)):'')+'</div>':'');
   if(ns){
     if(ns&&nc)h+='<div class="warn-note" role="note"><b>재고·원가 관리 안 함</b> — 입고·재고·매출 재고 차감 없이 판매만 기록되고, 재료원가는 0원으로 계산됩니다.</div>';
     else h+='<div class="warn-note" role="note"><b>재고 미관리</b> — 입고·재고·매출 재고 차감을 하지 않습니다. 원가는 1회 원가 기준으로 계산됩니다.</div>';
-    if(!nc){
+    if(!nc&&cv){
       if(ed)h+='<div class="mgrid"><label class="fld span2"><span>1회 원가 (원)</span><input type="text" inputmode="numeric" data-money data-mat="price" data-code="'+esc(m.code)+'" value="'+won(d.price)+'"></label></div>';
       else h+='<div class="mgrid ro" style="grid-template-columns:1fr">'+roFld('1회 원가 (원)',won(m.price)+'원')+'</div>';
     }
-    if(linked.length)h+='<div class="linked">'+linked.map(function(p){return esc(p.name)+' <b class="num">'+won(procCost(p))+'</b>';}).join(' · ')+'</div>';
+    if(linked.length&&cv)h+='<div class="linked">'+linked.map(function(p){return esc(p.name)+' <b class="num">'+won(procCost(p))+'</b>';}).join(' · ')+'</div>';
     if(ed)h+=editBar('matEditDone',' data-code="'+esc(m.code)+'"','바꾼 뒤 [완료]를 눌러야 저장됩니다');
     h+='</div>';
     return h;
   }
   if(nc)h+='<div class="warn-note" role="note"><b>원가 미관리</b> — 매입가·로트 단가 없이 재고 수량만 관리합니다. 재료원가는 0원으로 계산됩니다.</div>';
+  if(cv){
   h+='<div class="formula">';
   if(nc){
     h+='<span class="badge amber">원가 미관리</span> <small>재료원가는 0원으로 계산합니다</small>';
@@ -11858,7 +11916,9 @@ function matCard(m){
      +(next?'<em>· 다음 차감</em> <span class="num">'+esc(String(next.date).slice(5))+'</span> <span class="num">'+won(next.packCost)+'</span>원/'+esc(m.buy):'<em>· 로트 없음(기준 매입가)</em>');
   }
   h+='</div>'
-   +(packLineHTML(m)?'<div class="formula pack">'+packLineHTML(m)+'</div>':'')
+   +(packLineHTML(m)?'<div class="formula pack">'+packLineHTML(m)+'</div>':'');
+  }
+  h+=''
    +(single?'<div class="stocknow"><span>현재고</span><b class="num">'+esc(qtyVolShort(m,left))+'</b><small>'+num(left,2)+esc(m.unit)+'</small></div>'
     :'<div class="loc2">'
      +'<div class="lwh"><span>🏬 창고 재고</span><b class="num">'+esc(qtyVolShort(m,wU))+'</b><small>'+num(wU,2)+esc(m.unit)+'</small></div>'
@@ -11882,7 +11942,7 @@ function matCard(m){
      +'<label class="fld"><span>사용단위</span><select data-mat="unit" data-code="'+esc(m.code)+'">'+eUnitOpts+'</select></label>'
      +'</div>'
      +'<div class="'+(eCnt===3?'mgrid p3':'mgrid')+'" style="margin-top:7px">'
-     +(d.noCost?'':'<label class="fld"><span>최근 매입가 (원)</span><input type="text" inputmode="numeric" data-money data-mat="price" data-code="'+esc(m.code)+'" value="'+won(digits(d.price))+'"></label>')
+      +((d.noCost||!cv)?'':'<label class="fld"><span>최근 매입가 (원)</span><input type="text" inputmode="numeric" data-money data-mat="price" data-code="'+esc(m.code)+'" value="'+won(digits(d.price))+'"></label>')
      +(eVolUnit?'<label class="fld"><span>1개당 용량 ('+esc(eUnit)+')</span><input type="number" step="any" min="0" inputmode="decimal" data-mat="pieceSize" data-code="'+esc(m.code)+'" value="'+esc(ePsN>0?ePsN:'')+'" placeholder="'+(eUnit==='샷'?'예: 2400':'예: 50')+'"></label>':'')
      +'<label class="fld"><span>'+(single?'현재고':'🏬 창고 재고')+' ('+esc(eQtyLab)+')</span><input type="number" step="any" min="0" data-mat="stock" data-code="'+esc(m.code)+'" value="'+esc(d.stock)+'"></label>'
      +'<label class="fld"><span>안전재고 ('+esc(eQtyLab)+')</span><input type="number" step="any" min="0" data-mat="safe" data-code="'+esc(m.code)+'" value="'+esc(d.safe)+'"></label>'
@@ -11904,7 +11964,7 @@ function matCard(m){
      +roFld('사용단위',esc(m.unit||'개'))
      +'</div>'
      +'<div class="mgrid ro" style="margin-top:7px">'
-     +(!nc?roFld('최근 매입가 (원)',won(m.price)+'원'):'')
+      +((!nc&&cv)?roFld('최근 매입가 (원)',won(m.price)+'원'):'')
      +(!capHide?roFld('포함 용량 ('+esc(m.unit||'개')+')'+(threeTier(m)?' · 낱개수 × 개당 용량':''),num(m.cap,4)+esc(m.unit||'')):'')
      +roFld(single?'현재고':'🏬 창고 재고',qtyVolShort(m,single?left:wU))
      +roFld('안전재고',num(m.safe,4)+esc(m.buy||'개'))
@@ -11920,24 +11980,24 @@ function matCard(m){
   }
   h+='<div class="mat-f"><span class="left">잔여 <b class="num">'+esc(qtyVol(m,left))+'</b>'+(threeTier(m)?' <span style="opacity:.7">· 낱개 '+num(roundQty(left/(pieceSizeOf(m)||1)),2)+esc(pieceUnitOf(m))+'</span>':'')+' <span style="opacity:.7">· 로트 '+ls.length+'</span></span>'
    +'<span class="acts">'
-   +(threeTier(m)?'<button class="mini" type="button" data-act="matPiece" data-code="'+esc(m.code)+'">− 1'+esc(pieceUnitOf(m))+'</button>':'')
-   +'<button class="mini plus" type="button" data-act="matIn" data-code="'+esc(m.code)+'">＋ 입고</button>'
-   +(single?'':'<button class="mini" type="button" data-act="mvOpen" data-kind="transfer" data-code="'+esc(m.code)+'">📦→🏥 전달</button>'
-     +'<button class="mini" type="button" data-act="mvOpen" data-kind="return" data-code="'+esc(m.code)+'">🏥→📦 반납</button>')
-   +'<button class="mini" type="button" data-act="mvOpen" data-kind="use" data-code="'+esc(m.code)+'">− 수동 사용</button>'
-   +'<button class="mini" type="button" data-act="mvOpen" data-kind="count" data-code="'+esc(m.code)+'">🧮 실사</button>'
-   +'<button class="mini" type="button" data-act="mvOpen" data-kind="refund" data-code="'+esc(m.code)+'">↩ 반품·환불</button>'
-   +'<button class="mini" type="button" data-act="dspOpen" data-code="'+esc(m.code)+'">🗑️ 폐기</button>'
-   +'<button class="mini" type="button" data-act="poToggle" data-code="'+esc(m.code)+'" aria-expanded="'+(poOpen?'true':'false')+'">'+(rep.repPhone?'👤 담당':'👤 담당 등록')+'</button>'
-   +(m.discontinued&&!isNurse()?'<button class="mini" type="button" data-act="matDisc" data-code="'+esc(m.code)+'">발주중단 해제</button>':'')
+    +(sm&&threeTier(m)?'<button class="mini" type="button" data-act="matPiece" data-code="'+esc(m.code)+'">− 1'+esc(pieceUnitOf(m))+'</button>':'')
+    +(sm?'<button class="mini plus" type="button" data-act="matIn" data-code="'+esc(m.code)+'">＋ 입고</button>':'')
+    +((single||!sm)?'':'<button class="mini" type="button" data-act="mvOpen" data-kind="transfer" data-code="'+esc(m.code)+'">📦→🏥 전달</button>'
+      +'<button class="mini" type="button" data-act="mvOpen" data-kind="return" data-code="'+esc(m.code)+'">🏥→📦 반납</button>')
+    +(sm?'<button class="mini" type="button" data-act="mvOpen" data-kind="use" data-code="'+esc(m.code)+'">− 수동 사용</button>':'')
+    +(sa?'<button class="mini" type="button" data-act="mvOpen" data-kind="count" data-code="'+esc(m.code)+'">🧮 실사</button>':'')
+    +(sm?'<button class="mini" type="button" data-act="mvOpen" data-kind="refund" data-code="'+esc(m.code)+'">↩ 반품·환불</button>':'')
+    +(sa?'<button class="mini" type="button" data-act="dspOpen" data-code="'+esc(m.code)+'">🗑️ 폐기</button>':'')
+    +(sm?'<button class="mini" type="button" data-act="poToggle" data-code="'+esc(m.code)+'" aria-expanded="'+(poOpen?'true':'false')+'">'+(rep.repPhone?'👤 담당':'👤 담당 등록')+'</button>':'')
+    +(sm&&m.discontinued&&!isNurse()?'<button class="mini" type="button" data-act="matDisc" data-code="'+esc(m.code)+'">발주중단 해제</button>':'')
    +'</span></div>'
-   +(view.pieceAsk===m.code?'<div class="ask" role="alertdialog" aria-label="낱개 사용 확인"><span><b>1'+esc(pieceUnitOf(m))+' ('+num(pieceSizeOf(m),2)+esc(m.unit)+')를 사용 처리할까요?</b> 재고에서 차감되고 수동 사용 이력이 남습니다.</span><button class="mini danger" type="button" data-act="matPieceYes" data-code="'+esc(m.code)+'">사용</button><button class="mini" type="button" data-act="matPieceNo">취소</button></div>':'')
+   +(sm&&view.pieceAsk===m.code?'<div class="ask" role="alertdialog" aria-label="낱개 사용 확인"><span><b>1'+esc(pieceUnitOf(m))+' ('+num(pieceSizeOf(m),2)+esc(m.unit)+')를 사용 처리할까요?</b> 재고에서 차감되고 수동 사용 이력이 남습니다.</span><button class="mini danger" type="button" data-act="matPieceYes" data-code="'+esc(m.code)+'">사용</button><button class="mini" type="button" data-act="matPieceNo">취소</button></div>':'')
    +(poOpen||ed?poPanelHTML(m,rep,ed):'')
    +((view.move&&view.move.code===m.code)?movePanelHTML(m):'')
    +'<button class="lotbtn" type="button" data-act="lotToggle" data-code="'+esc(m.code)+'" aria-expanded="'+(open?'true':'false')+'">'
-   +(open?'▾':'▸')+' 잔여 로트 '+ls.length+'건'+(two?' · 단가 '+num(minU,2)+'~'+num(maxU,2):'')+' · '+(next?'다음 '+num(next.unitCost,2)+'원/'+esc(m.unit):'없음')+'</button>'
+   +(open?'▾':'▸')+' 잔여 로트 '+ls.length+'건'+(cv?((two?' · 단가 '+num(minU,2)+'~'+num(maxU,2):'')+' · '+(next?'다음 '+num(next.unitCost,2)+'원/'+esc(m.unit):'없음')):'')+'</button>'
    +(open?'<div class="lots">'+(ls.length?ls.map(function(l){return lotRow(l,m);}).join(''):'<p class="note" style="margin:2px 0">이 품목의 로트가 없습니다. 위 구매(입고) 등록으로 추가하세요.</p>')+'</div>':'')
-   +(linked.length?'<div class="linked">'+linked.map(function(p){return esc(p.name)+' <b class="num">'+won(procCost(p))+'</b>';}).join(' · ')+'</div>':'')
+   +(linked.length&&cv?'<div class="linked">'+linked.map(function(p){return esc(p.name)+' <b class="num">'+won(procCost(p))+'</b>';}).join(' · ')+'</div>':'')
    +(ed?editBar('matEditDone',' data-code="'+esc(m.code)+'"','바꾼 뒤 [완료]를 눌러야 저장됩니다'):'')
    +'</div>';
   return h;
@@ -11975,10 +12035,11 @@ function lotRow(l,m){
   var rat=q>0?clamp(rem/q,0,1):0;
   var used=q-rem;
   var untouched=used<=0.0001;
+  var cv=canViewCost(), sm=canStockMgr();
   var zeroCost=rem>0.0000001&&!(Number(l.unitCost)>0);
   var le=editIs('lot',l.id);
   var costBlock='';
-  if(zeroCost){
+  if(zeroCost&&cv){
     if(le){
       costBlock='<div class="lot-cost"><span class="badge warn">단가 미입력</span><input type="text" inputmode="numeric" id="lotcost-'+esc(l.id)+'" data-lotcost="'+esc(l.id)+'" data-code="'+esc(m.code)+'" value="'+esc(digits(view.edit.d.cost)?won(digits(view.edit.d.cost)):'')+'" placeholder="1'+esc(m.buy)+' 매입가 (원)" aria-label="'+esc(m.name)+' 로트 매입 단가">'
        +'<button class="mini plus" type="button" data-act="lotEditDone" data-id="'+esc(l.id)+'" data-code="'+esc(m.code)+'">완료</button><button class="mini" type="button" data-act="editCancel">취소</button></div>';
@@ -11987,12 +12048,12 @@ function lotRow(l,m){
     }
   }
   return '<div class="lot'+(rem<=0?' used':'')+'">'
-   +'<div class="lot-l"><div class="lot-d"><span>'+esc(l.date)+'</span><span>·</span><span>'+esc(packVol(m,l.packCount))+'</span><span>·</span><span>'+won(l.packCost)+'원</span>'+(l.note?'<em>'+esc(l.note)+'</em>':'')+'</div>'
-   +'<div class="lot-n num">'+esc(qtyVolShort(m,rem))+'<small> / '+esc(qtyVolShort(m,q))+' · '+(zeroCost?'<b style="color:var(--red)">단가 미입력</b>':(num(l.unitCost,2)+'원/'+esc(m.unit)))+'</small></div>'
+   +'<div class="lot-l"><div class="lot-d"><span>'+esc(l.date)+'</span><span>·</span><span>'+esc(packVol(m,l.packCount))+'</span>'+(cv?('<span>·</span><span>'+won(l.packCost)+'원</span>'):'')+(l.note?'<em>'+esc(l.note)+'</em>':'')+'</div>'
+   +'<div class="lot-n num">'+esc(qtyVolShort(m,rem))+'<small> / '+esc(qtyVolShort(m,q))+(cv?(' · '+(zeroCost?'<b style="color:var(--red)">단가 미입력</b>':(num(l.unitCost,2)+'원/'+esc(m.unit)))):'')+'</small></div>'
    +'<div class="lot-bar"><i class="'+(rem<=0?'gone':'')+'" style="width:'+Math.round(rat*100)+'%"></i></div></div>'
-   +'<div class="lot-r">'+(rem<=0?'<b class="zero">소진</b>':(zeroCost?'<b class="zero">0원?</b>':'<b>'+won(Math.round(rem*(Number(l.unitCost)||0)))+'</b>원'))+'</div>'
-   +costBlock
-   +(untouched?'<div class="lot-x"><button class="mini danger" type="button" data-act="confirmLot" data-id="'+esc(l.id)+'">입고 취소</button></div>':'')
+   +(rem<=0?'<div class="lot-r"><b class="zero">소진</b></div>':(cv?('<div class="lot-r">'+(zeroCost?'<b class="zero">0원?</b>':'<b>'+won(Math.round(rem*(Number(l.unitCost)||0)))+'</b>원')+'</div>'):''))
+   +(cv?costBlock:'')
+   +(untouched&&sm?'<div class="lot-x"><button class="mini danger" type="button" data-act="confirmLot" data-id="'+esc(l.id)+'">입고 취소</button></div>':'')
    +(isPending('lot',l.id)?askHTML('lot',l.id,'이 입고 건을 삭제할까요? 재고에서 빠집니다.'):'')
    +'</div>';
 }
@@ -12015,7 +12076,7 @@ function matCommit(code){
   var m=itemOf(code);if(!m){view.edit=null;render();return;}
   var d=e.d||{};
   var prevNS=matNoStock(m),prevNC=matNoCost(m);
-  var ns=!!d.noStock,nc=!!d.noCost;
+  var ns=!!d.noStock,nc=canViewCost()?!!d.noCost:prevNC;
   var changed=false,lotsChanged=false,salesChanged=false,msgs=[];
   if(ns!==prevNS){m.noStock=ns;if(!ns){try{syncStock(m.code);}catch(x){}}changed=true;msgs.push(m.name+(ns?' 재고 관리 안 함 — 입고·매출 재고 차감을 건너뜁니다':' 재고 관리함 — 매출 시 재고를 차감합니다'));}
   if(nc!==prevNC){m.noCost=nc;changed=true;msgs.push(m.name+(nc?' 원가 관리 안 함 — 재료원가 0원으로 계산합니다':' 원가 관리함 — 매입가·로트 단가로 계산합니다'));}
@@ -12094,7 +12155,7 @@ function matCommit(code){
       }
     }
   }
-  if(!nc){
+  if(!nc&&canViewCost()){
     var npr=Math.max(0,digits(d.price));
     if(npr!==Math.round(Number(m.price)||0)){
       if(npr<=0&&matHasStockUnits(m)&&!(view.costAsk&&view.costAsk.ok)){
@@ -12138,7 +12199,7 @@ function matCommit(code){
   view.edit=null;view.costAsk=null;render();
   if(!changed){toast('변경된 내용이 없습니다','warn');return;}
   toast(msgs.length?msgs.join(' · '):(m.name+' 수정 저장'),'ok');
-  if(lotsChanged&&matCostMissing(m))toast(m.name+' 원가 미입력 — 재고 조정 로트가 0원 단가로 생성될 수 있습니다. 로트 단가를 입력해 주세요.','warn');
+  if(lotsChanged&&matCostMissing(m)&&canViewCost())toast(m.name+' 원가 미입력 — 재고 조정 로트가 0원 단가로 생성될 수 있습니다. 로트 단가를 입력해 주세요.','warn');
 }
 /* 0원 로트에 단가를 입력하면 — 이미 그 로트를 0원으로 차감해 둔 기존 매출의
    lotConsumptions(unitCost·cost)와 매출 원가(s.cost)·마진(s.margin)을 새 단가로 다시 계산한다.
@@ -12233,6 +12294,7 @@ function costFixOpen(code){
 }
 function procCard(p){
   if(procInlineEdit(p))return procNewCard();
+  var cv=canViewCost();
   var c=procCost(p),dp=procDefPrice(p),rate=dp>0?(c/dp*100):0;
   var cls=rate>=50?'neg':(rate>=35?'warn':'pos');
   var it=p.item?itemOf(p.item):null;
@@ -12270,7 +12332,7 @@ function procCard(p){
   }
   var catTag=p.cat?'<span class="badge cat">'+esc(p.cat)+'</span>':'';
   var todayPx=procPriceAt(p,todayStr());
-  var futP=procPriceFuture(p,todayStr()),pastP=procPricePast(p,todayStr());
+  var futP=cv?procPriceFuture(p,todayStr()):[],pastP=cv?procPricePast(p,todayStr()):[];
   var phFuture='';
   futP.forEach(function(h){phFuture+='<span class="badge amber">예정: '+esc(h.effectiveDate)+'부터 '+won(h.price)+'원'+(h.memo?' · '+esc(h.memo):'')+'</span>';});
   var phPast='';
@@ -12279,19 +12341,19 @@ function procCard(p){
   }
   return '<div class="proc"><div class="proc-h">'
    +'<label class="pick"><input type="checkbox" data-procpick="'+esc(p.code)+'"'+((view.procSel||{})[p.code]?' checked':'')+' aria-label="'+esc(p.name)+' 선택"></label>'
-   +'<b>'+esc(p.name)+'</b>'+catTag+fflags+'<span class="rate '+cls+'">'+pct(rate)+'%</span>'
+   +'<b>'+esc(p.name)+'</b>'+catTag+fflags+(cv?'<span class="rate '+cls+'">'+pct(rate)+'%</span>':'')
    +'<span class="mat-acts"><button class="mini" type="button" data-act="procEdit" data-code="'+esc(p.code)+'" aria-label="'+esc(p.name)+' 수정">✏️ 수정</button><button class="x" type="button" data-act="del" data-kind="proc" data-id="'+esc(p.code)+'" aria-label="'+esc(p.name)+' 삭제">✕</button></span>'
    +'</div>'
    +askHTML('proc',p.code,'이 시술을 삭제할까요? 지난 매출 기록은 그대로 남습니다.')
-   +'<div class="proc-f ro"'+(procHasVol(p)?' style="grid-template-columns:1.15fr .85fr .85fr"':'')+'>'
-   +roFld('단가 (원)','<span class="num">'+won(todayPx)+'</span>원')
+   +'<div class="proc-f ro"'+(cv&&procHasVol(p)?' style="grid-template-columns:1.15fr .85fr .85fr"':'')+'>'
+   +(cv?roFld('단가 (원)','<span class="num">'+won(todayPx)+'</span>원'):'')
    +roFld('1회 기준용량'+(it?' ('+esc(it.unit)+')':''),'<span class="num">'+esc(qtyText(p.qty))+'</span>'+(it&&it.unit?' '+esc(it.unit):''))
    +(procHasVol(p)?roFld('1회 기본 '+(it?esc(it.unit)+' ':'')+'(선택)','<span class="num">'+esc(qtyText(procDefVol(p)))+'</span>'+(it&&it.unit?' '+esc(it.unit):'')):'')
    +'</div>'
-   +(phFuture?'<div class="proc-ph">'+phFuture+'</div>':'')
-   +phPast
+   +(cv&&phFuture?'<div class="proc-ph">'+phFuture+'</div>':'')
+   +(cv?phPast:'')
    +conv
-   +'<div class="proc-c">재료원가 <b class="num">'+won(c)+'</b> <span>·</span> 마진 <b class="num">'+won(dp-c)+'</b>'+(procStep(p)<1?' <span>·</span> 1회 판매가 <b class="num">'+won(dp)+'</b>':'')+'</div>'
+   +(cv?'<div class="proc-c">재료원가 <b class="num">'+won(c)+'</b> <span>·</span> 마진 <b class="num">'+won(dp-c)+'</b>'+(procStep(p)<1?' <span>·</span> 1회 판매가 <b class="num">'+won(dp)+'</b>':'')+'</div>':'')
    +'</div>';
 }
 
@@ -15484,7 +15546,13 @@ function isNurse(){return myRole()==='nurse';}
 function isDesk(){return myRole()==='desk';}
 function canEdit(){return myRole()==='admin'||myRole()==='staff'||myRole()==='nurse'||myRole()==='desk';}
 function roleCanSave(k){
-  if(isNurse())return ['materials','lots','procedures','stockMoves','pendingSales','settings','buyRequests','openVials'].indexOf(k)>=0;
+  if(isNurse()){
+    if(k==='materials'||k==='lots'||k==='stockMoves')return perm('stock_mgr')||perm('stock_audit')||perm('proc_edit');
+    if(k==='procedures')return perm('proc_edit');
+    if(k==='pendingSales')return perm('pending_input');
+    if(k==='openVials')return perm('pending_input')||perm('stock_mgr');
+    return ['settings','buyRequests'].indexOf(k)>=0;
+  }
   if(isDesk())return ['sales','pendingSales','lots','materials'].indexOf(k)>=0;
   if(myRole()==='staff'){
     if(['expenses','staff','attendance','leaves','reminders','mealLedger'].indexOf(k)>=0&&!perm('hr_expense'))return false;
@@ -15492,12 +15560,14 @@ function roleCanSave(k){
     if(['vendors','vendorTxns','purchaseOrders'].indexOf(k)>=0&&!perm('vendors'))return false;
     if(k==='approvals'&&!perm('portal'))return false;
     if(['materials','lots','procedures','stockMoves'].indexOf(k)>=0&&!(perm('stock_mgr')||perm('proc_edit'))){ if(!(perm('vendors')&&['materials','lots','stockMoves'].indexOf(k)>=0))return false; }
-    if(k==='settings'||k==='trash'||k==='agencies'||k==='openVials')return false;
+    if(k==='settings'||k==='agencies')return perm('settings_mgr');
+    if(k==='trash'||k==='openVials')return false;
   }
   return true;
 }
 var PERM_DEFS=[
   ['stock_mgr','재고 관리','창고↔간호팀 수령·반납 · 수동 출고 · 실사 더블체크 · 재고 이력'],
+  ['stock_audit','재고 실사 · 폐기','실사 수량 확인 · 폐기 처리(사유 필수 입력)'],
   ['proc_edit','시술·재료 추가/수정','시술 목록 · 새 시술 추가 · 재료 연결·1회 소모량 수정'],
   ['pending_input','수납 대기(차트) 입력','진료실 차트 입력 → 수납 대기 올리기 (재고 즉시 차감)'],
   ['sales_input','매출 입력·수납 확정','수납 대기 매출 확정 · 직접 매출 입력'],
@@ -15507,16 +15577,17 @@ var PERM_DEFS=[
   ['hr_expense','근태·연차·급여·지출','지출입력 · 근태·연차·급여 탭'],
   ['vendors','거래처·대금','거래처·대금 탭'],
   ['portal','포털 요청·발행','포털 요청·발행 탭'],
+  ['settings_mgr','기본 설정 관리','계정·권한 관리 · 수수료 정책 · 시스템 설정'],
   ['ai_import','AI 통합 등록','상단 AI 통합 등록 버튼 활성화 (세부 등록은 보유한 기능 권한에 따름)']
 ];
 var PERM_KEYS=PERM_DEFS.map(function(x){return x[0];});
 var PERM_PRESETS={
-  nurse:{stock_mgr:true,proc_edit:true,pending_input:true,sales_input:false,sales_edit3:false,cost_view:false,report_view:false,hr_expense:false,vendors:false,portal:false,ai_import:false},
-  desk:{stock_mgr:false,proc_edit:false,pending_input:false,sales_input:true,sales_edit3:true,cost_view:false,report_view:false,hr_expense:false,vendors:false,portal:false,ai_import:false},
-  custom:{stock_mgr:false,proc_edit:false,pending_input:false,sales_input:false,sales_edit3:false,cost_view:false,report_view:false,hr_expense:false,vendors:false,portal:false,ai_import:false},
-  staff:{stock_mgr:true,proc_edit:true,pending_input:false,sales_input:true,sales_edit3:true,cost_view:true,report_view:true,hr_expense:true,vendors:true,portal:true,ai_import:false},
-  director:{stock_mgr:true,proc_edit:true,pending_input:false,sales_input:true,sales_edit3:true,cost_view:true,report_view:true,hr_expense:true,vendors:true,portal:true,ai_import:false},
-  viewer:{stock_mgr:true,proc_edit:true,pending_input:false,sales_input:true,sales_edit3:false,cost_view:true,report_view:true,hr_expense:true,vendors:true,portal:true,ai_import:false}
+  nurse:{stock_mgr:false,stock_audit:true,proc_edit:false,pending_input:true,sales_input:false,sales_edit3:false,cost_view:false,report_view:false,hr_expense:false,vendors:false,portal:false,settings_mgr:false,ai_import:false},
+  desk:{stock_mgr:false,stock_audit:false,proc_edit:false,pending_input:false,sales_input:true,sales_edit3:true,cost_view:false,report_view:false,hr_expense:false,vendors:false,portal:false,settings_mgr:false,ai_import:false},
+  custom:{stock_mgr:false,stock_audit:false,proc_edit:false,pending_input:false,sales_input:false,sales_edit3:false,cost_view:false,report_view:false,hr_expense:false,vendors:false,portal:false,settings_mgr:false,ai_import:false},
+  staff:{stock_mgr:true,stock_audit:true,proc_edit:true,pending_input:true,sales_input:true,sales_edit3:true,cost_view:true,report_view:true,hr_expense:true,vendors:true,portal:false,settings_mgr:false,ai_import:false},
+  director:{stock_mgr:true,stock_audit:true,proc_edit:true,pending_input:false,sales_input:true,sales_edit3:true,cost_view:true,report_view:true,hr_expense:true,vendors:true,portal:false,settings_mgr:false,ai_import:false},
+  viewer:{stock_mgr:true,stock_audit:true,proc_edit:true,pending_input:false,sales_input:true,sales_edit3:false,cost_view:true,report_view:true,hr_expense:true,vendors:true,portal:false,settings_mgr:false,ai_import:false}
 };
 function normPerms(p){
   var out={};
@@ -15534,15 +15605,21 @@ function myPerms(){
 }
 function perm(k){return !!myPerms()[k];}
 function canViewCost(){return isAdmin()||perm('cost_view');}
+function canSettings(){return isAdmin()||perm('settings_mgr');}
+function canStockMgr(){return isAdmin()||perm('stock_mgr');}
+function canStockAudit(){return isAdmin()||perm('stock_mgr')||perm('stock_audit');}
 function permAllowAct(act){
   if(isAdmin())return true;
   if(act==='aiOpen'||act==='aiApply')return aiAnyPerm();
   var P=myPerms();
+  if(act==='setEdit'||act==='setEditDone'||act==='agEdit'||act==='agEditDone'||act==='agMove'||act==='addAgency')return !!P.settings_mgr;
   if(act==='saveSale'||act==='pConfirmOpen'||act==='pConfirmCancel'||act==='pConfirmPay'||act==='pConfirmRateReset'||act==='pConfirmSave'||act==='pConfirmSplit'||act==='pay'||act==='addProc'||act==='qtyInc'||act==='qtyDec'||act==='lineDel'||act==='saleTotalMode'||act==='saleCommReset'||act==='procQClear'||act==='salePeriod'||act==='salePrevDay'||act==='saleHistMore'||act==='saleHistLess'||act==='saleQsOpen'||act==='saleQsClose'||act==='saleQsQClear'||act==='saleQsClear'||act==='saleQsSave'||act==='saleSplit')return P.sales_input||P.sales_edit3||P.cost_view;
   if(act==='saleEdit'||act==='saleEditCancel'||act==='saleEditSave'||act==='saleEditPay'||act==='saleEditSplit'||act==='saleEditAddAg'||act==='saleEditDelAg'||act==='saleEditCommReset'||act==='saleEditAddLine'||act==='saleEditDelLine')return P.sales_edit3;
   if(act==='saveExp'||act==='expEdit'||act==='expEditPay'||act==='expEditDone'||act==='expPeriod'||act==='expPrevDay'||act==='expHistMore'||act==='expHistLess')return P.hr_expense;
-  if(act==='saveBuy'||act==='buyUnitMode'||act==='npStockMode'||act==='matNewSave'||act==='matNewToggle'||act==='matNewCancel'||act==='matEdit'||act==='matEditDone'||act==='mvOpen'||act==='mvSave'||act==='mvClose'||act==='mvKind'||act==='mvSrc'||act==='cntApply'||act==='matPieceYes'||act==='matPiece'||act==='matPieceNo'||act==='poToggle'||act==='poIn'||act==='poOpen'||act==='buyQuickOpen'||act==='buyQuickClose'||act==='lotEdit'||act==='lotEditDone'||act==='costFixOpen'||act==='costAskYes'||act==='nStockFilter'||act==='nMatMore'||act==='nMatLess'||act==='stockPeriod'||act==='dspOpen'||act==='dspClose'||act==='dspLoc'||act==='dspSave'||act==='dspQClear'||act==='disposeUndo'||act==='disposeUndoBar'||act==='vialUsesToggle'||act==='vialHistToggle'||act==='vialDispose'||act==='matOpenOn'||act==='npOpenTrackOn'||act==='matDisc')return P.stock_mgr;
-  if(act==='lotToggle'||act==='stockView')return P.stock_mgr||P.proc_edit;
+  if(act==='saveBuy'||act==='buyUnitMode'||act==='buyLoc'||act==='buySettle'||act==='buyPay'||act==='npStockMode'||act==='matNewSave'||act==='matNewToggle'||act==='matNewCancel'||act==='matEdit'||act==='matEditDone'||act==='mvSrc'||act==='matPieceYes'||act==='matPiece'||act==='matPieceNo'||act==='poToggle'||act==='poIn'||act==='poOpen'||act==='buyQuickOpen'||act==='buyQuickClose'||act==='lotEdit'||act==='lotEditDone'||act==='costFixOpen'||act==='costAskYes'||act==='matOpenOn'||act==='npOpenTrackOn'||act==='matDisc'||act==='matIn'||act==='matOut'||act==='splitOpen'||act==='splitClose'||act==='splitApply'||act==='vialDispose')return !!P.stock_mgr;
+  if(act==='mvOpen'||act==='mvSave'||act==='mvClose'||act==='mvKind'||act==='cntApply'||act==='dspOpen'||act==='dspClose'||act==='dspLoc'||act==='dspSave'||act==='dspQClear'||act==='disposeUndo'||act==='disposeUndoBar')return !!P.stock_mgr||!!P.stock_audit;
+  if(act==='nStockFilter'||act==='nMatMore'||act==='nMatLess'||act==='stockPeriod'||act==='vialUsesToggle'||act==='vialHistToggle')return !!P.stock_mgr||!!P.stock_audit||!!P.proc_edit;
+  if(act==='lotToggle'||act==='stockView')return !!P.stock_mgr||!!P.stock_audit||!!P.proc_edit;
   if(act==='procNewToggle'||act==='procNewCancel'||act==='procNewSave'||act==='procEdit'||act==='procMatAdd'||act==='procMatDel'||act==='procDraftPiece'||act==='procMatQuickAdd'||act==='procMatQuickClear'||act==='procMatQClear'||act==='procHisAdd'||act==='procHisDel')return P.proc_edit;
   if(act==='nPushPending'||act==='nAddProc'||act==='nQtyInc'||act==='nQtyDec'||act==='nLineDel'||act==='nExtraAdd'||act==='nExtraDel'||act==='nCartClear'||act==='nProcQClear'||act==='nqsOpen'||act==='nqsClose'||act==='nqsQClear'||act==='nqsClear'||act==='nqsSave'||act==='vialMode'||act==='vialPick')return P.pending_input;
   if(act==='poFilter'||act==='poMore'||act==='poLess'||act==='poVendorPick'||act==='poItemPick'||act==='vtxItemPick'||act==='vtxItemClear')return true;
@@ -16172,17 +16249,17 @@ var READ_ACTS={demoReset:1,tab:1,period:1,salePeriod:1,expPeriod:1,salePrevDay:1
   matFilter:1,matMore:1,matLess:1,matShowDisc:1,nStockDisc:1,procCostF:1,costFixOpen:1,costAskNo:1,
   vendFilter:1,vendMore:1,vendLess:1,vendQClear:1,vendMgMore:1,poFilter:1,poMore:1,poLess:1,poVendorPick:1,poItemPick:1,vtxItemPick:1,vtxItemClear:1,
   vendDetailOpen:1,vendBack:1,vdtPeriod:1,vdtType:1,vdtQClear:1,freeClose:1,
-  leaveNegNo:1,undoDismiss:1};
-var ADMIN_ACTS={settings:1,settingsClose:1,demoServerResetAsk:1,demoServerResetNo:1,demoServerResetGo:1,resetAsk:1,resetYes:1,resetYes2:1,clearAllAsk:1,clearAllYes:1,clearAllFinal:1,
+  leaveNegNo:1,undoDismiss:1,stockHistMore:1,stockHistUse:1,demoRoleSet:1};
+var ADMIN_ACTS={demoServerResetAsk:1,demoServerResetNo:1,demoServerResetGo:1,resetAsk:1,resetYes:1,resetYes2:1,clearAllAsk:1,clearAllYes:1,clearAllFinal:1,
   cloudSave:1,cloudSaveCancel:1,cloudLoad:1,publishReport:1,portalSync:1,checkGo:1,
-  setEdit:1,setEditDone:1,hrMealEdit:1,hrMealDone:1,hrMealPick:1,hrCompEdit:1,hrCompDone:1,hrCompPick:1,autoStockEdit:1,autoStockDone:1,agEdit:1,agEditDone:1,agMove:1,staffEdit:1,staffEditDone:1,addAgency:1,openAgencies:1,
+  hrMealEdit:1,hrMealDone:1,hrMealPick:1,hrCompEdit:1,hrCompDone:1,hrCompPick:1,autoStockEdit:1,autoStockDone:1,staffEdit:1,staffEditDone:1,openAgencies:1,
   apprDone:1,apprUndo:1,dangerToggle:1,undoDelete:1,undoOpenTrash:1,
   backupNow:1,backupRestore:1,backupDel:1,memberCreate:1,memberSave:1,memberDel:1,memberDelYes:1,memberReset:1,
   trashRestore:1,trashPurge:1,trashEmptyAsk:1,trashEmptyYes:1,trashEmptyNo:1,
   mPreset:1,mPwGen:1,memberEdit:1,memberEditDone:1,memberPresetEdit:1,memberPwResetAsk:1,memberPwResetGen:1,memberPwResetYes:1,memberPwResetNo:1,
   geminiShowToggle:1,geminiKeySave:1,geminiKeyTest:1,geminiKeyDel:1,aiGoSettings:1,aiLearnDel:1,aiLearnClear:1};
 var DELETE_ACTS={del:1,delYes:1,confirmLot:1,confirmAg:1,confirmRem:1,matBulkAsk:1,matBulkYes:1,procBulkAsk:1,procBulkYes:1};
-var NURSE_ACTS={tab:1,nurseSub:1,authLogout:1,birthDecade:1,brSubmit:1,nProcQClear:1,nAddProc:1,nQtyInc:1,nQtyDec:1,nLineDel:1,nExtraAdd:1,nExtraDel:1,nPushPending:1,nCartClear:1,nqsOpen:1,nqsClose:1,nqsQClear:1,nqsClear:1,nqsSave:1,
+var NURSE_ACTS={tab:1,nurseSub:1,authLogout:1,birthDecade:1,brSubmit:1,demoRoleSet:1,stockHistMore:1,stockHistUse:1,nProcQClear:1,nAddProc:1,nQtyInc:1,nQtyDec:1,nLineDel:1,nExtraAdd:1,nExtraDel:1,nPushPending:1,nCartClear:1,nqsOpen:1,nqsClose:1,nqsQClear:1,nqsClear:1,nqsSave:1,
   nMatMore:1,nMatLess:1,nStockFilter:1,nStockDisc:1,
   mvOpen:1,mvClose:1,mvKind:1,mvSrc:1,mvSave:1,cntApply:1,stockPeriod:1,lotToggle:1,
   dspOpen:1,dspClose:1,dspLoc:1,dspSave:1,dspQClear:1,disposeUndo:1,disposeUndoBar:1,
@@ -16190,7 +16267,7 @@ var NURSE_ACTS={tab:1,nurseSub:1,authLogout:1,birthDecade:1,brSubmit:1,nProcQCle
   pcancelAsk:1,pcancelYes:1,pcancelNo:1,editCancel:1,undoDismiss:1,
   vialMode:1,vialPick:1,vialUsesToggle:1,vialHistToggle:1,vialDispose:1,matOpenOn:1,npOpenTrackOn:1,
   reqNew:1,reqCancel:1,reqCat:1,reqSubmit:1};
-var DESK_ACTS={tab:1,authLogout:1,birthDecade:1,pay:1,saleSplit:1,addProc:1,qtyInc:1,qtyDec:1,lineDel:1,saveSale:1,saleTotalMode:1,saleCommReset:1,procQClear:1,
+var DESK_ACTS={tab:1,authLogout:1,birthDecade:1,demoRoleSet:1,pay:1,saleSplit:1,addProc:1,qtyInc:1,qtyDec:1,lineDel:1,saveSale:1,saleTotalMode:1,saleCommReset:1,procQClear:1,
   salePeriod:1,salePrevDay:1,saleHistMore:1,saleHistLess:1,saleEdit:1,saleEditCancel:1,saleEditSave:1,saleEditPay:1,saleEditSplit:1,saleEditAddAg:1,saleEditDelAg:1,saleEditCommReset:1,saleEditAddLine:1,saleEditDelLine:1,
   pConfirmOpen:1,pConfirmCancel:1,pConfirmPay:1,pConfirmSplit:1,pConfirmRateReset:1,pConfirmSave:1,
   editCancel:1,undoDismiss:1,reqNew:1,reqCancel:1,reqCat:1,reqSubmit:1};
@@ -17884,7 +17961,7 @@ function roleTabs(){
       if(t==='sales'){if(perm('sales_input')||perm('sales_edit3')||perm('cost_view'))out.push(t);}
       else if(t==='expenses'||t==='hr'){if(perm('hr_expense'))out.push(t);}
       else if(t==='report'){if(perm('report_view'))out.push(t);}
-      else if(t==='stock'){if(perm('stock_mgr')||perm('proc_edit'))out.push(t);}
+      else if(t==='stock'){if(perm('stock_mgr')||perm('stock_audit')||perm('proc_edit'))out.push(t);}
       else if(t==='vendors'){if(perm('vendors'))out.push(t);}
       else if(t==='approvals'){if(perm('portal'))out.push(t);}
     });
@@ -17893,7 +17970,7 @@ function roleTabs(){
   if(perm('sales_input')||perm('sales_edit3'))out.push('sales');
   if(perm('hr_expense'))out.push('expenses');
   if(perm('report_view'))out.push('report');
-  if(perm('stock_mgr')||perm('proc_edit'))out.push('stock');
+  if(perm('stock_mgr')||perm('stock_audit')||perm('proc_edit'))out.push('stock');
   if(perm('vendors'))out.push('vendors');
   if(perm('hr_expense'))out.push('hr');
   if(perm('portal'))out.push('approvals');
@@ -17909,6 +17986,7 @@ function setTab(t){
   window.scrollTo(0,0);
 }
 function openSettingsPage(){
+  if(!canSettings()){toast('기본 설정 권한이 없습니다 (관리자 또는 기본 설정 관리 권한 필요)','warn');return;}
   view.settingsOpen=true;
   view.clearAsk=false;view.cloudSaveAsk=false;view.resetAsk=false;view.resetStage2=false;view.dangerOpen=false;view.bell.open=false;
   try{secLoad();}catch(e){}
@@ -18596,6 +18674,7 @@ function attAddSave(){
   toast((dup?'기존 근태를 덮어썼습니다':'근태를 추가했습니다')+' · '+s.name+' '+labelMDW(parseISO(f.date))+' '+inS+'–'+(outS||'미기록')+' · 시간외 '+hhmm(m),'ok');
 }
 function matAdjust(code,dir){
+  if(!canStockMgr()){toast('재고 입출고 권한이 없습니다','warn');return;}
   var m=itemOf(code);
   if(!m)return;
   if(dir>0){matInOpen(code);return;}
@@ -18627,6 +18706,7 @@ function matUsePiece(code){
   toast('사용 1'+pieceUnitOf(m)+' ('+num(vol,2)+m.unit+') · '+m.name+' → 잔여 '+qtyVol(m,stockUnits(code))+(res.short>0?' (재고 부족)':''),res.short>0?'warn':'ok');
 }
 function matInOpen(code){
+  if(!canStockMgr()||!canViewCost()){toast('재고 입고·매입 단가 권한이 없습니다','warn');return;}
   var m=itemOf(code);
   if(!m)return;
   view.tab='stock';
@@ -18665,6 +18745,7 @@ function applyStock(m,packs,loc){
   syncStock(m.code);
 }
 function savePurchase(){
+  if(!canStockMgr()||!canViewCost()){toast('재고 입고·매입 단가 권한이 없습니다','warn');return false;}
   var f=view.form.buy;
   var m=itemOf(f.materialId);
   var errEl=document.getElementById('buyErr');
@@ -23501,7 +23582,7 @@ function setBasicHTML(s){
    +'<div class="editbar btnless"><button class="btn-line" type="button" data-act="setEdit">✏️ 수정</button><span class="note">기본 설정은 [✏️ 수정]을 누른 뒤 [완료]를 눌러야 저장됩니다</span></div>';
 }
 function setCommit(){
-  var e=view.edit;if(!e||e.kind!=='set'||!isAdmin())return;
+  var e=view.edit;if(!e||e.kind!=='set'||!canSettings())return;
   var d=e.d||{},s=db.settings;
   s.hospital=String(d.hospital||'').trim()||'우리 병원';
   var cur=payFeeRatesOf(s);
@@ -23568,13 +23649,14 @@ function onClick(e){
   if(!permAllowAct(act)){toast('이 계정에 허용되지 않은 기능입니다 (관리자에게 권한 요청)','warn');return;}
   switch(act){
     case 'demoReset': demoReset(); break;
+    case 'demoRoleSet': demoRoleSet(el.getAttribute('data-role')||el.getAttribute('data-v')); break;
     case 'tab': setTab(el.getAttribute('data-tab')); break;
     case 'checkGo': closingCheckGo(el.getAttribute('data-tab'),el.getAttribute('data-sub')); break;
     case 'settings': openSettingsPage(); break;
     case 'settingsClose': closeSettingsPage(); break;
     case 'editCancel': view.edit=null; render(); if(view.settingsOpen)renderSettings(); break;
     /* ---- 기본 설정·에이전시·식대/보상휴가 기준·재고 자동 차감 (✏️ 수정 → 완료/취소) ---- */
-    case 'setEdit': if(!isAdmin())break; { var sfr=payFeeRatesOf(db.settings); editSet('set','basic',{hospital:db.settings.hospital,fixed:String(db.settings.fixedCost),otUnit:String(db.settings.otUnit),otRoundMode:(db.settings.otRoundMode==='floor'?'floor':'round'),otMode:db.settings.otMode,mealMode:db.settings.mealMode,mealRate:String(db.settings.mealRate),compMul:String(db.settings.compLeaveMultiplier),pfCard:String(sfr['카드']),pfOverseas:String(sfr['해외카드']),pfAlipay:String(sfr['알리페이']),pfWechat:String(sfr['위챗페이'])}); renderSettings(); } break;
+    case 'setEdit': if(!canSettings())break; { var sfr=payFeeRatesOf(db.settings); editSet('set','basic',{hospital:db.settings.hospital,fixed:String(db.settings.fixedCost),otUnit:String(db.settings.otUnit),otRoundMode:(db.settings.otRoundMode==='floor'?'floor':'round'),otMode:db.settings.otMode,mealMode:db.settings.mealMode,mealRate:String(db.settings.mealRate),compMul:String(db.settings.compLeaveMultiplier),pfCard:String(sfr['카드']),pfOverseas:String(sfr['해외카드']),pfAlipay:String(sfr['알리페이']),pfWechat:String(sfr['위챗페이'])}); renderSettings(); } break;
     case 'setEditDone': setCommit(); break;
     case 'hrMealEdit': if(!isAdmin())break; editSet('hrmeal','',{mealMode:(db.settings.mealMode==='급여포함'?'급여포함':(db.settings.mealMode==='반차제외'?'반차제외':'근무일')),mealRate:String(db.settings.mealRate)}); render(); break;
     case 'hrMealPick': if(view.edit&&view.edit.kind==='hrmeal'){view.edit.d.mealMode=el.getAttribute('data-v')==='급여포함'?'급여포함':'근무일'; render();} break;
@@ -23584,14 +23666,14 @@ function onClick(e){
     case 'hrCompDone': hrCompCommit(); break;
     case 'autoStockEdit': if(!isAdmin())break; editSet('autostock','',{autoStock:!!db.settings.autoStock}); render(); break;
     case 'autoStockDone': if(!isAdmin())break; if(!view.edit||view.edit.kind!=='autostock')break; db.settings.autoStock=!!view.edit.d.autoStock; save('settings'); view.edit=null; render(); toast('재고 자동 차감 '+(db.settings.autoStock?'켜짐':'꺼짐'),'ok'); break;
-    case 'agEdit': if(!isAdmin())break; { var agE=agencyOf(id); if(!agE||agE.id==='AG0')break; editSet('ag',id,{name:agE.name,rate:String(agE.rate)}); renderSettings(); } break;
+    case 'agEdit': if(!canSettings())break; { var agE=agencyOf(id); if(!agE||agE.id==='AG0')break; editSet('ag',id,{name:agE.name,rate:String(agE.rate)}); renderSettings(); } break;
     case 'agEditDone': agCommit(id); break;
     case 'agMove': agMove(id, el.getAttribute('data-dir')); break;
     /* ---- 📦 원가·재고 ---- */
     case 'matEdit': { var mmE=itemOf(code); if(mmE)matEditStart(mmE); } break;
     case 'matEditDone': matCommit(code); break;
-    case 'lotEdit': { var lE=null; (db.lots||[]).forEach(function(x){if(x.id===id)lE=x;}); if(!lE)break; if(!view.edit||view.edit.kind!=='mat')view.openLots[code]=true; editSet('lot',id,{cost:Number(lE.packCost)?String(Math.round(Number(lE.packCost))):''}); render(); } break;
-    case 'lotEditDone': lotCommit(id); break;
+    case 'lotEdit': if(!canViewCost()){toast('단가·원가 열람 권한이 없습니다','warn');break;} { var lE=null; (db.lots||[]).forEach(function(x){if(x.id===id)lE=x;}); if(!lE)break; if(!view.edit||view.edit.kind!=='mat')view.openLots[code]=true; editSet('lot',id,{cost:Number(lE.packCost)?String(Math.round(Number(lE.packCost))):''}); render(); } break;
+    case 'lotEditDone': if(!canViewCost())break; lotCommit(id); break;
     case 'matPieceYes': view.pieceAsk=''; matUsePiece(code); break;
     case 'matPieceNo': view.pieceAsk=''; render(); break;
     /* ---- 👤 직원 ---- */
@@ -23697,7 +23779,9 @@ function onClick(e){
     case 'hrvDetailClose': hrvDetailClose(); break;
     case 'hrvMore': view.hrvMore=!view.hrvMore; render(); break;
     case 'hrSub': view.hrSub=el.getAttribute('data-v')||'att'; render(); break;
-    case 'stockPeriod': view.stockF.mode=el.getAttribute('data-v')||'today'; render(); break;
+    case 'stockPeriod': view.stockF.mode=el.getAttribute('data-v')||'today'; view.stockHistLimit=10; render(); break;
+    case 'stockHistMore': view.stockHistLimit=Math.min(500,(Math.max(10,Number(view.stockHistLimit)||10))+10); render(); break;
+    case 'stockHistUse': view.stockHistUse=String(el.getAttribute('data-v')||'')==='1'; view.stockHistLimit=10; render(); break;
     case 'demoServerResetAsk': demoServerResetAsk(true); break;
     case 'demoServerResetNo': demoServerResetAsk(false); break;
     case 'demoServerResetGo': demoServerResetGo(); break;
@@ -23724,8 +23808,8 @@ function onClick(e){
     case 'procNewSave': saveNewProc(); break;
     case 'procEdit': procNewOpen(code); break;
     case 'procMatAdd': procMatAdd(); break;
-    case 'procHisAdd': { var phfA=procDraft(); if(isNurse())break; phfA.priceHistory.push({effectiveDate:'',price:'',memo:''}); view.newProcErr=''; render(); break; }
-    case 'procHisDel': { var phfD=procDraft(); var phdi=Number(el.getAttribute('data-i')); if(!isNurse()&&phdi>=0&&phdi<phfD.priceHistory.length){phfD.priceHistory.splice(phdi,1); view.newProcErr=''; render();} break; }
+    case 'procHisAdd': { var phfA=procDraft(); if(!canViewCost())break; phfA.priceHistory.push({effectiveDate:'',price:'',memo:''}); view.newProcErr=''; render(); break; }
+    case 'procHisDel': { var phfD=procDraft(); var phdi=Number(el.getAttribute('data-i')); if(canViewCost()&&phdi>=0&&phdi<phfD.priceHistory.length){phfD.priceHistory.splice(phdi,1); view.newProcErr=''; render();} break; }
     case 'procMatDel': procMatDel(Number(el.getAttribute('data-i'))); break;
     case 'procMatQuickAdd': procMatQuickAdd(code); break;
     case 'procMatQuickClear': procMatQuickClear(); break;
@@ -23741,9 +23825,9 @@ function onClick(e){
     case 'procCostF': { var __pcfv=el.getAttribute('data-v'); view.procCostF=(__pcfv==='zero'||__pcfv==='nocost')?__pcfv:'all'; render(); break; }
     case 'matMore': view.matMore=true; render(); break;
     case 'matLess': view.matMore=false; render(); break;
-    case 'costFixOpen': costFixOpen(code); break;
+    case 'costFixOpen': if(!canViewCost()){toast('단가·원가 열람 권한이 없습니다','warn');break;} costFixOpen(code); break;
     case 'costAskNo': view.costAsk=null; render(); break;
-    case 'costAskYes': { var cam=itemOf(code); if(cam&&view.edit&&view.edit.kind==='mat'&&String(view.edit.id)===String(code)){ view.edit.d.price='0'; view.costAsk={code:cam.code,ok:true}; matCommit(code); view.costAsk=null; render(); toast(cam.name+' 최근 매입가를 0원으로 저장했습니다 · 원가 미입력 경고가 유지됩니다','warn'); break; } if(cam){cam.price=0; save('materials');} view.costAsk=null; render(); toast(cam?(cam.name+' 최근 매입가를 0원으로 저장했습니다 · 원가 미입력 경고가 유지됩니다'):'저장했습니다','warn'); break; }
+    case 'costAskYes': if(!canViewCost())break; { var cam=itemOf(code); if(cam&&view.edit&&view.edit.kind==='mat'&&String(view.edit.id)===String(code)){ view.edit.d.price='0'; view.costAsk={code:cam.code,ok:true}; matCommit(code); view.costAsk=null; render(); toast(cam.name+' 최근 매입가를 0원으로 저장했습니다 · 원가 미입력 경고가 유지됩니다','warn'); break; } if(cam){cam.price=0; save('materials');} view.costAsk=null; render(); toast(cam?(cam.name+' 최근 매입가를 0원으로 저장했습니다 · 원가 미입력 경고가 유지됩니다'):'저장했습니다','warn'); break; }
     case 'buyQuickOpen': buyQuickOpen(); break;
     case 'buyQuickClose': buyQuickClose(); break;
     case 'procStockQClear': clearProcQ(); break;
@@ -23834,7 +23918,7 @@ function onClick(e){
     case 'matPiece': view.pieceAsk=code; render(); break;
     case 'mvOpen': mvOpenPanel(code,el.getAttribute('data-kind')); break;
     case 'mvClose': view.move=null; render(); break;
-    case 'mvKind': if(view.move){var mvk=el.getAttribute('data-v'); if(isSingleStock())view.move.kind=(mvk==='count'||mvk==='refund')?mvk:'use'; else view.move.kind=(mvk==='transfer'||mvk==='return'||mvk==='use'||mvk==='count'||mvk==='refund')?mvk:'transfer'; render();} break;
+    case 'mvKind': if(view.move){var mvk=el.getAttribute('data-v'); if(!canStockMgr()){if(mvk==='count')view.move.kind='count';render();break;} if(mvk==='refund'&&!canViewCost())mvk='use'; if(isSingleStock())view.move.kind=(mvk==='count'||mvk==='refund')?mvk:'use'; else view.move.kind=(mvk==='transfer'||mvk==='return'||mvk==='use'||mvk==='count'||mvk==='refund')?mvk:'transfer'; render();} break;
     case 'mvSrc': if(view.move&&!isSingleStock()){view.move.src=el.getAttribute('data-v')==='wh'?'wh':'nurse'; render();} break;
     case 'mvSave': mvSave(); break;
     case 'dspOpen': dspOpen(code); break;
@@ -24473,10 +24557,11 @@ function onChange(e){
     if(!isSingleStock()&&dsi.code){var dsm=itemOf(dsi.code);if(dsm&&locUnits(dsm.code,dsi.loc)<=0.0001){var dso=dsi.loc==='wh'?'nurse':'wh';if(locUnits(dsm.code,dso)>0.0001)dsi.loc=dso;}}
     view.dspErr='';render();return;
   }
-  if(id==='dspReason'){dspState().reason=String(t.value||'파손/낙하');view.dspErr='';render();return;}
+  if(id==='dspReason'){dspState().reason=String(t.value||'');view.dspErr='';render();return;}
   if(id==='dspDate'){dspState().date=String(t.value||'');view.dspErr='';return;}
   if(id==='mvVendor'){updateMvRes();return;}
-  if(!isAdmin()&&t.hasAttribute&&(t.hasAttribute('data-staff')||t.hasAttribute('data-ag')))return;
+  if(!isAdmin()&&t.hasAttribute&&t.hasAttribute('data-staff'))return;
+  if(!canSettings()&&t.hasAttribute&&t.hasAttribute('data-ag'))return;
   if(!isAdmin()&&id&&SETTING_INPUT_IDS[id])return;
   if(t.hasAttribute&&t.hasAttribute('data-set')){draftSetField(t);return;}
   if(t.hasAttribute&&t.hasAttribute('data-ee')){draftEeField(t);return;}
@@ -24818,6 +24903,46 @@ function renderDemoBar(){
   if(!el)return;
   if(!DEMO_MODE){el.hidden=true;return;}
   el.hidden=false;el.className='demobar';el.innerHTML=demoBarHTML();
+}
+/* 🧪 데모 전용 원클릭 역할 전환 — ?demo=1(DEMO_MODE) 또는 서버 데모 병원(demo_testclinic)에서만 노출.
+   실운영 병원(디아르 등)에서는 절대 노출·실행되지 않는다. 로그아웃 없이 AUTH.member.role·perms 만 바꿔
+   영업용 PERM_PRESETS(staff 관리자 · desk · nurse) 화면·권한 차이를 바로 보여준다. */
+var DEMO_ROLE_DEFS=[['staff','🧑‍💼 관리자','병원 관리자'],['desk','💻 데스크','데스크'],['nurse','💉 간호팀','간호팀']];
+function demoRoleAllowed(){try{return DEMO_MODE||isServerDemoClinic();}catch(e){return false;}}
+function demoRoleName(r){var out='';DEMO_ROLE_DEFS.forEach(function(x){if(x[0]===r)out=x[2];});return out;}
+function demoRoleBarHTML(){
+  var cur=myRole();
+  return '<span class="drb-t">👤 체험 역할</span>'
+   +DEMO_ROLE_DEFS.map(function(x){
+      return '<button type="button" class="drb-btn" data-act="demoRoleSet" data-role="'+x[0]+'" data-v="'+x[0]+'" aria-pressed="'+(cur===x[0]?'true':'false')+'">'+x[1]+'</button>';
+    }).join('')
+   +'<span class="drb-note">누르면 로그아웃 없이 역할·권한이 바로 바뀝니다 (데모 전용)</span>';
+}
+function renderDemoRoleBar(){
+  var el=document.getElementById('demoRoleBar');
+  if(!el)return;
+  if(!demoRoleAllowed()){el.hidden=true;el.innerHTML='';return;}
+  el.hidden=false;el.className='demorolebar';el.innerHTML=demoRoleBarHTML();
+}
+function demoRoleSet(role){
+  if(!demoRoleAllowed())return false; /* 실운영 병원에서는 절대 실행 금지 */
+  role=String(role||'');
+  if(['staff','desk','nurse'].indexOf(role)<0||!AUTH.member)return false;
+  AUTH.member.role=role;
+  AUTH.member.perms=normPerms(PERM_PRESETS[role]);
+  AUTH.member.display_name=demoRoleName(role)||AUTH.member.display_name;
+  document.body.setAttribute('data-role',myRole());
+  /* 화면 상태 초기화 — 역할에 맞지 않는 탭·열린 패널 정리 */
+  view.pending=null;view.edit=null;view.ai=null;view.move=null;view.dsp=null;view.saleEdit=null;
+  view.newProcOpen=false;view.newProcEditCode='';view.newMatOpen=false;view.buyOpen=false;
+  view.splitOpen=false;view.costAsk=null;view.move=null;
+  if(view.settingsOpen&&!canSettings())view.settingsOpen=false;
+  try{renderAuthChip();}catch(e){}
+  try{renderSettings();}catch(e){}
+  renderNav();
+  render(); /* 탭 권한 재계산(roleTabs) + 본문/네비/알림/AI 버튼 재렌더 */
+  try{toast('👤 체험 역할 전환 · '+(demoRoleName(role)||role),'ok');}catch(e){}
+  return true;
 }
 function buildDemoState(){
   var hosp=DEMO_HOSPITAL;
