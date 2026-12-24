@@ -1437,14 +1437,15 @@ var CLEAR_KEYS=['sales','expenses','materials','lots','procedures','vendors','ve
 var DEMO_MODE=(function(){try{return /(?:^|[?&])demo=(?:1|true)(?:&|$)/i.test(String((typeof location!=='undefined'&&location&&location.search)||''));}catch(e){return false;}})();
 var CATS=['소모품','식대·복리후생','비품·수선','마케팅·광고','외주·용역','기타'];
 var PAYS=['카드','현금','계좌이체'];
-/* 매출 결제수단 — 국내카드(내부 키 '카드' 유지 · 표시 라벨 '국내카드')·해외카드·알리페이·위챗페이·예약금(위챗페이 1.3%)·현금·계좌이체. 지출·고정지출은 기존 PAYS 3종 유지 */
-var SALE_PAYS=['카드','해외카드','알리페이','위챗페이','예약금','현금','계좌이체'];
+/* 매출 결제수단 — 국내카드(내부 키 '카드' 유지 · 표시 라벨 '국내카드')·해외카드·알리페이·위챗페이·현금·계좌이체. 지출·고정지출은 기존 PAYS 3종 유지.
+   예약금 결제수단은 2026-12-24 제거 — 과거 '예약금' 데이터는 normalize 단계에서 '위챗페이'로 자동 이전한다. */
+var SALE_PAYS=['카드','해외카드','알리페이','위챗페이','현금','계좌이체'];
 /* 결제수단 표시 라벨·호환 키 — 기존 실데이터의 pay:'카드'/paySplit['카드']는 국내카드로 표시·집계하고, '국내카드' 입력도 같은 키('카드')로 합친다 */
-var PAY_LABELS={'카드':'국내카드','국내카드':'국내카드','해외카드':'해외카드','알리페이':'알리페이','위챗페이':'위챗페이','예약금':'예약금','현금':'현금','계좌이체':'계좌이체'};
+var PAY_LABELS={'카드':'국내카드','국내카드':'국내카드','해외카드':'해외카드','알리페이':'알리페이','위챗페이':'위챗페이','현금':'현금','계좌이체':'계좌이체'};
 /* 고객 출생연대(선택) — 차트 주민번호 앞자리를 보고 현장에서 계산 없이 한 번에 누르는 원탭 칩. 미선택('') 허용, 연령대별 매출 통계용 */
 var BIRTH_DECADES=['~00년대','90년대','80년대','70년대','60년대~'];
-/* 결제수수료율 기본값(%) — 국내카드 1.8 · 해외카드 4.0 · 알리페이 1.9 · 위챗페이 1.3 · 예약금(위챗페이로 결제) 1.3 · 현금/계좌이체 0 */
-var DEFAULT_PAY_FEE_RATES={'카드':1.8,'국내카드':1.8,'해외카드':4.0,'알리페이':1.9,'위챗페이':1.3,'예약금':1.3,'현금':0,'계좌이체':0};
+/* 결제수수료율 기본값(%) — 국내카드 1.8 · 해외카드 4.0 · 알리페이 2.0 · 위챗페이 1.3 · 현금/계좌이체 0 */
+var DEFAULT_PAY_FEE_RATES={'카드':1.8,'국내카드':1.8,'해외카드':4.0,'알리페이':2.0,'위챗페이':1.3,'현금':0,'계좌이체':0};
 function payKey(p){var s=String(p==null?'':p).trim();return s==='국내카드'?'카드':s;}
 function payLabel(p){var k=payKey(p);return PAY_LABELS[k]||(String(p==null?'':p)||'기타');}
 function payFeeRatesOf(s){
@@ -1466,7 +1467,7 @@ function payFeeRatesOf(s){
 function payFeeRate(p){var r=payFeeRatesOf();var k=payKey(p);return Object.prototype.hasOwnProperty.call(r,k)?(Number(r[k])||0):0;}
 function feeRatesShortText(){
   var r=payFeeRatesOf(),parts=[];
-  ['카드','해외카드','알리페이','위챗페이','예약금'].forEach(function(k){parts.push(payLabel(k)+' '+pct(r[k])+'%');});
+  ['카드','해외카드','알리페이','위챗페이'].forEach(function(k){parts.push(payLabel(k)+' '+pct(r[k])+'%');});
   return parts.join(' · ');
 }
 function feeRateHintText(ps,pay,split){
@@ -1481,8 +1482,8 @@ function feeRateHintText(ps,pay,split){
   return parts.join(' · ');
 }
 function salePayCanon(p){var k=payKey(p);return SALE_PAYS.indexOf(k)>=0?k:'카드';}
-var PAY_MIX_COLORS={'카드':'var(--navy)','해외카드':'#6366F1','현금':'var(--teal)','계좌이체':'var(--amber)','알리페이':'#1677FF','위챗페이':'#07C160','예약금':'#8B5CF6','기타':'var(--sub)'};
-var DAILY_PAY_IDS={'카드':'dailyPayCard','해외카드':'dailyPayOverseas','현금':'dailyPayCash','계좌이체':'dailyPayTransfer','알리페이':'dailyPayAlipay','위챗페이':'dailyPayWechat','예약금':'dailyPayReserve'};
+var PAY_MIX_COLORS={'카드':'var(--navy)','해외카드':'#6366F1','현금':'var(--teal)','계좌이체':'var(--amber)','알리페이':'#1677FF','위챗페이':'#07C160','기타':'var(--sub)'};
+var DAILY_PAY_IDS={'카드':'dailyPayCard','해외카드':'dailyPayOverseas','현금':'dailyPayCash','계좌이체':'dailyPayTransfer','알리페이':'dailyPayAlipay','위챗페이':'dailyPayWechat'};
 var LVT=['연차','반차','보상휴가'];
 var TABS=['sales','expenses','report','stock','vendors','hr','approvals'];
 var APPR_CATS=['마케팅·광고','거래처 대금','소모품','고정지출','외주·용역','비품·수선','식대·복리후생','세무','기타'];
@@ -1777,7 +1778,7 @@ var SEED_APPROVALS=[
    ⚙ 설정 [🏥 디아르 실데이터 불러오기]로 엑셀 업로드 없이 한 번에 채웁니다.
    결재·이체 요청은 실제 운영용이므로 넣지 않습니다(빈 상태로 시작). */
 
-var DEFAULT_SETTINGS={hospital:'우리 클리닉',cardFee:2.5,cardFeeRate:1.8,payFeeRates:{'카드':1.8,'국내카드':1.8,'해외카드':4.0,'알리페이':1.9,'위챗페이':1.3,'예약금':1.3,'현금':0,'계좌이체':0},fixedCost:9500000,autoStock:true,otUnit:30,otRoundMode:'round',otMode:'수당',mealMode:'근무일',mealRate:10000,compLeaveMultiplier:1.5,nurseQuickProcs:[],saleQuickProcs:[]};
+var DEFAULT_SETTINGS={hospital:'우리 클리닉',cardFee:2.5,cardFeeRate:1.8,payFeeRates:{'카드':1.8,'국내카드':1.8,'해외카드':4.0,'알리페이':2.0,'위챗페이':1.3,'현금':0,'계좌이체':0},fixedCost:9500000,autoStock:true,otUnit:30,otRoundMode:'round',otMode:'수당',mealMode:'근무일',mealRate:10000,compLeaveMultiplier:1.5,nurseQuickProcs:[],saleQuickProcs:[]};
 
 /* =========================================================================
    2. 공통 유틸
@@ -2315,13 +2316,30 @@ function fresh(k){
   if(k==='buyRequests')return [];
   return null;
 }
+/* 결제수단 '예약금' 제거(2026-12-24) 마이그레이션 — 과거 저장분의 pay:'예약금' / paySplit['예약금'] 을 '위챗페이'로 옮긴다.
+   · paySplit 은 국내카드→카드 키로 합치고, 예약금 금액은 위챗페이에 더한 뒤 예약금 키를 지운다. */
+function normalizeSalePayReserve(rec){
+  if(!rec||typeof rec!=='object')return rec;
+  if(rec.pay==='예약금')rec.pay='위챗페이';
+  else if(rec.pay==='국내카드')rec.pay='카드';
+  if(rec.paySplit&&typeof rec.paySplit==='object'&&!Array.isArray(rec.paySplit)){
+    var ps=rec.paySplit,out={};
+    Object.keys(ps).forEach(function(k0){
+      var k=payKey(k0);if(k==='예약금')k='위챗페이';
+      var v=Math.max(0,Math.round(Number(digits(ps[k0]))||0));
+      out[k]=(Number(out[k])||0)+v;
+    });
+    rec.paySplit=out;
+  }
+  return rec;
+}
 function normalize(k,v){
   if(k==='settings'){
     var s=clone(DEFAULT_SETTINGS);
     if(v&&typeof v==='object'){
       if(typeof v.hospital==='string'&&v.hospital)s.hospital=v.hospital;
       if(v.cardFee!=null)s.cardFee=clamp(v.cardFee,0,30);
-      /* 결제수수료율 — 옛 settings.cardFee(2.5)는 호환용으로만 보관하고, payFeeRates 가 없으면 새 기본값(국내카드 1.8 / 해외카드 4.0 / 알리페이 1.9 / 위챗페이 1.3 / 예약금 1.3)을 적용한다 */
+      /* 결제수수료율 — 옛 settings.cardFee(2.5)는 호환용으로만 보관하고, payFeeRates 가 없으면 새 기본값(국내카드 1.8 / 해외카드 4.0 / 알리페이 2.0 / 위챗페이 1.3)을 적용한다 */
       var feeSrc=(v.payFeeRates&&typeof v.payFeeRates==='object'&&!Array.isArray(v.payFeeRates))?v.payFeeRates:null;
       var feeOut={};Object.keys(DEFAULT_PAY_FEE_RATES).forEach(function(k){feeOut[k]=Number(DEFAULT_PAY_FEE_RATES[k])||0;});
       if(feeSrc){
@@ -2380,6 +2398,8 @@ function normalize(k,v){
   if(k==='sales'){
     return v.filter(function(x){return x&&x.id&&x.date;}).map(function(x){
       if(!Array.isArray(x.lines))x.lines=[];
+      /* 과거 '예약금' 결제수단 → '위챗페이' 자동 이전 */
+      x=normalizeSalePayReserve(x);
       /* 건별 커미션율 수정값(commissionRate) — 일일 합계 agencyList 항목별 수정값도 보존 */
       if(x.commissionRate!=null&&x.commissionRate!==''&&isFinite(Number(x.commissionRate)))x.commissionRate=clamp(Number(x.commissionRate),0,30);
       else delete x.commissionRate;
@@ -2692,6 +2712,8 @@ function normalize(k,v){
   }
   if(k==='pendingSales'){
     return (Array.isArray(v)?v:[]).filter(function(x){return x&&x.id&&x.date&&Array.isArray(x.lines);}).map(function(x){
+      /* 과거 '예약금' 결제수단 → '위챗페이' 자동 이전 (대기 건에 pay/paySplit 이 있다면 함께 정리) */
+      x=normalizeSalePayReserve(x);
       var o={id:String(x.id),ts:Number(x.ts)||0,date:String(x.date||'').slice(0,10),name:String(x.name||''),chart:String(x.chart||''),
         memo:String(x.memo||'').slice(0,200),lines:[],lotConsumptions:[],stockDeducted:!!x.stockDeducted,
         cost:Math.max(0,Math.round(Number(x.cost)||0)),createdBy:String(x.createdBy||''),createdByEmail:String(x.createdByEmail||''),
@@ -2706,6 +2728,8 @@ function normalize(k,v){
         if(c.noCost)lc.noCost=true;return lc;
       });
       o.birthDecade=birthDecadeVal(x.birthDecade);
+      if(x.pay)o.pay=String(x.pay);
+      if(x.paySplit&&typeof x.paySplit==='object')o.paySplit=x.paySplit;
       return o;
     }).slice(-500);
   }
@@ -3644,11 +3668,12 @@ function dailyAgRateOf(a){
   var ag=agencyOf(a.id);
   return ag?clamp(Number(ag.rate)||0,0,30):0;
 }
-/* ---------- 에이전시 커미션 대상에서 자동 제외: 예약금 결제 · 상담비(상담) 시술 ----------
-   · 예약금: 단일 결제 pay==='예약금'이면 전액, 복합 결제면 paySplit['예약금'] 제외
-   · 상담비: 시술명·분류에 '상담'이 있거나 시술 noComm 체크 → 그 시술 금액 비율만큼 제외
+/* ---------- 에이전시 커미션 대상에서 자동 제외: 예약금·상담비(상담) 시술 ----------
+   · 시술명·분류에 '예약금' 또는 '상담'이 있거나 시술 noComm 체크 → 그 시술 금액 비율만큼 제외
+     (결제수단 '예약금'은 2026-12-24 제거됐지만, 예약금·상담비 시술은 위챗페이로 결제돼도 계속 커미션 0원)
+   · 과거 '예약금' 결제분(호환): 단일 결제 pay==='예약금'이면 전액, 복합 결제면 paySplit['예약금'] 제외
    · 커미션 대상 금액 = (총 수납액 − 예약금) × (일반 시술 금액 / 전체 시술 금액) */
-function procConsultName(s){return String(s==null?'':s).indexOf('상담')>=0;}
+function procConsultName(s){var t=String(s==null?'':s);return t.indexOf('상담')>=0||t.indexOf('예약금')>=0;}
 function procCommExcluded(p){
   if(!p)return false;
   if(p.noComm===true)return true;
@@ -5440,12 +5465,12 @@ function cardVisit(f){
    +'<div class="commr"><input type="number" id="saleCommRate" min="0" max="30" step="0.5" inputmode="decimal" value="'+esc(frate)+'" class="'+(fov?'ov':'')+'" aria-label="커미션율 (%)"><b class="pct">%</b>'
    +'<button class="mini" type="button" data-act="saleCommReset">기본값 '+esc(num(agDef,1))+'%</button></div>'
    +'<p class="cnote" id="saleCommNote">'+saleCommNoteHTML(frate,agDef)+'</p>'
-   +'<p class="cnote" id="saleCommExclNote">예약금 결제 금액과 상담비(상담) 시술은 커미션 대상에서 자동 제외됩니다.</p></div>'):'')
+   +'<p class="cnote" id="saleCommExclNote">예약금·상담비 시술(시술명·분류에 예약금·상담 포함)은 커미션 대상에서 자동 제외됩니다.</p></div>'):'')
    +'<label class="fld"><span>날짜</span><input type="date" id="saleDate" max="'+esc(todayStr())+'" value="'+esc(f.date)+'"></label>'
-   +'<div class="fld span2"><span>결제수단'+(f.split?' · 복합 결제 (분할·예약금)':'')+'</span>'
+   +'<div class="fld span2"><span>결제수단'+(f.split?' · 복합 결제 (분할)':'')+'</span>'
    +(f.split? saleSplitFieldsHTML('sale',f.paySplit)
      : '<div class="seg wide" role="group" aria-label="결제수단">'+SALE_PAYS.map(function(p){return '<button type="button" data-act="pay" data-form="sale" data-pay="'+p+'" aria-pressed="'+(salePayCanon(f.pay)===p?'true':'false')+'">'+esc(payLabel(p))+'</button>';}).join('')+'</div>')
-   +'<div class="splittog"><button type="button" class="mini'+(f.split?' plus':'')+'" data-act="saleSplit" aria-pressed="'+(f.split?'true':'false')+'">'+(f.split?'← 단일 결제로':'🧾 복합 결제 (분할 · 예약금)')+'</button>'
+   +'<div class="splittog"><button type="button" class="mini'+(f.split?' plus':'')+'" data-act="saleSplit" aria-pressed="'+(f.split?'true':'false')+'">'+(f.split?'← 단일 결제로':'🧾 복합 결제 (분할)')+'</button>'
    +(f.split?'<span class="spay-hint">단가 자동 합산이면 합계 = 단가 합계 · 직접 총액 입력이면 합계 = 총 수납액</span>':'')+'</div>'
    +'</div>'
    +'</div></div>';
@@ -6706,7 +6731,7 @@ function bulkPayOf(v){
   if(!t)return '카드';
   if(/알리|alipay/.test(t))return '알리페이';
   if(/위챗|wechat/.test(t))return '위챗페이';
-  if(/예약금|예약|deposit/.test(t))return '예약금';
+  if(/예약금|예약|deposit/.test(t))return '위챗페이'; /* 예약금 결제수단 제거(2026-12-24) — 과거 표기는 위챗페이로 */
   if(/현금|cash/.test(t))return '현금';
   if(/계좌|이체|송금|무통장|은행|bank|transfer/.test(t))return '계좌이체';
   if(/해외|foreign|overseas|international/.test(t))return '해외카드';
@@ -6879,13 +6904,13 @@ function saleEditHTML(s){
   h+='<label class="fld"><span>차트번호</span><input type="text" id="saleEChart" data-se="chart" maxlength="16" value="'+esc(d.chart)+'" placeholder=""></label>';
   h+=birthDecadeChipsHTML('saleEdit',d.birthDecade);
   if(isDaily||d.split){
-    h+='<div class="fld span2"><span>결제수단'+(isDaily?' · 일일 마감 결제수단별':' · 복합 결제 (분할·예약금)')+'</span>'
+    h+='<div class="fld span2"><span>결제수단'+(isDaily?' · 일일 마감 결제수단별':' · 복합 결제 (분할)')+'</span>'
      +saleSplitFieldsHTML('saleEdit',d.paySplit)
      +(!isDaily?'<div class="splittog"><button type="button" class="mini plus" data-act="saleEditSplit" aria-pressed="true">← 단일 결제로</button></div>':'')+'</div>';
   }else{
     h+='<div class="fld span2"><span>결제수단</span><div class="seg wide" role="group" aria-label="결제수단">'
      +SALE_PAYS.map(function(p){return '<button type="button" data-act="saleEditPay" data-v="'+p+'" aria-pressed="'+(salePayCanon(d.pay)===p?'true':'false')+'">'+esc(payLabel(p))+'</button>';}).join('')
-     +'</div><div class="splittog"><button type="button" class="mini" data-act="saleEditSplit" aria-pressed="false">🧾 복합 결제 (분할 · 예약금)</button></div></div>';
+     +'</div><div class="splittog"><button type="button" class="mini" data-act="saleEditSplit" aria-pressed="false">🧾 복합 결제 (분할)</button></div></div>';
   }
   if(isDaily){
    if(canViewCost()){
@@ -6923,7 +6948,7 @@ function saleEditHTML(s){
      +'<div class="commr"><input type="number" id="saleECommRate" min="0" max="30" step="0.5" inputmode="decimal" data-se="commRate" value="'+esc(ecur)+'" class="'+(eov?'ov':'')+'" aria-label="커미션율 (%)"><b class="pct">%</b>'
      +'<button class="mini" type="button" data-act="saleEditCommReset">기본값 '+esc(num(edef,1))+'%</button></div>'
      +'<p class="cnote" id="saleECommNote">'+saleCommNoteHTML(ecur,edef)+'</p>'
-     +'<p class="cnote">예약금 결제 금액과 상담비(상담) 시술은 커미션 대상에서 자동 제외됩니다.</p></div>';
+     +'<p class="cnote">예약금·상담비 시술(시술명·분류에 예약금·상담 포함)은 커미션 대상에서 자동 제외됩니다.</p></div>';
     }
   }
   h+='<div class="sale-elist span2"><b>시술 항목별 수량·용량</b>';
@@ -7346,11 +7371,11 @@ function panePendingConfirm(){
    +birthDecadeChipsHTML('pconfirm',f.birthDecade)
    +(canViewCost()?('<div class="fld span2"><span id="pRateLbl">커미션율 (%)'+(fov?' · 기본값과 다름':'')+'</span><div class="commr"><input type="number" id="pRate" data-pf="rate" min="0" max="30" step="0.5" inputmode="decimal" value="'+esc(rate)+'" class="'+(fov?'ov':'')+'" aria-label="커미션율 (%)"><b class="pct">%</b>'
    +'<button class="mini" type="button" data-act="pConfirmRateReset">기본값 '+esc(num(defRate,1))+'%</button></div>'
-   +'<p class="cnote">예약금 결제 금액과 상담비(상담) 시술은 커미션 대상에서 자동 제외됩니다.</p></div>'):'')
-   +'<div class="fld span2"><span>결제수단'+(f.split?' · 복합 결제 (분할·예약금)':'')+'</span>'
+   +'<p class="cnote">예약금·상담비 시술(시술명·분류에 예약금·상담 포함)은 커미션 대상에서 자동 제외됩니다.</p></div>'):'')
+   +'<div class="fld span2"><span>결제수단'+(f.split?' · 복합 결제 (분할)':'')+'</span>'
    +(f.split? saleSplitFieldsHTML('pconfirm',f.paySplit)
      : '<div class="seg wide" role="group" aria-label="결제수단">'+SALE_PAYS.map(function(pp){return '<button type="button" data-act="pConfirmPay" data-v="'+pp+'" aria-pressed="'+(salePayCanon(f.pay)===pp?'true':'false')+'">'+esc(payLabel(pp))+'</button>';}).join('')+'</div>')
-   +'<div class="splittog"><button type="button" class="mini'+(f.split?' plus':'')+'" data-act="pConfirmSplit" aria-pressed="'+(f.split?'true':'false')+'">'+(f.split?'← 단일 결제로':'🧾 복합 결제 (분할 · 예약금)')+'</button></div>'
+   +'<div class="splittog"><button type="button" class="mini'+(f.split?' plus':'')+'" data-act="pConfirmSplit" aria-pressed="'+(f.split?'true':'false')+'">'+(f.split?'← 단일 결제로':'🧾 복합 결제 (분할)')+'</button></div>'
    +'</div>'
    +'</div></div></div>'
    +'<div class="col col-side"><div class="card receipt"><div class="rc-top"><span>CHECKOUT · '+esc(labelMD(parseISO(validISODate(p.date)?p.date:todayStr())))+'</span><b>수납 대기</b></div>'
@@ -19527,7 +19552,7 @@ function aiExpenseMemoOf(r){
   parts=parts.filter(function(x){return !!x;});
   return (parts.join(' · ')||'지출').slice(0,80);
 }
-/* 매출 결제수단: 기존 ERP SALE_PAYS 키(카드=국내카드·해외카드·알리페이·위챗페이·예약금·현금·계좌이체)로 정규화 */
+/* 매출 결제수단: 기존 ERP SALE_PAYS 키(카드=국내카드·해외카드·알리페이·위챗페이·현금·계좌이체)로 정규화 */
 function aiSalePayCanon(v){
   var s=String(v||'').trim();
   if(!s)return '카드';
@@ -21196,7 +21221,7 @@ function aiBuildPromptText(kindLabel){
      +'2) chartNo는 차트번호/환자번호, patientName은 고객명/환자명입니다. 없으면 빈 문자열 ""로 두세요.\n'
      +'3) procName은 시술명·진료항목 원문 그대로 적으세요. 아래 ERP 시술 목록과 같은 시술이면 그 이름을 그대로 적고, 단말기 매출표처럼 시술명이 없는 문서는 빈 문자열 ""로 두세요.\n'
      +'4) qty는 건수·수량 숫자입니다. 없으면 1로 적으세요.\n'
-     +'5) payMethod는 국내카드 / 해외카드 / 알리페이 / 위챗페이 / 예약금 / 현금 / 계좌이체 중 하나로 정규화하세요(카드사 매출표의 일반 카드결제는 국내카드, 입금·이체는 계좌이체).\n'
+     +'5) payMethod는 국내카드 / 해외카드 / 알리페이 / 위챗페이 / 현금 / 계좌이체 중 하나로 정규화하세요(카드사 매출표의 일반 카드결제는 국내카드, 입금·이체는 계좌이체, 과거 예약금 표기는 위챗페이).\n'
      +'6) amount는 수납액·승인금액·입금액(원)입니다. 합계·소계 행은 제외하세요.\n'
      +'7) note에는 메모·비고·에이전시 등 참고 문구를 적으세요.\n'
      +'\n'+aiBuildContextText();
@@ -21222,7 +21247,7 @@ function aiBuildAutoPrompt(kindLabel){
    +'1) purchase — 거래처 매입 명세서·세금계산서·발주서(이카운트 Ecount 포함). totalAmount(문서 합계금액·VAT 포함), items: date, rawName(품명 원문), matchedMaterialId(ERP 품목 code 또는 ""), qty, boxUnitHint(1박스당 개수, 없으면 0), supplyAmount(공급가액·VAT 별도, 없으면 0), vatAmount(부가세, 없으면 0), unitPrice(부가세 포함 1단위 단가=amount÷qty), amount(부가세 포함 총액=공급가액+부가세), txType(purchase|payment|return|expense), note\n'
    +'   · purchase 금액 규칙: 한국 거래명세서는 행마다 단가·공급가액(VAT 별도)과 부가세가 분리되어 있습니다. amount는 반드시 부가세(VAT) 포함 총액(공급가액+부가세 — 예: 750,000+75,000=825,000), unitPrice는 부가세 포함 1단위 단가(amount÷qty — 예: 825,000÷5=165,000)로 적고, 각 행 amount의 합이 문서 합계금액(예: ₩825,000)과 맞는지 검산하세요.\n'
    +'2) expense — 카드 이용내역서·통장 출금·쿠팡 구매목록·영수증·세금계산서 지출. items: date, vendor(가맹점/상호), desc(내역), amount, category('+EXP_CATS.join(' / ')+' 중 하나), payMethod(카드/계좌이체/현금), note\n'
-   +'3) sale — EMR/차트 매출·카드사/단말기 매출표·이체입금 내역. items: date, chartNo, patientName, procName(ERP 시술명 또는 ""), qty, payMethod(국내카드/해외카드/알리페이/위챗페이/예약금/현금/계좌이체), amount, note\n'
+   +'3) sale — EMR/차트 매출·카드사/단말기 매출표·이체입금 내역. items: date, chartNo, patientName, procName(ERP 시술명 또는 ""), qty, payMethod(국내카드/해외카드/알리페이/위챗페이/현금/계좌이체), amount, note\n'
    +'4) material — 품목·재고 목록. items: name(품목명), spec(규격/단위 예: 100샷/50U/개), category, stock(현재고), safe(안전재고), price(최근매입가 1단위 VAT 포함), vendorName(거래처명)\n'
    +'5) procedure — 시술·수가 목록. items: name(시술명), category(분류), price(정가·수가), noCost(원가 관리안함 true/false), materials(연결 재료 예: "리쥬란힐러 2개, 마취크림 1개")\n'
    +'6) vendor — 거래처 목록·명함·거래처 소개 캡처. items: name(거래처명), contact(연락처), manager(담당자 이름·직급), bizNo(사업자번호), memo(이메일·부서·취급 제품 등 나머지 정보), unpaid(기초 미납금). 명함 사진 1장은 1건으로 적고 회사명·담당자·연락처를 빠짐없이 적으세요.\n'
@@ -22085,7 +22110,6 @@ function setBasicHTML(s){
      +feeFld('pfOverseas','해외카드 수수료율 (%)')
      +feeFld('pfAlipay','알리페이 수수료율 (%)')
      +feeFld('pfWechat','위챗페이 수수료율 (%)')
-     +feeFld('pfReserve','예약금 수수료율 (%)','위챗페이와 동일')
      +'</div>'+editBar('setEditDone','','바꾼 뒤 [완료]를 눌러야 저장됩니다');
   }
   return '<div class="mgrid ro" style="grid-template-columns:repeat(2,minmax(0,1fr))">'
@@ -22101,7 +22125,6 @@ function setBasicHTML(s){
    +roFld('해외카드 결제수수료율',pct(fr['해외카드'])+'%')
    +roFld('알리페이 결제수수료율',pct(fr['알리페이'])+'%')
    +roFld('위챗페이 결제수수료율',pct(fr['위챗페이'])+'%')
-   +roFld('예약금 결제수수료율 (위챗페이 동일)',pct(fr['예약금'])+'%')
    +'</div>'
    +'<div class="editbar btnless"><button class="btn-line" type="button" data-act="setEdit">✏️ 수정</button><span class="note">기본 설정은 [✏️ 수정]을 누른 뒤 [완료]를 눌러야 저장됩니다</span></div>';
 }
@@ -22111,8 +22134,8 @@ function setCommit(){
   s.hospital=String(d.hospital||'').trim()||'우리 병원';
   var cur=payFeeRatesOf(s);
   function feeIn(v,def){var raw=String(v==null?'':v).replace(/,/g,'').trim();if(raw==='')return def;var n=Number(raw);return isFinite(n)?clamp(n,0,30):def;}
-  var fc=feeIn(d.pfCard,cur['카드']),fo=feeIn(d.pfOverseas,cur['해외카드']),fa=feeIn(d.pfAlipay,cur['알리페이']),fw=feeIn(d.pfWechat,cur['위챗페이']),frs=feeIn(d.pfReserve,cur['예약금']);
-  s.payFeeRates={'카드':fc,'국내카드':fc,'해외카드':fo,'알리페이':fa,'위챗페이':fw,'예약금':frs,'현금':0,'계좌이체':0};
+  var fc=feeIn(d.pfCard,cur['카드']),fo=feeIn(d.pfOverseas,cur['해외카드']),fa=feeIn(d.pfAlipay,cur['알리페이']),fw=feeIn(d.pfWechat,cur['위챗페이']);
+  s.payFeeRates={'카드':fc,'국내카드':fc,'해외카드':fo,'알리페이':fa,'위챗페이':fw,'현금':0,'계좌이체':0};
   s.cardFeeRate=fc;
   s.cardFee=fc; /* 옛 필드 호환 — 국내카드 요율과 같은 값 */
   s.fixedCost=digits(d.fixed);
@@ -22179,7 +22202,7 @@ function onClick(e){
     case 'settingsClose': closeSettingsPage(); break;
     case 'editCancel': view.edit=null; render(); if(view.settingsOpen)renderSettings(); break;
     /* ---- 기본 설정·에이전시·식대/보상휴가 기준·재고 자동 차감 (✏️ 수정 → 완료/취소) ---- */
-    case 'setEdit': if(!isAdmin())break; { var sfr=payFeeRatesOf(db.settings); editSet('set','basic',{hospital:db.settings.hospital,fixed:String(db.settings.fixedCost),otUnit:String(db.settings.otUnit),otRoundMode:(db.settings.otRoundMode==='floor'?'floor':'round'),otMode:db.settings.otMode,mealMode:db.settings.mealMode,mealRate:String(db.settings.mealRate),compMul:String(db.settings.compLeaveMultiplier),pfCard:String(sfr['카드']),pfOverseas:String(sfr['해외카드']),pfAlipay:String(sfr['알리페이']),pfWechat:String(sfr['위챗페이']),pfReserve:String(sfr['예약금'])}); renderSettings(); } break;
+    case 'setEdit': if(!isAdmin())break; { var sfr=payFeeRatesOf(db.settings); editSet('set','basic',{hospital:db.settings.hospital,fixed:String(db.settings.fixedCost),otUnit:String(db.settings.otUnit),otRoundMode:(db.settings.otRoundMode==='floor'?'floor':'round'),otMode:db.settings.otMode,mealMode:db.settings.mealMode,mealRate:String(db.settings.mealRate),compMul:String(db.settings.compLeaveMultiplier),pfCard:String(sfr['카드']),pfOverseas:String(sfr['해외카드']),pfAlipay:String(sfr['알리페이']),pfWechat:String(sfr['위챗페이'])}); renderSettings(); } break;
     case 'setEditDone': setCommit(); break;
     case 'hrMealEdit': if(!isAdmin())break; editSet('hrmeal','',{mealMode:(db.settings.mealMode==='급여포함'?'급여포함':(db.settings.mealMode==='반차제외'?'반차제외':'근무일')),mealRate:String(db.settings.mealRate)}); render(); break;
     case 'hrMealPick': if(view.edit&&view.edit.kind==='hrmeal'){view.edit.d.mealMode=el.getAttribute('data-v')==='급여포함'?'급여포함':'근무일'; render();} break;
@@ -23472,7 +23495,7 @@ function buildDemoState(){
   addLot('DM15',-33,10,9000);
 
   /* ---------- 매출 30건 (최근 14일 ~ 오늘) — FIFO 차감 시뮬레이션으로 원가·lotConsumptions 계산 ---------- */
-  var FEE={'카드':1.8,'해외카드':4.0,'알리페이':1.9,'위챗페이':1.3,'예약금':1.3,'현금':0,'계좌이체':0};
+  var FEE={'카드':1.8,'해외카드':4.0,'알리페이':2.0,'위챗페이':1.3,'현금':0,'계좌이체':0};
   function takeFIFO(code,units){
     var pool=lots.filter(function(l){return l.materialId===code&&l.remainingUnits>0;});
     pool.sort(function(a,b){return a.date<b.date?-1:(a.date>b.date?1:0);});
@@ -23496,11 +23519,11 @@ function buildDemoState(){
     [-2,'오세진','D-1007','해외카드',null,[['DP08',1]],'AG1','90년대'],
     [-2,'서지민','D-1008','카드',null,[['DP02',1],['DP07',1]],'','80년대'],
     [-2,'윤하람','D-1009','계좌이체',null,[['DP09',1]],'','60년대~'],
-    [-3,'임채원','D-1010','예약금',null,[['DP04',1]],'','90년대'],
+    [-3,'임채원','D-1010','위챗페이',null,[['DP04',1]],'','90년대'],
     [-3,'강민서','D-1011','카드',null,[['DP12',1]],'AG2','70년대'],
     [-4,'조은호','D-1012','카드',null,[['DP03',1]],'','80년대'],
     [-4,'백소율','D-1013','현금',null,[['DP15',2]],'','00년대'],
-    [-5,'권예준','D-1014','카드',{'카드':150000,'예약금':70000},[['DP10',1]],'','90년대'],
+    [-5,'권예준','D-1014','카드',{'카드':150000,'위챗페이':70000},[['DP10',1]],'','90년대'],
     [-5,'남하율','D-1015','알리페이',null,[['DP11',1]],'AG2','90년대'],
     [-6,'유시은','D-1016','위챗페이',null,[['DP07',2]],'AG3','80년대'],
     [-6,'차도현','D-1017','카드',null,[['DP06',1],['DP10',1]],'','70년대'],
@@ -23546,7 +23569,7 @@ function buildDemoState(){
     });
     var paySplit=null,payOut=pay;
     if(split){
-      paySplit={'카드':0,'해외카드':0,'알리페이':0,'위챗페이':0,'예약금':0,'현금':0,'계좌이체':0};
+      paySplit={'카드':0,'해외카드':0,'알리페이':0,'위챗페이':0,'현금':0,'계좌이체':0};
       var sm=0,pmax='',pv=-1;
       Object.keys(split).forEach(function(k){paySplit[k]=Number(split[k])||0;sm+=paySplit[k];if(paySplit[k]>pv){pv=paySplit[k];pmax=k;}});
       payOut=pmax||pay;
@@ -23559,8 +23582,10 @@ function buildDemoState(){
     var ag=(agId&&agMap[agId])?agMap[agId]:null,rate=ag?ag.rate:0,comm=0;
     if(ag&&rate>0){
       var base=total;
-      if(payOut==='예약금'||pay==='예약금')base=0;
-      else if(paySplit&&paySplit['예약금']>0)base=Math.max(0,total-paySplit['예약금']);
+      /* 시술명·분류에 '예약금'·'상담'이 있는 시술은 커미션 대상에서 제외(앱 saleCommOf 와 동일 규칙) */
+      var exAmt=0,allAmt=0;
+      lines.forEach(function(l){var la=Number(l.amt)||0;allAmt+=la;if(/예약금|상담/.test(String(l.name||'')))exAmt+=la;});
+      base=(allAmt>0)?Math.round(total*Math.max(0,allAmt-exAmt)/allAmt):0;
       comm=Math.round(base*rate/100);
     }
     var rec={id:'DSALE'+('000'+(idx+1)).slice(-3),ts:ts,date:date,name:name,chart:chart,birthDecade:birth,
@@ -23679,7 +23704,7 @@ function buildDemoState(){
   ];
 
   var settings={hospital:hosp,cardFee:2.5,cardFeeRate:1.8,
-    payFeeRates:{'카드':1.8,'국내카드':1.8,'해외카드':4.0,'알리페이':1.9,'위챗페이':1.3,'예약금':1.3,'현금':0,'계좌이체':0},
+    payFeeRates:{'카드':1.8,'국내카드':1.8,'해외카드':4.0,'알리페이':2.0,'위챗페이':1.3,'현금':0,'계좌이체':0},
     fixedCost:0,autoStock:true,otUnit:30,otRoundMode:'round',otMode:'수당',mealMode:'반차제외',mealRate:12000,compLeaveMultiplier:1,
     saleQuickProcs:['DP01','DP02','DP04','DP05','DP10'],nurseQuickProcs:['DP01','DP04','DP06','DP10']};
 
