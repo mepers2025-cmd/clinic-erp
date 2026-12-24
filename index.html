@@ -1961,6 +1961,20 @@ function fixedBankInfo(memo){
   if(m2)return {bank:'',acct:m2[1],holder:''};
   return {bank:'',acct:'',holder:''};
 }
+/* 고정지출(reminders)에 저장된 입금 계좌 — 새 필드(bank/acct/holder) 우선, 없으면 기존 메모에서 읽는다 */
+function remBankOf(r){
+  var fb=fixedBankInfo(r&&r.memo);
+  return {bank:String((r&&r.bank)||fb.bank||'').trim(),
+    acct:String((r&&(r.acct||r.account))||fb.acct||'').trim(),
+    holder:String((r&&r.holder)||fb.holder||'').trim()};
+}
+/* 지출(expenses)에 저장된 입금 계좌 — 필드 우선, 없으면 메모에서 보완 */
+function expBankOf(e){
+  var fb=fixedBankInfo(e&&e.memo);
+  return {bank:String((e&&e.bank)||fb.bank||'').trim(),
+    acct:String((e&&(e.acct||e.account))||fb.acct||'').trim(),
+    holder:String((e&&e.holder)||fb.holder||'').trim()};
+}
 /* 원장님 보고자료에 넘어가는 고정지출: 기준일 대비 0 <= 남은일수 <= 3, 미지급·활성·기간 미종료 */
 function fixedReportItems(base){
   var baseDate=base||today();
@@ -1988,8 +2002,10 @@ function fixedReportItems(base){
       if(fixedPaidFor(r,due))return;
     }
     var amt=Math.max(0,Math.round(Number(r.amount)||0));
+    var rb=remBankOf(r);
     out.push({id:r.id||'',title:r.title||'',category:r.category||'고정지출',amount:amt,
       amountTbd:amt<=0,variable:remVariable(r),pay:PAYS.indexOf(r.pay)>=0?r.pay:'계좌이체',
+      bank:rb.bank,acct:rb.acct,holder:rb.holder,
       memo:String(r.memo||''),dayOfMonth:Number(r.dayOfMonth)||0,
       due:iso(due),dueMonth:fixedDueMonthKey(due),dueLabel:labelMDW(due),oneOff:remIsOneOff(r),
       left:left,dday:(auto&&paid)?'지급완료':fixedDdayLabel(left),autoPay:auto,paid:paid});
@@ -2147,7 +2163,7 @@ var view={
   diarAsk:false,
   form:{
     sale:{date:'',name:'',chart:'',birthDecade:'',pay:'카드',split:false,paySplit:null,agencyId:'',commRate:'',totalMode:'manual',total:0,totalEdited:false},
-    exp:{date:'',cat:'소모품',memo:'',amount:0,pay:'카드'},
+    exp:{date:'',cat:'소모품',memo:'',amount:0,pay:'카드',bank:'',acct:'',holder:''},
     leave:{staffId:'',date:'',type:'연차',half:'오후',hours:'4',bonus:'',memo:''},
     newStaff:{name:'',role:'',start:'09:30',end:'18:30',joinDate:'',compBase:'0',carryoverLeave:'0',annualExempt:false},
     buy:{materialId:'',date:'',packs:'1',cost:0,note:'',vendorId:'',settle:'외상',buyPay:'계좌이체',loc:'wh'},
@@ -2644,6 +2660,11 @@ function normalize(k,v){
       if(x.autoPay===true||x.autoPay===1||x.autoPay==='true'||x.autoPay==='1')rec.autoPay=true;
       if(x.agencyId)rec.agencyId=String(x.agencyId);
       if(x.agencyName)rec.agencyName=String(x.agencyName);
+      /* 계좌이체 입금 계좌 — 은행·계좌번호·예금주 (원장님 포털 이체 요청 복사용) */
+      var rBank=String(x.bank||'').trim(),rAcct=String(x.acct||x.account||'').trim(),rHolder=String(x.holder||'').trim();
+      if(rBank)rec.bank=rBank;
+      if(rAcct)rec.acct=rAcct;
+      if(rHolder)rec.holder=rHolder;
       return rec;
     });
   }
@@ -4641,6 +4662,9 @@ function remFormHTML(){
    +'<div class="fld span2 vstock"><label class="switch"><input type="checkbox" id="remVariable"'+(f.variable?' checked':'')+'><span>매월 변동금액 (확정 시 입력)</span><i class="knob"></i></label></div>'
    +'<div class="fld span2 vstock"><label class="switch"><input type="checkbox" id="remAutoPay"'+(f.autoPay?' checked':'')+'><span>🔄 자동이체 · 자동결제 (원장님 승인 불필요)</span><i class="knob"></i></label></div>'
    +'<label class="fld"><span>결제수단</span><select id="remPay">'+payOpts+'</select></label>'
+   +(String(f.pay||'')==='계좌이체'?'<label class="fld"><span>은행 (계좌이체)</span><input type="text" id="remBank" maxlength="20" value="'+esc(f.bank||'')+'" placeholder="예: 하나은행"></label>'
+     +'<label class="fld"><span>계좌번호 (계좌이체)</span><input type="text" id="remAcct" maxlength="40" inputmode="numeric" value="'+esc(f.acct||'')+'" placeholder="예: 110-123-456789"></label>'
+     +'<label class="fld span2"><span>예금주 (선택)</span><input type="text" id="remHolder" maxlength="30" value="'+esc(f.holder||'')+'" placeholder="예: 강병욱KI타워"></label>':'')
    +'<label class="fld"><span>기간 마감일 / 종료일 (선택)</span><input type="date" id="remEnd" value="'+esc(f.endDate||'')+'"></label>'
    +'<label class="fld span2"><span>메모 (선택)</span><input type="text" id="remMemo" maxlength="40" value="'+esc(f.memo||'')+'" placeholder="예: 장비 36개월 할부 · 24회차 남음"></label>'
    +'<div class="fld span2"><span>분류</span><div class="seg wide" style="grid-template-columns:1fr 1fr">'+catBtns+'</div></div>'
@@ -8319,6 +8343,9 @@ function paneExpenses(){
    +'<div class="fld"><span>결제수단</span><div class="seg wide">'
    +PAYS.map(function(p){return '<button type="button" data-act="pay" data-form="exp" data-pay="'+p+'" aria-pressed="'+(f.pay===p?'true':'false')+'">'+p+'</button>';}).join('')
    +'</div></div>'
+   +(f.pay==='계좌이체'?'<label class="fld"><span>은행 (계좌이체)</span><input type="text" id="expBank" maxlength="20" value="'+esc(f.bank||'')+'" placeholder="예: 하나은행"></label>'
+     +'<label class="fld"><span>계좌번호 (계좌이체)</span><input type="text" id="expAcct" maxlength="40" inputmode="numeric" value="'+esc(f.acct||'')+'" placeholder="예: 110-123-456789"></label>'
+     +'<label class="fld span2"><span>예금주 (선택)</span><input type="text" id="expHolder" maxlength="30" value="'+esc(f.holder||'')+'" placeholder="예: 강병욱KI타워"></label>':'')
    +'<div class="fld span2"><span>구분</span><div class="chips">'+EXP_CATS.map(catChip).join('')+'</div></div>'
    +'<label class="fld span2"><span>내용</span><input type="text" id="expMemo" maxlength="40" value="'+esc(f.memo)+'" placeholder="예: 마취크림 5통"></label>'
    +'<label class="fld span2"><span>금액 (원)</span><input type="text" inputmode="numeric" id="expAmount" value="'+(f.amount?won(f.amount):'')+'" placeholder="0"></label>'
@@ -8429,6 +8456,9 @@ function expEditHTML(e){
    +'<div class="fld"><span>결제수단</span><div class="seg wide">'
    +PAYS.map(function(p){return '<button type="button" data-act="expEditPay" data-v="'+p+'" aria-pressed="'+(d.pay===p?'true':'false')+'">'+p+'</button>';}).join('')
    +'</div></div>'
+   +(String(d.pay||'')==='계좌이체'?'<label class="fld"><span>은행 (계좌이체)</span><input type="text" data-ee="bank" maxlength="20" value="'+esc(d.bank||'')+'" placeholder="예: 하나은행"></label>'
+     +'<label class="fld"><span>계좌번호 (계좌이체)</span><input type="text" data-ee="acct" maxlength="40" inputmode="numeric" value="'+esc(d.acct||'')+'" placeholder="예: 110-123-456789"></label>'
+     +'<label class="fld span2"><span>예금주 (선택)</span><input type="text" data-ee="holder" maxlength="30" value="'+esc(d.holder||'')+'" placeholder="예: 강병욱KI타워"></label>':'')
    +'</div>'
    +'<div class="sale-eact"><button class="btn-teal" type="button" data-act="expEditDone" data-id="'+esc(e.id)+'">완료</button>'
    +'<button class="btn-line" type="button" data-act="editCancel">취소</button></div>'
@@ -8446,16 +8476,22 @@ function expEditCommit(id){
   if(date>todayStr()){fail('오늘 이후(미래) 날짜로는 수정할 수 없습니다.');return;}
   if(!memo){fail('지출 내용을 입력해 주세요.');return;}
   if(amt<=0){fail('금액을 입력해 주세요.');return;}
-  var same=(x.date===date&&x.memo===memo&&(Number(x.amount)||0)===amt&&x.cat===String(d.cat||x.cat)&&x.pay===String(d.pay||x.pay));
+  var payOut=String(d.pay||x.pay);
+  var bankOut=payOut==='계좌이체'?String(d.bank||'').trim():'';
+  var acctOut=payOut==='계좌이체'?String(d.acct||'').trim():'';
+  var holderOut=payOut==='계좌이체'?String(d.holder||'').trim():'';
+  var same=(x.date===date&&x.memo===memo&&(Number(x.amount)||0)===amt&&x.cat===String(d.cat||x.cat)&&x.pay===payOut
+    &&String(x.bank||'')===bankOut&&String(x.acct||'')===acctOut&&String(x.holder||'')===holderOut);
   if(same){view.edit=null;render();toast('변경된 내용이 없습니다','warn');return;}
-  x.date=date;x.memo=memo;x.amount=amt;x.cat=String(d.cat||x.cat);x.pay=String(d.pay||x.pay);
+  x.date=date;x.memo=memo;x.amount=amt;x.cat=String(d.cat||x.cat);x.pay=payOut;
+  x.bank=bankOut;x.acct=acctOut;x.holder=holderOut;
   save('expenses');view.edit=null;render();
   toast('지출 수정 저장 · '+memo+' '+won(amt)+'원','ok');
 }
 
 /* ---------- 📌 고정지출 등록 (매월 납부일 + 기간 마감일) — 🔔 알림 센터와 같은 meppers_erp_reminders ---------- */
 function blankFix(){
-  return {open:false,id:'',title:'',dayOfMonth:'',amount:0,variable:false,autoPay:false,category:'고정지출',pay:'계좌이체',memo:'',endDate:''};
+  return {open:false,id:'',title:'',dayOfMonth:'',amount:0,variable:false,autoPay:false,category:'고정지출',pay:'계좌이체',memo:'',endDate:'',bank:'',acct:'',holder:''};
 }
 function remMonthKey(){return todayStr().slice(0,7);}
 function remApplied(r){
@@ -8787,11 +8823,15 @@ function fixFormHTML(){
    +'<div class="fld span2 vstock"><label class="switch"><input type="checkbox" id="fixAutoPay"'+(f.autoPay?' checked':'')+'><span>🔄 자동이체 · 자동결제 (원장님 승인 불필요)</span><i class="knob"></i></label></div>'
    +'<label class="fld"><span>매월 납부일 (1~31)</span><input type="number" id="fixDay" min="1" max="31" step="1" inputmode="numeric" value="'+esc(f.dayOfMonth)+'" placeholder="예: 25"></label>'
    +'<label class="fld"><span>결제수단</span><select id="fixPay">'+payOpts+'</select></label>'
+   +(String(f.pay||'')==='계좌이체'?'<label class="fld"><span>은행 (계좌이체)</span><input type="text" id="fixBank" maxlength="20" value="'+esc(f.bank||'')+'" placeholder="예: 하나은행"></label>'
+     +'<label class="fld"><span>계좌번호 (계좌이체)</span><input type="text" id="fixAcct" maxlength="40" inputmode="numeric" value="'+esc(f.acct||'')+'" placeholder="예: 110-123-456789"></label>'
+     +'<label class="fld span2"><span>예금주 (선택)</span><input type="text" id="fixHolder" maxlength="30" value="'+esc(f.holder||'')+'" placeholder="예: 강병욱KI타워"></label>':'')
    +'<label class="fld span2"><span>기간 마감일 / 종료일 (선택 · 할부·리스·약정 만기)</span><input type="date" id="fixEnd" value="'+esc(f.endDate||'')+'"></label>'
    +'<label class="fld span2"><span>메모 (선택)</span><input type="text" id="fixMemo" maxlength="40" value="'+esc(f.memo||'')+'" placeholder="예: 장비 36개월 할부 · 24회차 남음"></label>'
    +'</div>'
    +'<p class="note">매월 금액이 달라지는 항목(급여·세금·관리비 등)은 <b>매월 변동금액 (확정 시 입력)</b>을 체크해 두면 금액 0원으로 저장되고, 매월 [이번 달 지출 반영]에서 그 달 확정 금액을 입력해 반영합니다.</p>'
    +'<p class="note">🔄 <b>자동이체 · 자동결제</b>를 체크한 항목은 결제일(납부일)이 되면 원장님 승인 없이 자동으로 지급완료 처리되어 지출에 반영되고, 원장님 포털에는 <b>결제예정</b> → <b>지급완료(자동결제)</b>로만 표시됩니다. (변동금액 · 금액 0원 항목은 자동 반영하지 않습니다.)</p>'
+   +'<p class="note">결제수단을 <b>계좌이체</b>로 선택하면 은행·계좌번호(·예금주)를 입력할 수 있고, 원장님 포털 이체 요청의 [계좌·금액 복사]에 <b>업체명 금액 은행 계좌번호</b> 순으로 들어갑니다.</p>'
    +(f.id&&remIsOneOff(remById(f.id))?'<p class="note">이 항목은 <b>1회성 정산 고정지출</b>입니다 · 지급일 <b>'+esc(remOneOffDate(remById(f.id)))+'</b> 하루만 지급하고 지급일이 지나면 자동 종료되어 다음 달에 반복되지 않습니다. 금액·메모·결제수단은 여기서 고칠 수 있습니다.</p>':'')
    +'<button class="btn-primary" type="button" data-act="fixSave">'+(f.id?'수정 저장':'등록')+'</button>'
    +'<p class="err" id="fixErr"></p>'
@@ -8808,8 +8848,10 @@ function fixEdit(id){
   var r=null;
   (db.reminders||[]).forEach(function(x){if(x.id===id)r=x;});
   if(!r)return;
+  var fbi=remBankOf(r);
   view.fix={open:true,id:r.id,title:r.title,dayOfMonth:String(r.dayOfMonth),amount:Number(r.amount)||0,
-    variable:!!r.variable,autoPay:!!r.autoPay,category:r.category,pay:PAYS.indexOf(r.pay)>=0?r.pay:'계좌이체',memo:String(r.memo||''),endDate:String(r.endDate||'')};
+    variable:!!r.variable,autoPay:!!r.autoPay,category:r.category,pay:PAYS.indexOf(r.pay)>=0?r.pay:'계좌이체',memo:String(r.memo||''),endDate:String(r.endDate||''),
+    bank:fbi.bank,acct:fbi.acct,holder:fbi.holder};
   view.pending=null;
   render();
 }
@@ -8830,11 +8872,14 @@ function fixSave(){
   var rec={title:title,dayOfMonth:day,amount:Math.max(0,Math.round(Number(f.amount)||0)),
     category:REM_CATS.indexOf(f.category)>=0?f.category:'기타',
     pay:PAYS.indexOf(f.pay)>=0?f.pay:'계좌이체',memo:String(f.memo||'').trim(),endDate:ed,variable:!!f.variable,autoPay:!!f.autoPay};
+  if(rec.pay==='계좌이체'){rec.bank=String(f.bank||'').trim();rec.acct=String(f.acct||'').trim();rec.holder=String(f.holder||'').trim();}
+  else{rec.bank='';rec.acct='';rec.holder='';}
   var target=null;
   (db.reminders||[]).forEach(function(x){if(x.id===f.id)target=x;});
   if(target){
     target.title=rec.title;target.dayOfMonth=rec.dayOfMonth;target.amount=rec.amount;target.category=rec.category;
     target.variable=rec.variable;target.autoPay=rec.autoPay;target.pay=rec.pay;target.memo=rec.memo;target.endDate=rec.endDate;
+    target.bank=rec.bank;target.acct=rec.acct;target.holder=rec.holder;
   }else{
     rec.id='RM'+uid();rec.active=true;rec.warnDays=5;
     db.reminders.push(rec);
@@ -16104,7 +16149,7 @@ function buildPortalActions(type,per){
   fixedReportItems().forEach(function(x){
     if(x.autoPay)return; /* 🔄 자동이체·자동결제는 원장님 승인 불필요 — 결재·이체 승인 요청을 만들지 않는다 */
     if(!(x.amount>0))return;
-    var bi=fixedBankInfo(x.memo);
+    var bi=fixedBankInfo(x.memo);bi={bank:(x.bank||bi.bank||''),acct:(x.acct||bi.acct||''),holder:(x.holder||bi.holder||'')};
     list.push({id:code+':transfer:fix:'+x.id+':'+x.dueMonth,clinic_code:code,action_type:'transfer',report_date:fixRd,
       title:x.title||'고정지출',category:x.category||'고정지출',amount:x.amount,
       due_date:x.due,vendor_id:'',vendor_name:'',
@@ -17024,7 +17069,7 @@ function poGoIn(code){
   matInOpen(code);
 }
 function remNew(){
-  view.rem={open:true,id:'',title:'',dayOfMonth:'',amount:0,variable:false,autoPay:false,category:'고정지출',warnDays:'5',pay:'계좌이체',memo:'',endDate:''};
+  view.rem={open:true,id:'',title:'',dayOfMonth:'',amount:0,variable:false,autoPay:false,category:'고정지출',warnDays:'5',pay:'계좌이체',memo:'',endDate:'',bank:'',acct:'',holder:''};
   view.pending=null;
   renderBell();
   var el=document.getElementById('remTitle');
@@ -17034,14 +17079,15 @@ function remEdit(id){
   var r=null;
   (db.reminders||[]).forEach(function(x){if(x.id===id)r=x;});
   if(!r)return;
+  var rbi=remBankOf(r);
   view.rem={open:true,id:r.id,title:r.title,dayOfMonth:String(r.dayOfMonth),amount:Number(r.amount)||0,
     variable:!!r.variable,autoPay:!!r.autoPay,category:r.category,warnDays:String(r.warnDays),pay:PAYS.indexOf(r.pay)>=0?r.pay:'계좌이체',
-    memo:String(r.memo||''),endDate:String(r.endDate||'')};
+    memo:String(r.memo||''),endDate:String(r.endDate||''),bank:rbi.bank,acct:rbi.acct,holder:rbi.holder};
   view.pending=null;
   renderBell();
 }
 function remCancel(){
-  view.rem={open:false,id:'',title:'',dayOfMonth:'25',amount:0,variable:false,autoPay:false,category:'고정지출',warnDays:'5',pay:'계좌이체',memo:'',endDate:''};
+  view.rem={open:false,id:'',title:'',dayOfMonth:'25',amount:0,variable:false,autoPay:false,category:'고정지출',warnDays:'5',pay:'계좌이체',memo:'',endDate:'',bank:'',acct:'',holder:''};
   renderBell();
 }
 function remSave(){
@@ -17062,6 +17108,8 @@ function remSave(){
   var rec={title:title,dayOfMonth:day,amount:Math.max(0,Math.round(Number(f.amount)||0)),
     category:REM_CATS.indexOf(f.category)>=0?f.category:'기타',warnDays:clamp(Math.round(wd),0,31),
     pay:PAYS.indexOf(f.pay)>=0?f.pay:'계좌이체',memo:String(f.memo||'').trim(),endDate:ed,variable:!!f.variable,autoPay:!!f.autoPay};
+  if(rec.pay==='계좌이체'){rec.bank=String(f.bank||'').trim();rec.acct=String(f.acct||'').trim();rec.holder=String(f.holder||'').trim();}
+  else{rec.bank='';rec.acct='';rec.holder='';}
   var target=null;
   (db.reminders||[]).forEach(function(x){if(x.id===f.id)target=x;});
   if(target){
@@ -17069,6 +17117,7 @@ function remSave(){
     target.category=rec.category;target.warnDays=rec.warnDays;target.variable=rec.variable;
     target.autoPay=rec.autoPay;
     target.pay=rec.pay;target.memo=rec.memo;target.endDate=rec.endDate;
+    target.bank=rec.bank;target.acct=rec.acct;target.holder=rec.holder;
   }else{
     rec.id='RM'+uid();
     rec.active=true;
@@ -17252,9 +17301,11 @@ function saveExp(){
   if(f.date>todayStr()){fail('오늘 이후(미래) 날짜로는 등록할 수 없습니다.','expDate');toast('오늘 이후(미래) 날짜로는 등록할 수 없습니다.','warn');return;}
   var amt=Math.round(Number(f.amount)||0);
   if(amt<=0){fail('금액을 입력해 주세요.','expAmount');return;}
-  db.expenses.push({id:uid(),ts:Date.now(),date:f.date,cat:f.cat,memo:String(f.memo).trim(),amount:amt,pay:f.pay});
+  var erec={id:uid(),ts:Date.now(),date:f.date,cat:f.cat,memo:String(f.memo).trim(),amount:amt,pay:f.pay};
+  if(erec.pay==='계좌이체'){erec.bank=String(f.bank||'').trim();erec.acct=String(f.acct||'').trim();erec.holder=String(f.holder||'').trim();}
+  db.expenses.push(erec);
   save('expenses');
-  f.memo='';f.amount=0;
+  f.memo='';f.amount=0;f.bank='';f.acct='';f.holder='';
   render();
   toast('지출 저장 '+won(amt)+'원','ok');
 }
@@ -22154,7 +22205,7 @@ function onClick(e){
     /* ---- 💉 시술 수정 폼: 재료 1회 소모량 ＋ 낱개 1 ---- */
     case 'procDraftPiece': procDraftPiece(Number(el.getAttribute('data-i')||0),Number(el.getAttribute('data-add')||0)); break;
     /* ---- 💸 지출 내역 ✏️ 수정 ---- */
-    case 'expEdit': { var eE=null; db.expenses.forEach(function(x){if(x.id===id)eE=x;}); if(!eE)break; editSet('exp',id,{date:eE.date,cat:eE.cat,memo:eE.memo,amount:String(Math.round(Number(eE.amount)||0)),pay:eE.pay}); render(); } break;
+    case 'expEdit': { var eE=null; db.expenses.forEach(function(x){if(x.id===id)eE=x;}); if(!eE)break; var eBi=expBankOf(eE); editSet('exp',id,{date:eE.date,cat:eE.cat,memo:eE.memo,amount:String(Math.round(Number(eE.amount)||0)),pay:eE.pay,bank:eBi.bank,acct:eBi.acct,holder:eBi.holder}); render(); } break;
     case 'expEditPay': if(view.edit&&view.edit.kind==='exp'){var epv=el.getAttribute('data-v'); if(PAYS.indexOf(epv)>=0){view.edit.d.pay=epv; render();}} break;
     case 'expEditDone': expEditCommit(id); break;
     /* ---- 🌴 연차·휴가 내역 ✏️ 수정 ---- */
@@ -22867,6 +22918,12 @@ function onInput(e){
   if(id==='fixTitle'){view.fix.title=t.value;return;}
   if(id==='fixDay'){view.fix.dayOfMonth=t.value;return;}
   if(id==='fixMemo'){view.fix.memo=t.value;return;}
+  if(id==='fixBank'){view.fix.bank=t.value;return;}
+  if(id==='fixAcct'){view.fix.acct=t.value;return;}
+  if(id==='fixHolder'){view.fix.holder=t.value;return;}
+  if(id==='expBank'){view.form.exp.bank=t.value;return;}
+  if(id==='expAcct'){view.form.exp.acct=t.value;return;}
+  if(id==='expHolder'){view.form.exp.holder=t.value;return;}
   if(id==='fixAmount'){
     var fx=String(t.value||'').replace(/[^0-9]/g,'');
     view.fix.amount=fx?parseInt(fx,10):0;
@@ -22902,6 +22959,9 @@ function onInput(e){
   if(id==='remTitle'){view.rem.title=t.value;return;}
   if(id==='remDay'){view.rem.dayOfMonth=t.value;return;}
   if(id==='remMemo'){view.rem.memo=t.value;return;}
+  if(id==='remBank'){view.rem.bank=t.value;return;}
+  if(id==='remAcct'){view.rem.acct=t.value;return;}
+  if(id==='remHolder'){view.rem.holder=t.value;return;}
   if(id==='remAmount'){
     var dr=String(t.value||'').replace(/[^0-9]/g,'');
     view.rem.amount=dr?parseInt(dr,10):0;
@@ -23228,10 +23288,10 @@ function onChange(e){
   if(id==='nsStart'){view.form.newStaff.start=t.value;return;}
   if(id==='nsEnd'){view.form.newStaff.end=t.value;return;}
   if(id==='remWarn'){view.rem.warnDays=t.value;return;}
-  if(id==='remPay'){view.rem.pay=t.value;return;}
+  if(id==='remPay'){view.rem.pay=t.value;renderBell();return;}
   if(id==='remEnd'){view.rem.endDate=t.value;return;}
   if(id==='fixCat'){view.fix.category=t.value;return;}
-  if(id==='fixPay'){view.fix.pay=t.value;return;}
+  if(id==='fixPay'){view.fix.pay=t.value;render();return;}
   if(id==='fixEnd'){view.fix.endDate=t.value;return;}
   if(id==='fixVariable'){view.fix.variable=!!t.checked;return;}
   if(id==='fixAutoPay'){view.fix.autoPay=!!t.checked;return;}
@@ -23584,7 +23644,7 @@ function buildDemoState(){
     exps.push({id:'DEXP'+('00'+(i+1)).slice(-2),ts:demoTS(e[0],14),date:demoISO(e[0]),cat:e[1],memo:e[2],pay:e[3],amount:e[4]});
   });
   var rems=[
-    {id:'DRM-01',title:'가상 임대료',dayOfMonth:25,amount:3500000,category:'고정지출',warnDays:3,active:true,variable:false,pay:'계좌이체',memo:'가상 건물 임대료',endDate:''},
+    {id:'DRM-01',title:'가상 임대료',dayOfMonth:25,amount:3500000,category:'고정지출',warnDays:3,active:true,variable:false,pay:'계좌이체',memo:'가상 건물 임대료',endDate:'',bank:'가상은행',acct:'000-000-111111',holder:'가상빌딩'},
     {id:'DRM-02',title:'가상 통신비',dayOfMonth:15,amount:120000,category:'고정지출',warnDays:3,active:true,variable:false,pay:'카드',memo:'인터넷·전화',endDate:'',autoPay:true},
     {id:'DRM-03',title:'가상 세무기장료',dayOfMonth:10,amount:330000,category:'세무',warnDays:5,active:true,variable:false,pay:'계좌이체',memo:'월 기장료',endDate:'',autoPay:true},
     {id:'DRM-04',title:'가상 직원 식대',dayOfMonth:28,amount:1200000,category:'고정지출',warnDays:3,active:true,variable:true,pay:'계좌이체',memo:'식대 정산',endDate:''},
