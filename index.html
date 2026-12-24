@@ -1299,6 +1299,11 @@ body[data-role="viewer"] .ai-top-btn,body[data-role="director"] .ai-top-btn{disp
 .ai-conf{margin-top:3px}
 .ai-boxhint{margin-top:3px;font-size:9px;color:var(--teal-ink);font-weight:700;white-space:normal;line-height:1.3}
 .ai-boxhint.warn{color:var(--amber)}
+.ai-learn-grp{margin-top:8px;font-size:11px}
+.ai-learn-list{max-height:190px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:3px 8px;margin:4px 0 8px;background:var(--field)}
+.ai-learn-list .sec-row{padding:4px 0;border-bottom:1px solid var(--line);font-size:10.5px}
+.ai-learn-list .sec-row:last-child{border-bottom:0}
+.badge.learn{background:var(--navy-soft);color:var(--navy)}
 .ai-boxin-l{display:inline-flex;align-items:center;gap:2px;font-weight:700;white-space:nowrap}
 .ai-boxin{width:38px;padding:1px 3px;font-size:9px;line-height:1.2;text-align:center;border:1px solid var(--line);border-radius:4px;background:#fff;color:var(--ink)}
 .ai-t tr.ai-off{opacity:.5}
@@ -2427,6 +2432,9 @@ function normalize(k,v){
         });
         s.saleQuickProcs=sqp;
       }
+      /* 🧠 AI 자동 학습 규칙 — 품목/거래처 별칭 · 박스당 개입수 · 지출 분류 (settings 안에 저장해 모든 기기 동기화) */
+      var alLearn=aiLearnNorm(v.aiLearn);
+      if(aiLearnCount(alLearn)>0)s.aiLearn=alLearn;
     }
     return s;
   }
@@ -4921,6 +4929,7 @@ function renderSettings(){
   p.innerHTML='<div class="set-h set-page-h"><b>⚙️ 기본 설정</b><button class="x" type="button" data-act="settingsClose" aria-label="기본 설정 닫기">✕</button></div>'
    +demoServerResetHTML()
    +geminiSettingsHTML()
+   +aiLearnSettingsHTML()
    +setBasicHTML(s)
    +(Number(s.compLeaveMultiplier)===1?'<p class="warn-note" role="note">⚠️ 보상휴가 배율이 1.0배(1:1 대체)로 설정되어 있습니다. 근로기준법상 법정 기준은 1.5배 가산입니다. 직원 동의 등 별도 근거가 없다면 1.5배로 바꿔 주세요.</p>':'')
    +'<p class="note">고정비는 임대료·인건비·관리비 등 매달 나가는 총액입니다. 일별·주별 리포트에는 30일 기준으로 나눠 반영됩니다. 시간외 초과근무는 건별로 수당 정산(시간 기록) 또는 보상휴가 적립으로 처리하며, 적립은 초과시간 × 보상휴가 배율로 계산합니다.</p>'
@@ -16171,7 +16180,7 @@ var ADMIN_ACTS={settings:1,settingsClose:1,demoServerResetAsk:1,demoServerResetN
   backupNow:1,backupRestore:1,backupDel:1,memberCreate:1,memberSave:1,memberDel:1,memberDelYes:1,memberReset:1,
   trashRestore:1,trashPurge:1,trashEmptyAsk:1,trashEmptyYes:1,trashEmptyNo:1,
   mPreset:1,mPwGen:1,memberEdit:1,memberEditDone:1,memberPresetEdit:1,memberPwResetAsk:1,memberPwResetGen:1,memberPwResetYes:1,memberPwResetNo:1,
-  geminiShowToggle:1,geminiKeySave:1,geminiKeyTest:1,geminiKeyDel:1,aiGoSettings:1};
+  geminiShowToggle:1,geminiKeySave:1,geminiKeyTest:1,geminiKeyDel:1,aiGoSettings:1,aiLearnDel:1,aiLearnClear:1};
 var DELETE_ACTS={del:1,delYes:1,confirmLot:1,confirmAg:1,confirmRem:1,matBulkAsk:1,matBulkYes:1,procBulkAsk:1,procBulkYes:1};
 var NURSE_ACTS={tab:1,nurseSub:1,authLogout:1,birthDecade:1,brSubmit:1,nProcQClear:1,nAddProc:1,nQtyInc:1,nQtyDec:1,nLineDel:1,nExtraAdd:1,nExtraDel:1,nPushPending:1,nCartClear:1,nqsOpen:1,nqsClose:1,nqsQClear:1,nqsClear:1,nqsSave:1,
   nMatMore:1,nMatLess:1,nStockFilter:1,nStockDisc:1,
@@ -19859,6 +19868,33 @@ function geminiSettingsHTML(){
    +'<p class="note" id="geminiKeyState">'+(has?('저장됨 · '+esc(geminiKeyMasked(saved))+' · 모델 '+GEMINI_MODEL):'저장된 API 키 없음 — PDF·사진 AI 인식은 키를 저장한 뒤 사용할 수 있습니다')+'</p>'
    +(g.status?('<p class="'+(g.status.ok?'okmsg':'warnmsg')+'" id="geminiKeyStatus">'+esc(g.status.msg)+'</p>'):'<p class="idle" id="geminiKeyStatus"></p>');
 }
+function aiLearnSettingsHTML(){
+  if(!isAdmin())return '';
+  var L=aiLearn();
+  var total=aiLearnCount(L);
+  function matByKey(k){var ms=db.materials||[];for(var i=0;i<ms.length;i++){if(aiLearnKey(ms[i].code)===k||aiLearnKey(ms[i].name)===k)return ms[i];}return null;}
+  function valLabel(kind,k){
+    if(kind==='matAliases'){var m=itemOf(L.matAliases[k]);return m?esc(m.code+' '+m.name):esc('없는 품목 '+L.matAliases[k]);}
+    if(kind==='matBoxUnits'){var m2=matByKey(k);return esc(String(L.matBoxUnits[k])+'개'+(m2?(' · '+m2.code+' '+m2.name):''));}
+    if(kind==='vendorAliases'){var v=vendorOf(L.vendorAliases[k]);return v?esc(v.id+' '+v.name):esc('없는 거래처 '+L.vendorAliases[k]);}
+    return esc(String(L.expCats[k]));
+  }
+  function ruleRows(kind,label){
+    var o=L[kind]||{},ks=Object.keys(o);
+    if(!ks.length)return '<p class="note" style="margin:4px 0">'+esc(label)+' 학습 규칙 없음</p>';
+    return ks.map(function(k){
+      return '<div class="sec-row" data-learn-kind="'+kind+'" data-learn-key="'+esc(k)+'"><span class="grow"><b>'+esc(k)+'</b> → '+valLabel(kind,k)+'</span>'
+        +'<button type="button" class="mini danger" data-act="aiLearnDel" data-kind="'+kind+'" data-key="'+esc(k)+'">삭제</button></div>';
+    }).join('');
+  }
+  return '<div class="set-h" style="margin-top:15px;padding-top:11px;border-top:1px solid var(--line)"><b>🧠 AI 자동 학습 규칙</b><span style="font-size:10px;color:var(--sub);font-weight:500">총 '+total+'개 · 모든 기기 동기화</span></div>'
+   +'<p class="note">AI 통합 등록에서 사용자가 품목·박스당 개입수·거래처·지출 분류를 수정해 등록하면 그 패턴을 기억해 다음 명세서 인식 때 최우선으로 적용합니다(<b>🧠 학습</b> 배지). 품목명과 사실상 같은 단순 문자열은 저장하지 않습니다.</p>'
+   +'<button type="button" class="mini danger" data-act="aiLearnClear"'+(total?'':' disabled')+'>🧹 학습 규칙 전체 초기화</button>'
+   +'<div class="ai-learn-grp"><b>🧪 품목 별칭</b> ('+Object.keys(L.matAliases).length+'개)<div class="ai-learn-list">'+ruleRows('matAliases','품목 별칭')+'</div></div>'
+   +'<div class="ai-learn-grp"><b>📦 박스당 개입수</b> ('+Object.keys(L.matBoxUnits).length+'개)<div class="ai-learn-list">'+ruleRows('matBoxUnits','박스당 개입수')+'</div></div>'
+   +'<div class="ai-learn-grp"><b>🏢 거래처 별칭</b> ('+Object.keys(L.vendorAliases).length+'개)<div class="ai-learn-list">'+ruleRows('vendorAliases','거래처 별칭')+'</div></div>'
+   +'<div class="ai-learn-grp"><b>💸 지출 분류</b> ('+Object.keys(L.expCats).length+'개)<div class="ai-learn-list">'+ruleRows('expCats','지출 분류')+'</div></div>';
+}
 function geminiToggleShow(){var g=geminiState();g.show=!g.show;renderSettings();}
 function geminiSaveKey(){
   if(!isAdmin()){toast('관리자만 사용할 수 있습니다','warn');return false;}
@@ -20110,6 +20146,9 @@ function aiPayFromText(s,fallback){
   return fallback||'계좌이체';
 }
 function aiExpenseCat(r){
+  /* 🧠 학습된 지출 분류(거래처/적요) 최우선 */
+  var lv=aiLearnLookupExp(r&&(r.vendorName||r.vendor),r&&r.rawName,r&&r.memo);
+  if(lv)return lv.cat;
   var s=String((r&&(r.memo||''))+' '+(r&&(r.rawName||'')));
   if(/마케팅|광고|홍보/.test(s))return '마케팅·광고';
   if(/식대|식사|커피|음료|복리/.test(s))return '식대·복리후생';
@@ -20161,9 +20200,12 @@ function aiQtyBoxParse(raw){
   return {num:Math.abs(aiNum(t)),box:false,unit:''};
 }
 function aiBoxCountOf(m){var n=Math.round(Number(m&&m.boxCount)||0);return n>1?n:0;}
-/* 품목의 1박스당 개입수 — boxCount('개' 단위 품목용 메타) 우선, 없으면 pieceCount(묶음·박스 매입 품목) */
+/* 품목의 1박스당 개입수 — 🧠 학습된 matBoxUnits(품목코드/별칭) 우선, 없으면 boxCount('개' 단위 품목용 메타), 없으면 pieceCount(묶음·박스 매입 품목) */
 function aiBoxPerOfMat(m){
   if(!m)return 0;
+  var L=aiLearnRead();
+  var ck=aiLearnKey(m.code);if(ck&&L.matBoxUnits[ck]>1)return L.matBoxUnits[ck];
+  var nk=aiLearnKey(m.name);if(nk&&L.matBoxUnits[nk]>1)return L.matBoxUnits[nk];
   var bc=aiBoxCountOf(m);if(bc>1)return bc;
   if(pieceCountOf(m)>1)return pieceCountOf(m);
   return 0;
@@ -20186,9 +20228,143 @@ function aiQtyCrossCheck(qty,amt,unitPrice,totalQty,textQty){
 }
 function aiTypeLabel(tx){for(var i=0;i<AI_TYPES.length;i++)if(AI_TYPES[i][0]===tx)return AI_TYPES[i][1];return String(tx||'');}
 function aiTypeOptions(cur){return AI_TYPES.map(function(t){return '<option value="'+t[0]+'"'+(cur===t[0]?' selected':'')+'>'+t[1]+'</option>';}).join('');}
+/* ---------- 🧠 AI 자동 학습 — 사용자 수정 패턴(별칭·박스 입수·지출 분류)을 settings.aiLearn 에 축적 ---------- */
+var AI_LEARN_MIN_KEY=3; /* 1~2글자 키는 오매칭 방지를 위해 제외 */
+function aiLearnKey(s){
+  var k=aiNormText(s).replace(/[^0-9a-z가-힣]/g,'');
+  return k.length>=AI_LEARN_MIN_KEY?k:'';
+}
+function aiLearnBlank(){return {matAliases:{},matBoxUnits:{},vendorAliases:{},expCats:{}};}
+function aiLearnCount(L){
+  L=L||aiLearnBlank();
+  return (Object.keys(L.matAliases||{}).length)+(Object.keys(L.matBoxUnits||{}).length)+(Object.keys(L.vendorAliases||{}).length)+(Object.keys(L.expCats||{}).length);
+}
+function aiLearnNorm(raw){
+  var out=aiLearnBlank();
+  if(!raw||typeof raw!=='object'||Array.isArray(raw))return out;
+  var ma=(raw.matAliases&&typeof raw.matAliases==='object'&&!Array.isArray(raw.matAliases))?raw.matAliases:{};
+  Object.keys(ma).forEach(function(k){
+    var kk=aiLearnKey(k),c=String(ma[k]==null?'':ma[k]).trim().slice(0,40);
+    if(kk&&c)out.matAliases[kk]=c;
+  });
+  var mb=(raw.matBoxUnits&&typeof raw.matBoxUnits==='object'&&!Array.isArray(raw.matBoxUnits))?raw.matBoxUnits:{};
+  Object.keys(mb).forEach(function(k){
+    var kk=aiLearnKey(k),n=Math.round(Number(mb[k])||0);
+    if(kk&&n>1)out.matBoxUnits[kk]=n;
+  });
+  var va=(raw.vendorAliases&&typeof raw.vendorAliases==='object'&&!Array.isArray(raw.vendorAliases))?raw.vendorAliases:{};
+  Object.keys(va).forEach(function(k){
+    var kk=aiLearnKey(k),v=String(va[k]==null?'':va[k]).trim().slice(0,40);
+    if(kk&&v)out.vendorAliases[kk]=v;
+  });
+  var ec=(raw.expCats&&typeof raw.expCats==='object'&&!Array.isArray(raw.expCats))?raw.expCats:{};
+  Object.keys(ec).forEach(function(k){
+    var kk=aiLearnKey(k),c=String(ec[k]==null?'':ec[k]).trim();
+    if(kk&&EXP_CATS.indexOf(c)>=0)out.expCats[kk]=c;
+  });
+  return out;
+}
+/* 읽기 전용(상태 변형 없음) — 매칭 중에는 db.settings 를 건드리지 않는다 */
+function aiLearnRead(){
+  var L=(db&&db.settings&&typeof db.settings==='object')?db.settings.aiLearn:null;
+  return aiLearnNorm(L);
+}
+/* 쓰기·설정 화면용 — settings.aiLearn 객체를 보장 */
+function aiLearn(){
+  if(!db.settings||typeof db.settings!=='object')db.settings={};
+  var L=aiLearnRead();
+  db.settings.aiLearn=L;
+  return L;
+}
+function aiLearnCanSave(){try{return isAdmin();}catch(e){return false;}}
+function aiLearnLookupMat(rawName){
+  var k=aiLearnKey(rawName);if(!k)return '';
+  var M=aiLearnRead().matAliases;
+  if(M[k]&&itemOf(M[k]))return M[k];
+  /* 정확히 없으면 별칭이 품명 앞부분과 일치할 때(예: celexo → Celexo 5box) — 4자 이상 영문/3자 이상 한글만 */
+  var best='',bl=0;
+  Object.keys(M).forEach(function(ak){
+    if(ak.length<=bl)return;
+    var okLen=ak.length>=4||(/^[가-힣]+$/.test(ak)&&ak.length>=3);
+    if(!okLen)return;
+    if(k.indexOf(ak)===0&&itemOf(M[ak])){best=M[ak];bl=ak.length;}
+  });
+  return best;
+}
+function aiLearnLookupVendor(rawName){
+  var k=aiLearnKey(rawName);if(!k)return '';
+  var V=aiLearnRead().vendorAliases;
+  if(V[k]&&vendorOf(V[k]))return V[k];
+  var best='',bl=0;
+  Object.keys(V).forEach(function(ak){
+    if(ak.length<4||ak.length<=bl)return;
+    if(k.indexOf(ak)===0&&vendorOf(V[ak])){best=V[ak];bl=ak.length;}
+  });
+  return best;
+}
+function aiLearnLookupExp(vendor,desc,memo){
+  var L=aiLearnRead();
+  var arr=[vendor,desc,memo];
+  for(var i=0;i<arr.length;i++){
+    var k=aiLearnKey(arr[i]);
+    if(k&&L.expCats[k]&&EXP_CATS.indexOf(L.expCats[k])>=0)return {cat:L.expCats[k],key:k,idx:i};
+  }
+  return null;
+}
+function aiLearnMatAlias(rawName,code){
+  if(!aiLearnCanSave())return false;
+  var L=aiLearn(),k=aiLearnKey(rawName),m=itemOf(code);
+  if(!k||!m||!m.code)return false;
+  if(aiLearnKey(m.name)===k)return false; /* 품목명과 사실상 같은 단순 문자열은 중복 저장 생략 */
+  if(L.matAliases[k]===code)return false;
+  L.matAliases[k]=code;return true;
+}
+function aiLearnBoxUnit(keyRaw,unit){
+  if(!aiLearnCanSave())return false;
+  var L=aiLearn(),k=aiLearnKey(keyRaw),n=Math.round(Number(unit)||0);
+  if(!k||!(n>1))return false;
+  if(L.matBoxUnits[k]===n)return false;
+  L.matBoxUnits[k]=n;return true;
+}
+function aiLearnVendorAlias(rawName,vid){
+  if(!aiLearnCanSave())return false;
+  var L=aiLearn(),k=aiLearnKey(rawName),v=vendorOf(vid);
+  if(!k||!v)return false;
+  if(aiLearnKey(v.name)===k)return false;
+  if(L.vendorAliases[k]===vid)return false;
+  L.vendorAliases[k]=vid;return true;
+}
+function aiLearnExpCat(keyRaw,cat,overwrite){
+  if(!aiLearnCanSave())return false;
+  var L=aiLearn(),k=aiLearnKey(keyRaw);
+  if(!k||EXP_CATS.indexOf(cat)<0)return false;
+  if(!overwrite&&L.expCats[k]!=null&&L.expCats[k]!==cat)return false;
+  if(L.expCats[k]===cat)return false;
+  L.expCats[k]=cat;return true;
+}
+function aiLearnDel(kind,key){
+  if(!isAdmin())return false;
+  var L=aiLearn();
+  if(!L[kind]||typeof L[kind]!=='object'||!Object.prototype.hasOwnProperty.call(L[kind],key))return false;
+  delete L[kind][key];
+  save('settings');try{cloudFlushNow();}catch(e){}
+  renderSettings();render();
+  toast('학습 규칙을 삭제했습니다','ok');
+  return true;
+}
+function aiLearnClear(){
+  if(!isAdmin())return false;
+  db.settings.aiLearn=aiLearnBlank();
+  save('settings');try{cloudFlushNow();}catch(e){}
+  renderSettings();render();
+  toast('AI 자동 학습 규칙을 초기화했습니다','ok');
+  return true;
+}
 function aiMatchVendor(name){
   var n=aiNormText(name);
   if(!n)return null;
+  var lv=aiLearnLookupVendor(name);
+  if(lv){var lov=vendorOf(lv);if(lov)return {id:lov.id,name:lov.name,score:100,how:'learned'};}
   var exact=null,fuzzy=null,best=0;
   (db.vendors||[]).forEach(function(v){
     var vn=aiNormText(v&&v.name);
@@ -20212,6 +20388,9 @@ function aiMatchVendor(name){
 function aiMatchMaterial(name,vendorId){
   var n=aiNormText(name);
   if(!n)return {code:'',score:0,how:'none'};
+  /* 🧠 학습된 별칭 최우선 — score 100 · how 'learned' */
+  var lc=aiLearnLookupMat(name);
+  if(lc)return {code:lc,score:100,how:'learned'};
   var best={code:'',score:0,how:'none'};
   (db.materials||[]).forEach(function(m){
     if(!m||!m.code)return;
@@ -20504,18 +20683,23 @@ function aiExpenseCatKeyword(s){
   if(/소모품|재료|약품|크림|마스크|장갑|주사기|거즈|알코올|솜|니들|필러|보톡스|쿠팡|마취|패드|리쥬란|울쎄라|스킨|토너|화장솜/.test(s))return '소모품';
   return '';
 }
-function aiExpenseCatOf(catRaw,vendor,desc,memo){
+function aiExpenseCatOf(catRaw,vendor,desc,memo,howOut){
+  /* 🧠 학습된 지출 분류(가맹점·적요) — 문서에 적힌 분류·추론보다 최우선 */
+  var lk=aiLearnLookupExp(vendor,desc,memo);
+  if(lk){if(howOut)howOut.how='learned';return lk.cat;}
   var raw=String(catRaw||'').trim();
   if(raw){
     var cn=crmNorm(raw);
-    for(var i=0;i<EXP_CATS.length;i++){if(crmNorm(EXP_CATS[i])===cn)return EXP_CATS[i];}
+    for(var i=0;i<EXP_CATS.length;i++){if(crmNorm(EXP_CATS[i])===cn){if(howOut)howOut.how='exact';return EXP_CATS[i];}}
+  }
+  if(raw){
     var alias=aiExpenseCatKeyword(raw);
-    if(alias)return alias;
+    if(alias){if(howOut)howOut.how='keyword';return alias;}
     var t=crmNorm(raw);
-    for(var j=0;j<EXP_CATS.length;j++){var c=crmNorm(EXP_CATS[j]);if(c&&(c.indexOf(t)>=0||t.indexOf(c)>=0))return EXP_CATS[j];}
+    for(var j=0;j<EXP_CATS.length;j++){var c=crmNorm(EXP_CATS[j]);if(c&&(c.indexOf(t)>=0||t.indexOf(c)>=0)){if(howOut)howOut.how='raw';return EXP_CATS[j];}}
   }
   var kw=aiExpenseCatKeyword([vendor,desc,memo].join(' '));
-  if(kw)return kw;
+  if(kw){if(howOut)howOut.how='keyword';return kw;}
   return '기타';
 }
 /* 지출 결제수단은 기존 PAYS 3종(카드/현금/계좌이체)으로 정규화 */
@@ -21105,7 +21289,7 @@ function aiBuildPreview(){
     out.push({
       sel:true,date:date,txType:tx,
       vendorId:vid||(vendorNew?'__new__':(defVid||'')),
-      vendorName:vname,vendorNew:vendorNew,
+      vendorName:vname,vendorNew:vendorNew,vendorRaw:vendorRaw.slice(0,60),vendorHow:vhit?vhit.how:'',vendorManual:false,
       rawName:itemRaw.slice(0,80),memo:memoRaw.slice(0,80),
       matCode:matCode,matScore:matScore,matHow:matHow,
       qty:qty,qtyRaw:boxUnit>1?qtyNum:null,boxQty:boxFlag?qtyNum:null,boxUnit:boxUnit,boxUnresolved:boxUnresolved,boxFlag:boxFlag,qtyUnit:qtyUnit,
@@ -21163,9 +21347,10 @@ function aiBuildExpensePreview(){
     var amount=Math.abs(Math.round(amtN));
     if(!(amount>0))continue;
     if(/^(취소|환불|승인취소)$/.test(String(descRaw||'').trim()))continue;
-    var cat=aiExpenseCatOf(catRaw,vendorRaw,descRaw,memoRaw);
+    var catHow={};
+    var cat=aiExpenseCatOf(catRaw,vendorRaw,descRaw,memoRaw,catHow);
     var pay=aiExpensePayCanon(payRaw,[memoRaw,descRaw].join(' '));
-    var row={sel:true,date:date,vendor:vendorRaw.slice(0,50),desc:descRaw.slice(0,80),cat:cat,catRaw:String(catRaw||'').slice(0,30),pay:pay,amount:amount,memo:memoRaw.slice(0,80),future:!!date&&date>td,dup:false,dupInfo:''};
+    var row={sel:true,date:date,vendor:vendorRaw.slice(0,50),desc:descRaw.slice(0,80),cat:cat,catHow:catHow.how||'',catManual:false,catRaw:String(catRaw||'').slice(0,30),pay:pay,amount:amount,memo:memoRaw.slice(0,80),future:!!date&&date>td,dup:false,dupInfo:''};
     aiApplyDupToRow(row);
     out.push(row);
   }
@@ -21682,6 +21867,7 @@ function aiRefreshSum(){
   var btn=document.getElementById('aiApplyBtn');if(btn){btn.disabled=!sum.sel;if(btn.setAttribute)btn.setAttribute('data-n',String(sum.sel));}
 }
 function aiConfBadge(r){
+  if(r.matHow==='learned')return '<span class="badge ok">🧠 학습</span>';
   if(r.matCode==='__new__')return '<span class="badge warn">신규 품목</span>';
   if(!r.matCode)return '<span class="badge">미매칭</span>';
   if(r.matHow==='manual')return '<span class="badge ok">직접 선택</span>';
@@ -21853,7 +22039,7 @@ function aiExpensePreviewCardHTML(a){
      +'<td><input type="date" class="ai-in ai-date" data-aif="date" data-airow="'+i+'" max="'+esc(todayStr())+'" value="'+esc(r.date||'')+'">'+(r.future?'<span class="badge warn">미래 날짜</span>':'')+'</td>'
      +'<td><input type="text" class="ai-in ai-name" data-aif="vendor" data-airow="'+i+'" value="'+esc(r.vendor||'')+'" aria-label="가맹점/상호"></td>'
      +'<td><input type="text" class="ai-in" data-aif="desc" data-airow="'+i+'" value="'+esc(r.desc||'')+'" aria-label="내역"></td>'
-     +'<td><select class="ai-in" data-aif="cat" data-airow="'+i+'">'+aiExpCatOptions(r.cat)+'</select>'+(r.catRaw&&r.catRaw!==r.cat?'<span class="ai-dup-info" style="color:var(--sub)">원본: '+esc(r.catRaw)+'</span>':'')+'</td>'
+     +'<td><select class="ai-in" data-aif="cat" data-airow="'+i+'">'+aiExpCatOptions(r.cat)+'</select>'+(r.catHow==='learned'?'<span class="badge ok">🧠 학습</span>':'')+(r.catRaw&&r.catRaw!==r.cat?'<span class="ai-dup-info" style="color:var(--sub)">원본: '+esc(r.catRaw)+'</span>':'')+'</td>'
      +'<td><select class="ai-in" data-aif="pay" data-airow="'+i+'">'+aiExpPayOptions(r.pay)+'</select></td>'
      +'<td><input type="text" class="ai-in ai-num" inputmode="numeric" data-aif="amount" data-airow="'+i+'" value="'+esc(String(Math.round(Number(r.amount)||0)))+'"></td>'
      +'<td><input type="text" class="ai-in" data-aif="memo" data-airow="'+i+'" value="'+esc(r.memo||'')+'"></td>'
@@ -21922,7 +22108,7 @@ function aiMatPreviewCardHTML(a){
      +'<td><input type="text" class="ai-in ai-num" inputmode="decimal" data-aif="stock" data-airow="'+i+'" value="'+esc(String(r.stock==null?0:r.stock))+'"></td>'
      +'<td><input type="text" class="ai-in ai-num" inputmode="decimal" data-aif="safe" data-airow="'+i+'" value="'+esc(String(r.safe==null?0:r.safe))+'"></td>'
      +'<td><input type="text" class="ai-in ai-num" inputmode="numeric" data-aif="price" data-airow="'+i+'" value="'+esc(String(Math.round(Number(r.price)||0)))+'"></td>'
-     +'<td><input type="text" class="ai-in" data-aif="vendor" data-airow="'+i+'" value="'+esc(r.vendorName||'')+'" aria-label="거래처"><div class="ai-conf">'+(r.vendorId?'<span class="badge ok">'+esc(r.vendorId)+' '+esc(vendorName(r.vendorId))+'</span>':(r.vendorName?'<span class="badge">미매칭</span>':''))+'</div></td>'
+     +'<td><input type="text" class="ai-in" data-aif="vendor" data-airow="'+i+'" value="'+esc(r.vendorName||'')+'" aria-label="거래처"><div class="ai-conf">'+(r.vendorId?'<span class="badge ok">'+esc(r.vendorId)+' '+esc(vendorName(r.vendorId))+'</span>':(r.vendorName?'<span class="badge">미매칭</span>':''))+(r.vendorHow==='learned'?'<span class="badge ok">🧠 학습</span>':'')+'</div></td>'
      +'<td>'+aiDupCellHTML(r)+'</td>'
      +'</tr>';
   });
@@ -22021,7 +22207,7 @@ function aiPreviewCardHTML(a){
      +'<td><input type="checkbox" data-aif="sel" data-airow="'+i+'"'+(r.sel?' checked':'')+' aria-label="선택"></td>'
      +'<td><input type="date" class="ai-in ai-date" data-aif="date" data-airow="'+i+'" max="'+esc(todayStr())+'" value="'+esc(r.date||'')+'">'+(r.future?'<span class="badge warn">미래 날짜</span>':'')+'</td>'
      +'<td><select class="ai-in" data-aif="txType" data-airow="'+i+'">'+aiTypeOptions(r.txType)+'</select></td>'
-     +'<td><select class="ai-in" data-aif="vendorId" data-airow="'+i+'">'+aiVendorSelectHTML(r)+'</select>'+(r.vendorNew?'<span class="badge warn">신규</span>':'')+'</td>'
+     +'<td><select class="ai-in" data-aif="vendorId" data-airow="'+i+'">'+aiVendorSelectHTML(r)+'</select>'+(r.vendorNew?'<span class="badge warn">신규</span>':'')+(r.vendorHow==='learned'?'<span class="badge ok">🧠 학습</span>':'')+'</td>'
      +'<td class="ai-raw">'+esc(r.rawName||'')+(r.memo?'<small>'+esc(r.memo)+'</small>':'')+'</td>'
      +'<td><select class="ai-in" data-aif="matCode" data-airow="'+i+'">'+aiMatSelectHTML(r)+'</select><div class="ai-conf">'+aiConfBadge(r)+'</div></td>'
      +'<td><input type="text" class="ai-in ai-num" inputmode="decimal" data-aif="qty" data-airow="'+i+'" value="'+esc(String(r.qty))+'">'
@@ -22165,7 +22351,7 @@ function aiFieldChange(t){
     else if(f==='vendor'){r.vendor=v.slice(0,50);aiDupAfterEdit(r);renderAiPanel();}
     else if(f==='desc'){r.desc=v.slice(0,80);aiDupAfterEdit(r);renderAiPanel();}
     else if(f==='memo'){r.memo=v.slice(0,80);aiDupAfterEdit(r);renderAiPanel();}
-    else if(f==='cat'){r.cat=EXP_CATS.indexOf(v)>=0?v:'기타';renderAiPanel();}
+    else if(f==='cat'){r.cat=EXP_CATS.indexOf(v)>=0?v:'기타';r.catManual=true;r.catHow='manual';renderAiPanel();}
     else if(f==='pay'){r.pay=aiExpensePayCanon(v,'');renderAiPanel();}
     else if(f==='amount'){aiFieldInput(t);aiDupAfterEdit(r);renderAiPanel();}
     return;
@@ -22246,6 +22432,7 @@ function aiFieldChange(t){
   else if(f==='vendorId'){
     r.vendorId=(v==='__new__')?'__new__':v;
     r.vendorNew=(v==='__new__');
+    r.vendorHow='';r.vendorManual=true;
     renderAiPanel();
   }
   else if(f==='matCode'){
@@ -22270,7 +22457,7 @@ function aiFieldChange(t){
 }
 
 /* ---------- Gemini AI 분석 (PDF · 사진 · 비정형 엑셀) ---------- */
-function aiBuildContextText(){
+function aiBuildContextTextBase(){
   var a=aiState();
   var vs=(db.vendors||[]).map(function(v){return {id:v.id,name:v.name};});
   var ms=(db.materials||[]).map(function(m){var o={code:m.code,name:m.name,unit:m.unit||'개'};var bc=aiBoxCountOf(m);if(bc>1)o.boxCount=bc;var pc=pieceCountOf(m);if(pc>1)o.pieceCount=pc;return o;});
@@ -22303,6 +22490,33 @@ function aiBuildContextText(){
      +'\n시간외 정산 모드: '+((db.settings&&db.settings.otMode==='휴가')?'휴가(보상휴가 적립)':'수당')+' · 시간외 계산: '+otRuleLabel()+(otRoundModeOf()==='floor'?'':' ('+otRoundRuleDetail()+')');
   }
   return '현재 ERP 거래처 목록: '+JSON.stringify(vs)+'\n현재 ERP 품목 목록: '+JSON.stringify(ms);
+}
+/* 🧠 학습된 별칭·박스 입수·지출 분류를 Gemini 프롬프트 컨텍스트에 함께 전달 */
+function aiLearnContextText(mode){
+  var L=aiLearnRead();
+  var parts=[];
+  var ma=Object.keys(L.matAliases);
+  if(ma.length&&(mode==='purchase'||mode==='auto'||mode==='material'||mode==='procedure')){
+    parts.push('학습된 품목 별칭(원문 품명이 이 별칭과 정확히 일치하면 해당 품목코드로 우선 매칭): '+ma.slice(0,80).map(function(k){return k+'→'+L.matAliases[k];}).join(', '));
+  }
+  var va=Object.keys(L.vendorAliases);
+  if(va.length&&(mode==='purchase'||mode==='auto'||mode==='material'||mode==='vendor')){
+    parts.push('학습된 거래처 별칭(원문 거래처명→거래처ID): '+va.slice(0,60).map(function(k){return k+'→'+L.vendorAliases[k];}).join(', '));
+  }
+  var mb=Object.keys(L.matBoxUnits);
+  if(mb.length&&(mode==='purchase'||mode==='auto'||mode==='material')){
+    parts.push('학습된 박스당 개입수(품목코드/별칭→1박스 개수): '+mb.slice(0,60).map(function(k){return k+'→'+L.matBoxUnits[k];}).join(', '));
+  }
+  var ec=Object.keys(L.expCats);
+  if(ec.length&&(mode==='expense'||mode==='auto')){
+    parts.push('학습된 지출 분류(가맹점·적요 별칭→분류로 우선 적용): '+ec.slice(0,80).map(function(k){return k+'→'+L.expCats[k];}).join(', '));
+  }
+  return parts.length?('\n'+parts.join('\n')):'';
+}
+function aiBuildContextText(){
+  var a=aiState();
+  var mode=(a.mode===AI_AUTO_MODE&&!a.detected)?'auto':aiModeOf(a);
+  return aiBuildContextTextBase()+aiLearnContextText(mode);
 }
 function aiBuildPromptText(kindLabel){
   var __a=aiState();
@@ -22447,10 +22661,11 @@ function aiExpenseRowsFromGemini(obj,how){
     var note=String(it.note||'').trim().slice(0,80);
     if(!vendor&&!desc&&!amt&&!note)return;
     var catRaw=String(it.category||'').trim();
-    var cat=aiExpenseCatOf(catRaw,vendor,desc,note);
+    var catHow={};
+    var cat=aiExpenseCatOf(catRaw,vendor,desc,note,catHow);
     var pay=aiExpensePayCanon(String(it.payMethod||it.pay||'').trim(),[note,desc].join(' '));
     var date=aiParseDate(it.date,td)||a.defaultDate||td;
-    var row={sel:true,date:date,vendor:vendor,desc:desc,cat:cat,catRaw:catRaw.slice(0,30),pay:pay,amount:amt,memo:note,future:!!date&&date>td,dup:false,dupInfo:''};
+    var row={sel:true,date:date,vendor:vendor,desc:desc,cat:cat,catHow:catHow.how||'',catManual:false,catRaw:catRaw.slice(0,30),pay:pay,amount:amt,memo:note,future:!!date&&date>td,dup:false,dupInfo:''};
     aiApplyDupToRow(row);
     out.push(row);
   });
@@ -22611,7 +22826,8 @@ function aiRowsFromGemini(obj,how){
     var midOk=(mid&&itemOf(mid))?mid:'';
     var mh=aiMatchMaterial(rawName,rawVid);
     var matCode='',matScore=0,matHow='none';
-    if(midOk){matCode=midOk;matHow='ai';matScore=Math.max(0.9,mh.code===midOk?mh.score:0.9);}
+    if(mh.code&&mh.how==='learned'){matCode=mh.code;matScore=mh.score;matHow=mh.how;} /* 🧠 학습 별칭 최우선 */
+    else if(midOk){matCode=midOk;matHow='ai';matScore=Math.max(0.9,mh.code===midOk?mh.score:0.9);}
     else if(mh.code){matCode=mh.code;matScore=mh.score;matHow=mh.how;}
     if(tx==='purchase'&&!matCode&&rawName){matCode='__new__';matHow='new';matScore=0;}
     var bu=Number(it.boxUnitHint);if(!isFinite(bu)||bu<=1)bu=0;
@@ -22634,7 +22850,7 @@ function aiRowsFromGemini(obj,how){
     out.push({
       sel:true,date:date,txType:tx,
       vendorId:rawVid||(vn?'__new__':(a.defaultVendorId||'')),
-      vendorName:rawVid?vendorName(rawVid):vn,vendorNew:!rawVid&&!!vn,
+      vendorName:rawVid?vendorName(rawVid):vn,vendorNew:!rawVid&&!!vn,vendorRaw:vn.slice(0,60),vendorHow:vhit?vhit.how:'',vendorManual:false,
       rawName:rawName.slice(0,80),memo:String(it.note||'').slice(0,80),
       matCode:matCode,matScore:matScore,matHow:matHow,
       qty:qty,qtyRaw:(bu>1||boxFlag)?qtyRaw:null,boxQty:boxFlag?qtyRaw:null,boxUnit:bu,boxUnresolved:boxFlag&&!(bu>1),boxFlag:boxFlag,qtyUnit:boxFlag?qtyUnitRaw:'',
@@ -22747,7 +22963,8 @@ function aiApplyExpenseSelected(){
   var rows=a.preview.filter(function(r){return r.sel;});
   if(!rows.length){toast('선택된 항목이 없습니다','warn');return false;}
   var today=todayStr(),ts=Date.now(),seq=0;
-  var res={expense:0,amount:0,skipped:0,errors:[],dupExcluded:0};
+  var res={expense:0,amount:0,skipped:0,errors:[],dupExcluded:0,learned:0};
+  var learnedExp=0;
   res.dupExcluded=(a.preview||[]).filter(function(r){return r.dup&&!r.sel;}).length;
   rows.forEach(function(r,idx){
     var label=String(r.vendor||r.desc||r.memo||('행 '+(idx+1))).slice(0,30);
@@ -22761,10 +22978,17 @@ function aiApplyExpenseSelected(){
     var memo=aiExpenseMemoOf(r);
     var note=String(r.memo||'').slice(0,80);
     db.expenses.push({id:uid()+'-'+((seq++)+1),ts:ts+(seq++),date:r.date,cat:cat,memo:memo,amount:amt,pay:pay,note:note});
+    /* 🧠 지출 분류 자동 학습 — 가맹점·내역(적요) 키 → 분류. 사용자가 직접 바꾼 행은 덮어쓴다 */
+    var ocm=!!r.catManual;
+    if(r.vendor&&aiLearnExpCat(r.vendor,cat,ocm))learnedExp++;
+    if(r.desc&&aiLearnExpCat(r.desc,cat,ocm))learnedExp++;
+    if(r.memo&&aiLearnExpCat(r.memo,cat,ocm))learnedExp++;
     res.expense++;res.amount+=amt;
   });
-  if(res.expense>0){
-    save('expenses');
+  if(learnedExp>0)res.learned=learnedExp;
+  if(learnedExp>0)save('settings');
+  if(res.expense>0||learnedExp>0){
+    if(res.expense>0)save('expenses');
     try{cloudFlushNow();}catch(e){}
   }
   a.preview=(a.preview||[]).filter(function(r){return !r.sel;});
@@ -23057,7 +23281,8 @@ function aiApplySelected(){
   if(!rows.length){toast('선택된 항목이 없습니다','warn');return false;}
   var today=todayStr();
   var ts=Date.now(),seq=0;
-  var res={purchase:0,expense:0,payment:0,return:0,amount:0,skipped:0,errors:[]};
+  var res={purchase:0,expense:0,payment:0,return:0,amount:0,skipped:0,errors:[],learned:0};
+  var learned=0;
   var touched={vendors:false,materials:false,lots:false,stockMoves:false,purchaseOrders:false,vendorTxns:false,expenses:false};
   var loc=isSingleStock()?'nurse':(a.loc==='nurse'?'nurse':'wh');
   var groups={},groupKeys=[];
@@ -23074,12 +23299,16 @@ function aiApplySelected(){
       if(r.vendorId&&r.vendorId!=='__new__'&&vendorOf(r.vendorId))vn=vendorName(r.vendorId);
       var memoParts=[];if(vn)memoParts.push(vn);if(r.rawName)memoParts.push(r.rawName);if(r.memo)memoParts.push(r.memo);
       var memo=(memoParts.join(' · ')||'명세서 즉시결제').slice(0,80);
-      db.expenses.push({id:uid()+'-'+((seq++)+1),ts:ts+(seq++),date:r.date,cat:aiExpenseCat(r),memo:memo,amount:amt,pay:aiPayFromText(r.memo||'','계좌이체'),note:String(r.memo||'').slice(0,80)});
+      var pcat=aiExpenseCat(r);
+      db.expenses.push({id:uid()+'-'+((seq++)+1),ts:ts+(seq++),date:r.date,cat:pcat,memo:memo,amount:amt,pay:aiPayFromText(r.memo||'','계좌이체'),note:String(r.memo||'').slice(0,80)});
+      if(vn&&aiLearnExpCat(vn,pcat,false))learned++;
+      if(r.rawName&&aiLearnExpCat(r.rawName,pcat,false))learned++;
       res.expense++;res.amount+=amt;touched.expenses=true;return;
     }
     var v=aiResolveVendor(r);
     if(!v){res.skipped++;res.errors.push('거래처 없음 · '+label);return;}
     touched.vendors=true;
+    if(r.vendorRaw&&aiLearnVendorAlias(r.vendorRaw,v.id))learned++;
     if(tx==='payment'){
       if(!(amt>0)){res.skipped++;res.errors.push('금액 0원 · '+label);return;}
       db.vendorTxns.push({id:uid()+'-'+((seq++)+1),ts:ts+(seq++),vendorId:v.id,date:r.date,type:'payment',amount:amt,method:aiPayFromText(r.memo||'','계좌이체'),
@@ -23098,6 +23327,15 @@ function aiApplySelected(){
     }
     var m=aiResolveMaterial(r,v.id);
     if(!m){res.skipped++;res.errors.push('품목 미지정 · '+label);return;}
+    /* 🧠 품목 별칭·박스당 개입수 자동 학습 — 선택/수락한 매칭을 기억해 다음 번 최우선 적용 */
+    if(r.rawName&&r.matCode&&r.matCode!=='__new__'&&aiLearnMatAlias(r.rawName,r.matCode))learned++;
+    if(r.boxFlag&&r.boxUnit>1){
+      var mmL=(r.matCode&&r.matCode!=='__new__')?itemOf(r.matCode):null;
+      if(!(mmL&&aiBoxCountOf(mmL)===r.boxUnit)){
+        var bKey=(mmL?String(mmL.code):String(r.rawName||''));
+        if(aiLearnBoxUnit(bKey,r.boxUnit))learned++;
+      }
+    }
     if(matNoStock(m)){res.skipped++;res.errors.push('재고 관리 안함 품목 · '+label);return;}
     var qty=roundQty(Number(r.qty)||0,4);if(!(qty>0))qty=1;
     var cost=Math.round(Number(r.unitPrice)||0);
@@ -23164,7 +23402,8 @@ function aiApplySelected(){
   if(touched.purchaseOrders)save('purchaseOrders');
   if(touched.vendorTxns)save('vendorTxns');
   if(touched.expenses)save('expenses');
-  if(touched.vendors||touched.materials||touched.lots||touched.stockMoves||touched.purchaseOrders||touched.vendorTxns||touched.expenses){
+  if(learned>0){res.learned=learned;save('settings');}
+  if(learned>0||touched.vendors||touched.materials||touched.lots||touched.stockMoves||touched.purchaseOrders||touched.vendorTxns||touched.expenses){
     try{cloudFlushNow();}catch(e){}
   }
   var applied=res.purchase+res.expense+res.payment+res.return;
@@ -23739,6 +23978,8 @@ function onClick(e){
     case 'geminiKeySave': geminiSaveKey(); break;
     case 'geminiKeyTest': geminiTestKey(); break;
     case 'geminiKeyDel': geminiDeleteKey(); break;
+    case 'aiLearnDel': aiLearnDel(el.getAttribute('data-kind'), el.getAttribute('data-key')); break;
+    case 'aiLearnClear': aiLearnClear(); break;
     default: break;
   }
 }
