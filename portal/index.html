@@ -2045,7 +2045,7 @@ function dailyViewHTML(){
   var fxRest = [], fxTot = 0;
   for (var fi2 = 0; fi2 < (fx.items || []).length; fi2++) {
     var itf = fx.items[fi2];
-    if (fxHave[String(itf.id) + '|' + String(itf.dueMonth)]) continue;
+    if (!itf.autoPay && fxHave[String(itf.id) + '|' + String(itf.dueMonth)]) continue;
     fxRest.push(itf); fxTot += Number(itf.amount) || 0;
   }
   if (fxRest.length) {
@@ -2054,6 +2054,16 @@ function dailyViewHTML(){
     h += '<div class="list" style="gap:8px">';
     for (var fj = 0; fj < fxRest.length; fj++) {
       var xf = fxRest[fj];
+      if (xf.autoPay) {
+        /* 🔄 자동이체·자동결제: 원장님 승인 불필요 — 버튼 없이 결제예정 / 지급완료(자동결제) 배지로만 안내 */
+        var fxPaid = !!xf.paid;
+        var labAuto = fxPaid ? '지급완료(자동결제)' : ('결제예정' + (Number(xf.left) > 0 ? ' · D-' + Number(xf.left) : ' · D-Day'));
+        h += '<div class="notice" id="fx-' + esc(xf.id) + '">' +
+             '<div class="oc-head"><span class="n-t">' + esc(xf.title) + '</span>' + tagHTML('b-quiet', '🔄 자동결제') + ' ' + tagHTML(fxPaid ? 'b-green' : 'b-amber', labAuto) + '</div>' +
+             '<span class="n-d">' + esc(xf.category || '고정지출') + ' · 지출일 ' + esc(dueText(xf.due)) + ' · ' + (Number(xf.amount) > 0 ? won(xf.amount) : '금액 미확정') + '</span>' +
+             '<span class="n-m">' + esc(xf.pay || '계좌이체') + (xf.amountTbd ? ' · 변동금액(확정 전)' : '') + ' · ' + (fxPaid ? '자동이체·자동결제로 지급 완료되었습니다 (원장님 승인 불필요)' : '자동이체·자동결제 항목 — 결제일이 되면 자동으로 지급완료 처리됩니다 (원장님 승인 불필요)') + '</span></div>';
+        continue;
+      }
       var lab3 = xf.dday || fixedDdayLabel((Number(xf.left) || 0));
       var cls3 = (lab3 === 'D-Day') ? 'b-red' : 'b-amber';
       h += '<div class="notice" id="fx-' + esc(xf.id) + '">' +
@@ -2062,7 +2072,7 @@ function dailyViewHTML(){
            '<span class="n-m">' + esc(xf.pay || '계좌이체') + (xf.amountTbd ? ' · 변동금액(확정 전)' : '') + '</span></div>';
     }
     h += '</div>';
-    h += '<p class="card-note">지출일 3일 전(D-3)부터 당일(D-Day)까지 표시됩니다. 경영지원팀이 이체 요청을 등록하면 [결재 · 이체 대기]에서 [✓ 결제 완료]를 누르고 결제수단(💳 카드 / 🏦 계좌이체)을 선택해 처리할 수 있습니다.</p>';
+    h += '<p class="card-note">지출일 3일 전(D-3)부터 당일(D-Day)까지 표시됩니다. 경영지원팀이 이체 요청을 등록하면 [결재 · 이체 대기]에서 [✓ 결제 완료]를 누르고 결제수단(💳 카드 / 🏦 계좌이체)을 선택해 처리할 수 있습니다. 🔄 자동결제 항목은 원장님 승인 없이 결제일이 되면 자동으로 지급완료 처리됩니다(결제예정 → 지급완료(자동결제)).</p>';
     h += '</section>';
   }
 
@@ -3195,7 +3205,9 @@ function mapFixedDue(fd){
       amount: Number(x.amount) || 0, amountTbd: !!x.amountTbd, variable: !!x.variable,
       pay: x.pay || '계좌이체', memo: x.memo || '', dayOfMonth: Number(x.dayOfMonth) || 0,
       due: x.due || '', dueMonth: x.dueMonth || '', dueLabel: x.dueLabel || '',
-      left: Number(x.left) || 0, dday: x.dday || ''
+      left: Number(x.left) || 0, dday: x.dday || '',
+      /* 🔄 자동이체·자동결제(원장님 승인 불필요) — paid: 지급완료(자동결제) */
+      autoPay: !!x.autoPay, paid: !!x.paid
     });
   }
   return { window: Number(fd.window) || 3, basis: fd.basis || '', count: items.length, total: Number(fd.total) || 0, items: items };

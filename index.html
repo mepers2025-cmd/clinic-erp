@@ -1909,6 +1909,25 @@ function remInfo(r){
 var FIXED_REPORT_DAYS=3;
 function fixedDdayLabel(left){return left<=0?'D-Day':'D-'+left;}
 function fixedDueMonthKey(due){return due.getFullYear()+'-'+pad2(due.getMonth()+1);}
+/* 🔄 자동이체·자동결제 고정지출 (원장님 승인 불필요)
+   · 결제일(납부일)이 되면 자동으로 지급완료(지출 반영)되고, 원장님 포털에는 결제예정 → 지급완료(자동결제)로 표시한다.
+   · autoPay === true 인 항목만 적용. 미지정 항목은 기존처럼 수동/승인 대상(false). */
+var AUTOPAY_DONE_DAYS=3;   /* 납부일이 지난 뒤에도 '지급완료(자동결제)' 로 보여주는 기간(D+3까지) */
+function remAutoPay(r){
+  return !!(r&&(r.autoPay===true||r.autoPay===1||r.autoPay==='true'||r.autoPay==='1'));
+}
+/* 이번 회차 납부일 (1회성은 지급일) — 자동이체·자동결제 판정용 */
+function remAutoPayDue(r,base){
+  base=base||today();
+  if(remIsOneOff(r))return parseISO(remOneOffDate(r));
+  return monthDate(base.getFullYear(),base.getMonth(),r.dayOfMonth);
+}
+/* 자동 지급 대상 여부: 활성 · autoPay · 변동금액 아님 · 금액 > 0 */
+function remAutoPayPostable(r){
+  if(!r||r.active===false||!remAutoPay(r))return false;
+  if(remVariable(r))return false;
+  return Math.max(0,Math.round(Number(r.amount)||0))>0;
+}
 /* 이번 지출일 회차가 이미 지급 완료(지출 반영)됐는지 — 같은 달 반영분·지출일 날짜 반영분·지출일 직전 7일 내 반영분 */
 function fixedPaidFor(r,due){
   if(!r||!due)return false;
@@ -1937,16 +1956,31 @@ function fixedReportItems(base){
   (db.reminders||[]).forEach(function(r){
     if(!r||r.active===false)return;
     if(remEnded(r))return;
-    var due=remDueDate(r,baseDate);
-    var left=Math.round((due.getTime()-baseDate.getTime())/86400000);
-    if(left<0||left>FIXED_REPORT_DAYS)return;
-    if(fixedPaidFor(r,due))return;
+    var auto=remAutoPay(r),due,left,paid=false;
+    if(auto){
+      /* 🔄 자동이체·자동결제: 납부일이 도래하면 지급완료(자동결제), 아직 전이면 결제예정(D-3~D-Day) */
+      var cdue=remAutoPayDue(r,baseDate);
+      var cl=Math.round((cdue.getTime()-baseDate.getTime())/86400000);if(!cl)cl=0;
+      if(cl<=0){
+        if(cl< -AUTOPAY_DONE_DAYS)return;
+        due=cdue;left=cl;paid=!!fixedPaidFor(r,cdue)||remAutoPayPostable(r);
+      }else{
+        if(cl>FIXED_REPORT_DAYS)return;
+        if(fixedPaidFor(r,cdue))return; /* 이미 지급(지출 반영)된 회차는 예정 창에 보이지 않는다 */
+        due=cdue;left=cl;paid=false;
+      }
+    }else{
+      due=remDueDate(r,baseDate);
+      left=Math.round((due.getTime()-baseDate.getTime())/86400000);
+      if(left<0||left>FIXED_REPORT_DAYS)return;
+      if(fixedPaidFor(r,due))return;
+    }
     var amt=Math.max(0,Math.round(Number(r.amount)||0));
     out.push({id:r.id||'',title:r.title||'',category:r.category||'고정지출',amount:amt,
       amountTbd:amt<=0,variable:remVariable(r),pay:PAYS.indexOf(r.pay)>=0?r.pay:'계좌이체',
       memo:String(r.memo||''),dayOfMonth:Number(r.dayOfMonth)||0,
       due:iso(due),dueMonth:fixedDueMonthKey(due),dueLabel:labelMDW(due),oneOff:remIsOneOff(r),
-      left:left,dday:fixedDdayLabel(left)});
+      left:left,dday:(auto&&paid)?'지급완료':fixedDdayLabel(left),autoPay:auto,paid:paid});
   });
   out.sort(function(a,b){
     if(a.left!==b.left)return a.left-b.left;
@@ -2594,6 +2628,8 @@ function normalize(k,v){
       var od=String(x.dueDate||'').slice(0,10);if(validISODate(od))rec.dueDate=od;
       var tm=String(x.targetMonth||'').trim();if(/^\d{4}-\d{2}$/.test(tm))rec.targetMonth=tm;
       if(x.autoComm)rec.autoComm=true;
+      /* 🔄 자동이체·자동결제(원장님 승인 불필요) — 체크한 항목만 true, 미지정은 기존처럼 수동/승인 대상 */
+      if(x.autoPay===true||x.autoPay===1||x.autoPay==='true'||x.autoPay==='1')rec.autoPay=true;
       if(x.agencyId)rec.agencyId=String(x.agencyId);
       if(x.agencyName)rec.agencyName=String(x.agencyName);
       return rec;
@@ -4451,6 +4487,8 @@ function hrSummary(base){
 function pageScrollY(){try{var y=(typeof window!=='undefined'&&typeof window.scrollY==='number')?window.scrollY:Number(window&&window.pageYOffset);return isFinite(y)?y:0;}catch(e){return 0;}}
 function render(){
   if(myRole()==='director'){var elD=document.getElementById('view');if(elD)elD.innerHTML=directorBlockHTML();renderNav();return;}
+  /* 🔄 자동이체·자동결제 고정지출: 납부일이 된 항목을 지출로 자동 반영(관리자·입력 권한자 화면에서만) */
+  try{autoPaySweep();}catch(e){}
   var __allow=roleTabs();
   if(__allow.length&&__allow.indexOf(view.tab)<0)view.tab=__allow[0];
   if(view.tab==='report'&&__allow.indexOf('report')>=0)chartCache=bucketData(view.period);
@@ -4592,6 +4630,7 @@ function remRowHTML(x){
    +'<div class="rem-h"><span class="dd'+(hot||endSoon?' hot':'')+'">'+(info.ended?'종료':esc(info.dday))+'</span>'
    +'<b class="rem-t">'+esc(r.title)+'</b><span class="badge">'+esc(r.category)+(off?' · 꺼짐':'')+'</span>'
    +fixVarBadge(r)
+   +(remAutoPay(r)?'<span class="badge ok">🔄 자동결제</span>':'')
    +(info.ended?'<span class="badge">기간 종료</span>':'')
    +(endSoon?'<span class="badge amber">만기 임박</span>':'')
    +'</div>'
@@ -4634,12 +4673,14 @@ function remFormHTML(){
    +'<label class="fld"><span>알림 시작</span><select id="remWarn">'+warnOpts+'</select></label>'
    +'<label class="fld span2"><span>예상 금액 (원 · 선택)</span><input type="text" inputmode="numeric" id="remAmount" value="'+(Number(f.amount)?won(f.amount):'')+'" placeholder="'+(f.variable?'변동금액 · 비워두셔도 됩니다':'0')+'"></label>'
    +'<div class="fld span2 vstock"><label class="switch"><input type="checkbox" id="remVariable"'+(f.variable?' checked':'')+'><span>매월 변동금액 (확정 시 입력)</span><i class="knob"></i></label></div>'
+   +'<div class="fld span2 vstock"><label class="switch"><input type="checkbox" id="remAutoPay"'+(f.autoPay?' checked':'')+'><span>🔄 자동이체 · 자동결제 (원장님 승인 불필요)</span><i class="knob"></i></label></div>'
    +'<label class="fld"><span>결제수단</span><select id="remPay">'+payOpts+'</select></label>'
    +'<label class="fld"><span>기간 마감일 / 종료일 (선택)</span><input type="date" id="remEnd" value="'+esc(f.endDate||'')+'"></label>'
    +'<label class="fld span2"><span>메모 (선택)</span><input type="text" id="remMemo" maxlength="40" value="'+esc(f.memo||'')+'" placeholder="예: 장비 36개월 할부 · 24회차 남음"></label>'
    +'<div class="fld span2"><span>분류</span><div class="seg wide" style="grid-template-columns:1fr 1fr">'+catBtns+'</div></div>'
    +'</div>'
    +'<p class="note">매월 금액이 달라지는 항목(급여·세금·관리비 등)은 <b>매월 변동금액 (확정 시 입력)</b>을 체크해 두면 금액 0원으로 저장되고, 매월 [이번 달 지출 반영]에서 그 달 확정 금액을 입력해 반영합니다.</p>'
+   +'<p class="note">🔄 <b>자동이체 · 자동결제</b>를 체크한 항목은 결제일(납부일)이 되면 원장님 승인 없이 자동으로 지급완료 처리되어 지출에 반영되고, 원장님 포털에는 <b>결제예정</b> → <b>지급완료(자동결제)</b>로만 표시됩니다. (변동금액 · 금액 0원 항목은 자동 반영하지 않습니다.)</p>'
    +'<button class="btn-primary" type="button" data-act="remSave">'+(f.id?'수정 저장':'추가')+'</button>'
    +'<p class="err" id="remErr"></p>'
    +'</div>';
@@ -8465,7 +8506,7 @@ function expEditCommit(id){
 
 /* ---------- 📌 고정지출 등록 (매월 납부일 + 기간 마감일) — 🔔 알림 센터와 같은 meppers_erp_reminders ---------- */
 function blankFix(){
-  return {open:false,id:'',title:'',dayOfMonth:'',amount:0,variable:false,category:'고정지출',pay:'계좌이체',memo:'',endDate:''};
+  return {open:false,id:'',title:'',dayOfMonth:'',amount:0,variable:false,autoPay:false,category:'고정지출',pay:'계좌이체',memo:'',endDate:''};
 }
 function remMonthKey(){return todayStr().slice(0,7);}
 function remApplied(r){
@@ -8759,6 +8800,7 @@ function fixRowHTML(x){
    +'<div class="rem-h"><span class="dd'+(hot||endSoon?' hot':'')+'">'+(info.ended?'종료':esc(info.dday))+'</span>'
    +'<b class="rem-t">'+esc(r.title)+'</b><span class="badge">'+esc(r.category)+(off?' · 꺼짐':'')+'</span>'
    +fixVarBadge(r)
+   +(remAutoPay(r)?'<span class="badge ok">🔄 자동결제</span>':'')
    +(info.ended?'<span class="badge">기간 종료</span>':'')
    +(endSoon?'<span class="badge amber">만기 임박</span>':'')
    +'</div>'
@@ -8793,12 +8835,14 @@ function fixFormHTML(){
    +'<label class="fld"><span>분류</span><select id="fixCat">'+catOpts+'</select></label>'
    +'<label class="fld"><span>금액 (원)</span><input type="text" inputmode="numeric" id="fixAmount" value="'+(Number(f.amount)?won(f.amount):'')+'" placeholder="'+(f.variable?'변동금액 · 비워두셔도 됩니다':'0')+'"></label>'
    +'<div class="fld span2 vstock"><label class="switch"><input type="checkbox" id="fixVariable"'+(f.variable?' checked':'')+'><span>매월 변동금액 (확정 시 입력)</span><i class="knob"></i></label></div>'
+   +'<div class="fld span2 vstock"><label class="switch"><input type="checkbox" id="fixAutoPay"'+(f.autoPay?' checked':'')+'><span>🔄 자동이체 · 자동결제 (원장님 승인 불필요)</span><i class="knob"></i></label></div>'
    +'<label class="fld"><span>매월 납부일 (1~31)</span><input type="number" id="fixDay" min="1" max="31" step="1" inputmode="numeric" value="'+esc(f.dayOfMonth)+'" placeholder="예: 25"></label>'
    +'<label class="fld"><span>결제수단</span><select id="fixPay">'+payOpts+'</select></label>'
    +'<label class="fld span2"><span>기간 마감일 / 종료일 (선택 · 할부·리스·약정 만기)</span><input type="date" id="fixEnd" value="'+esc(f.endDate||'')+'"></label>'
    +'<label class="fld span2"><span>메모 (선택)</span><input type="text" id="fixMemo" maxlength="40" value="'+esc(f.memo||'')+'" placeholder="예: 장비 36개월 할부 · 24회차 남음"></label>'
    +'</div>'
    +'<p class="note">매월 금액이 달라지는 항목(급여·세금·관리비 등)은 <b>매월 변동금액 (확정 시 입력)</b>을 체크해 두면 금액 0원으로 저장되고, 매월 [이번 달 지출 반영]에서 그 달 확정 금액을 입력해 반영합니다.</p>'
+   +'<p class="note">🔄 <b>자동이체 · 자동결제</b>를 체크한 항목은 결제일(납부일)이 되면 원장님 승인 없이 자동으로 지급완료 처리되어 지출에 반영되고, 원장님 포털에는 <b>결제예정</b> → <b>지급완료(자동결제)</b>로만 표시됩니다. (변동금액 · 금액 0원 항목은 자동 반영하지 않습니다.)</p>'
    +(f.id&&remIsOneOff(remById(f.id))?'<p class="note">이 항목은 <b>1회성 정산 고정지출</b>입니다 · 지급일 <b>'+esc(remOneOffDate(remById(f.id)))+'</b> 하루만 지급하고 지급일이 지나면 자동 종료되어 다음 달에 반복되지 않습니다. 금액·메모·결제수단은 여기서 고칠 수 있습니다.</p>':'')
    +'<button class="btn-primary" type="button" data-act="fixSave">'+(f.id?'수정 저장':'등록')+'</button>'
    +'<p class="err" id="fixErr"></p>'
@@ -8816,7 +8860,7 @@ function fixEdit(id){
   (db.reminders||[]).forEach(function(x){if(x.id===id)r=x;});
   if(!r)return;
   view.fix={open:true,id:r.id,title:r.title,dayOfMonth:String(r.dayOfMonth),amount:Number(r.amount)||0,
-    variable:!!r.variable,category:r.category,pay:PAYS.indexOf(r.pay)>=0?r.pay:'계좌이체',memo:String(r.memo||''),endDate:String(r.endDate||'')};
+    variable:!!r.variable,autoPay:!!r.autoPay,category:r.category,pay:PAYS.indexOf(r.pay)>=0?r.pay:'계좌이체',memo:String(r.memo||''),endDate:String(r.endDate||'')};
   view.pending=null;
   render();
 }
@@ -8836,12 +8880,12 @@ function fixSave(){
   if(ed&&!validISODate(ed)){fail('기간 마감일을 YYYY-MM-DD 형식으로 입력해 주세요.','fixEnd');return;}
   var rec={title:title,dayOfMonth:day,amount:Math.max(0,Math.round(Number(f.amount)||0)),
     category:REM_CATS.indexOf(f.category)>=0?f.category:'기타',
-    pay:PAYS.indexOf(f.pay)>=0?f.pay:'계좌이체',memo:String(f.memo||'').trim(),endDate:ed,variable:!!f.variable};
+    pay:PAYS.indexOf(f.pay)>=0?f.pay:'계좌이체',memo:String(f.memo||'').trim(),endDate:ed,variable:!!f.variable,autoPay:!!f.autoPay};
   var target=null;
   (db.reminders||[]).forEach(function(x){if(x.id===f.id)target=x;});
   if(target){
     target.title=rec.title;target.dayOfMonth=rec.dayOfMonth;target.amount=rec.amount;target.category=rec.category;
-    target.variable=rec.variable;target.pay=rec.pay;target.memo=rec.memo;target.endDate=rec.endDate;
+    target.variable=rec.variable;target.autoPay=rec.autoPay;target.pay=rec.pay;target.memo=rec.memo;target.endDate=rec.endDate;
   }else{
     rec.id='RM'+uid();rec.active=true;rec.warnDays=5;
     db.reminders.push(rec);
@@ -8879,8 +8923,13 @@ function fixAmtText(r){
 function fixApplyActHTML(r,info,endedTxt){
   if(info.ended)return endedTxt||'';
   var ap=remApplied(r);
-  if(ap)return '<span class="badge ok">이번 달 반영됨'+(Number(ap.amount)>0?' · '+won(ap.amount)+'원':'')+'</span>';
-  var h='<button class="mini plus" type="button" data-act="fixApply" data-id="'+esc(r.id)+'">이번 달 지출 반영</button>';
+  if(ap)return '<span class="badge ok">'+(remAutoPay(r)?'지급완료(자동결제)':'이번 달 반영됨')+(Number(ap.amount)>0?' · '+won(ap.amount)+'원':'')+'</span>';
+  var auto=remAutoPay(r);
+  var h='';
+  /* 🔄 자동이체·자동결제: 납부일이 되면 자동으로 지급완료(지출 반영) — 금액이 확정된 항목은 수동 반영 버튼 없음 */
+  if(auto)h+='<span class="badge amber">결제예정 · '+esc(info.dday)+'</span>';
+  if(auto&&!remInlineAmt(r))return h;
+  h+='<button class="mini plus" type="button" data-act="fixApply" data-id="'+esc(r.id)+'">이번 달 지출 반영</button>';
   if(!remInlineAmt(r))h+='<button class="mini" type="button" data-act="fixApplyAmt" data-id="'+esc(r.id)+'">금액 바꿔 반영</button>';
   return h;
 }
@@ -8987,6 +9036,60 @@ function fixApply(id){
   toast('고정지출 반영 · '+r.title+' '+won(amt)+'원 ('+date+')','ok');
 }
 
+
+/* =========================================================================
+   7b. 🔄 자동이체·자동결제 고정지출 — 납부일 도래 시 자동 지급완료(지출 반영)
+   · autoPay===true · 활성 · 변동금액 아님 · 금액>0 · 납부일(오늘 포함) <= 오늘
+   · 중복 방지: 같은 remId + remMonth(납부월) 지출이 이미 있으면 건너뜀 (수동 반영과 동일 스키마)
+   · 관리자·입력 권한자(hr_expense)가 ERP를 열 때 render() 에서 자동 점검
+   ========================================================================= */
+var AUTOPAY={last:null,toastDay:''};
+function expRemAppliedFor(r,ym,dueISO){
+  var found=null;
+  (db.expenses||[]).forEach(function(e){
+    if(found||!e||e.remId!==r.id)return;
+    var d=String(e.date||'').slice(0,10),rm=String(e.remMonth||'');
+    if((ym&&rm===ym)||(dueISO&&d===dueISO))found=e;
+  });
+  return found;
+}
+function autoPayRun(base){
+  base=base||today();var out=[],todayISO=iso(base);
+  (db.reminders||[]).forEach(function(r){
+    if(!remAutoPayPostable(r))return;
+    var dueISO=iso(remAutoPayDue(r,base));
+    if(!validISODate(dueISO)||todayISO<dueISO)return;
+    var ed=String(r.endDate||'').slice(0,10);
+    if(validISODate(ed)&&ed<dueISO)return; /* 기간 종료된 회차는 건너뜀 */
+    var lateDays=Math.round((base.getTime()-parseISO(dueISO).getTime())/86400000);
+    if(remIsOneOff(r)&&lateDays>AUTOPAY_DONE_DAYS)return; /* 1회성은 납부일 포함 D+3까지만 자동 반영 */
+    var ym=dueISO.slice(0,7);
+    if(expRemAppliedFor(r,ym,dueISO))return; /* 이번 회차 이미 반영됨 — 중복 금지 */
+    var amt=Math.max(0,Math.round(Number(r.amount)||0));
+    var cat=EXP_CATS.indexOf(r.category)>=0?r.category:'기타';
+    var pay=PAYS.indexOf(r.pay)>=0?r.pay:'계좌이체';
+    var memo=(r.title+(r.memo?' · '+r.memo:'')).slice(0,80);
+    db.expenses.push({id:uid(),ts:Date.now(),date:dueISO,cat:cat,memo:memo,amount:amt,pay:pay,remId:r.id,remMonth:ym});
+    out.push({remId:r.id,title:r.title,amount:amt,date:dueISO,remMonth:ym});
+  });
+  return out;
+}
+function autoPayEligible(){try{return canEdit()&&roleCanSave('expenses');}catch(e){return false;}}
+function autoPaySweep(silent){
+  if(!autoPayEligible())return [];
+  if(!db||!db.reminders||!db.reminders.length)return [];
+  var posted=[];try{posted=autoPayRun(today());}catch(e){posted=[];}
+  if(posted.length){
+    AUTOPAY.last={day:todayStr(),items:posted};
+    save('expenses');
+    if(silent!==true&&AUTOPAY.toastDay!==todayStr()){
+      AUTOPAY.toastDay=todayStr();
+      var tot=0;posted.forEach(function(x){tot+=Number(x.amount)||0;});
+      try{toast('🔄 자동이체·자동결제 '+posted.length+'건 지급완료 · '+won(tot)+'원 지출 반영','ok');}catch(e){}
+    }
+  }
+  return posted;
+}
 
 /* =========================================================================
    8. 손익리포트
@@ -15492,13 +15595,14 @@ function reportPublishCardHTML(where){
      ?'<div style="margin-top:6px">'+fx.items.map(function(x){
         return '<div class="rem'+(x.left<=1?' hot':'')+'"><div class="rem-h"><span class="dd'+(x.left<=1?' hot':'')+'">'+esc(x.dday)+'</span>'
          +'<b class="rem-t">'+esc(x.title)+'</b><span class="badge">'+esc(x.category)+'</span>'
-         +(x.amountTbd?'<span class="badge amber">금액 미확정</span>':(x.variable?'<span class="badge amber">변동금액</span>':''))+'</div>'
+         +(x.amountTbd?'<span class="badge amber">금액 미확정</span>':(x.variable?'<span class="badge amber">변동금액</span>':''))
+         +(x.autoPay?'<span class="badge ok">🔄 자동결제'+(x.paid?' · 지급완료':' · 결제예정')+'</span>':'')+'</div>'
          +'<div class="rem-m">지출일 '+esc(x.dueLabel)+' ('+esc(x.due)+')'
          +(x.amount>0?' · <b>'+won(x.amount)+'원</b>':' · 확정 후 반영')
          +' · '+esc(x.pay)+(x.memo?' · '+acctTextHTML(x.memo,'reminder',x.id):'')+'</div></div>';
       }).join('')+'</div>'
      :'<p class="note" style="margin-top:4px">지금은 지출일 3일 전(D-3) ~ 당일(D-Day) 범위에 들어온 미지급 고정지출이 없습니다. 매월 납부일 기준 D-3이 되면 자동으로 포함됩니다.</p>')
-   +'<p class="note">위 고정지출(활성·기간 미종료·미지급, 지출일 D-3 ~ D-Day)은 리포트를 발행하면 원장님 포털의 [결재·이체 대기]에 D-3 / D-2 / D-1 / D-Day 라벨로 자동으로 넘어갑니다. 금액이 확정된 항목은 원장님이 [✓ 결제 완료]로 결제수단(💳 카드 / 🏦 계좌이체)을 선택해 처리할 수 있고, 결제하면 ERP 지출·고정지출 반영에 연결됩니다. 금액 0원(변동금액 미확정) 항목은 금액 확정 전까지 보고서 예정 목록에만 표시됩니다.</p>'
+   +'<p class="note">위 고정지출(활성·기간 미종료·미지급, 지출일 D-3 ~ D-Day)은 리포트를 발행하면 원장님 포털의 [결재·이체 대기]에 D-3 / D-2 / D-1 / D-Day 라벨로 자동으로 넘어갑니다. 금액이 확정된 항목은 원장님이 [✓ 결제 완료]로 결제수단(💳 카드 / 🏦 계좌이체)을 선택해 처리할 수 있고, 결제하면 ERP 지출·고정지출 반영에 연결됩니다. 금액 0원(변동금액 미확정) 항목은 금액 확정 전까지 보고서 예정 목록에만 표시됩니다. 🔄 자동이체·자동결제 항목은 원장님 승인 없이 결제일이 되면 자동으로 지급완료(지출 반영)되고, 포털에는 결제예정 → 지급완료(자동결제)로 표시됩니다.</p>'
    +'<div class="sec-h" style="margin-top:11px"><b>📉 미정산 OT 현황</b><span class="cnt">'+esc(otp.label)+' · '+esc(otp.rangeLabel)+'</span></div>'
    +'<p class="note" style="margin-top:4px">'+esc(otp.basisNote)+' 총 적립 <b>+'+num(otp.total.accrued,2)+'h</b> · 총 사용 <b>−'+num(otp.total.used,2)+'h</b> · 미정산 잔여 <b>'+(otp.total.left<0?'−':'+')+num(Math.abs(otp.total.left),2)+'h</b> · '+otp.total.staffCnt+'명</p>'
    +'<p class="note">발행하면 이 기간의 매출·결제수단·에이전시·주요 시술·지출·재료원가·순이익·거래처 미지급금·근태/식대 요약과 결재 대기·발주 필요 품목이 원장님 포털에 실시간으로 표시됩니다.</p>'
@@ -16019,6 +16123,7 @@ function buildPortalActions(type,per){
      금액 0원(변동금액 미확정)은 이체 요청을 만들지 않고 보고서(fixedDue)에만 예정으로 남긴다. */
   var fixRd=todayStr();
   fixedReportItems().forEach(function(x){
+    if(x.autoPay)return; /* 🔄 자동이체·자동결제는 원장님 승인 불필요 — 결재·이체 승인 요청을 만들지 않는다 */
     if(!(x.amount>0))return;
     var bi=fixedBankInfo(x.memo);
     list.push({id:code+':transfer:fix:'+x.id+':'+x.dueMonth,clinic_code:code,action_type:'transfer',report_date:fixRd,
@@ -16067,6 +16172,15 @@ function publishReport(type){
       var stamp=new Date().toISOString();
       sbRest('PATCH','meppers_portal_actions?id=eq.'+encodeURIComponent(x.id),
         {status:'done',completed_at:stamp,erp_synced:true,director_comment:x.director_comment||'ERP에서 지급 완료 처리됨',updated_at:stamp},'return=minimal').catch(function(){});
+    });
+    /* 🔄 자동이체·자동결제로 바뀐 고정지출의 남아 있던 대기(pending) 이체 요청은 삭제 — 원장님 승인 불필요 */
+    (existing||[]).forEach(function(x){
+      if(!x||String(x.status||'')!=='pending'||!isFixedActionRow(x))return;
+      var fi=fixedInfoOf(x)||{};
+      var rm=fi.remId?remById(fi.remId):null;
+      if(!rm||!remAutoPay(rm))return;
+      sbRest('DELETE','meppers_portal_actions?id=eq.'+encodeURIComponent(x.id)+'&status=eq.pending',null,'return=minimal').catch(function(){});
+      portalReview.rows=(portalReview.rows||[]).filter(function(y){return !y||y.id!==x.id;});
     });
     return sbRest('POST','meppers_reports?on_conflict=id',[row],'resolution=merge-duplicates,return=representation').then(function(){
       if(!acts.length)return null;
@@ -16379,6 +16493,15 @@ function portalSyncDone(manual){
       var oi=row.order_info||{};var mc=String(oi.code||portalItemId(row));
       var mm=itemOf(mc);
       if(mm&&!portalOrderNeedClean(mm))return;
+      sbRest('DELETE','meppers_portal_actions?id=eq.'+encodeURIComponent(row.id)+'&status=eq.pending',null,'return=minimal').catch(function(){});
+      portalReview.rows=(portalReview.rows||[]).filter(function(x){return !x||x.id!==row.id;});
+    });
+    /* 🔄 자동이체·자동결제 고정지출의 남아 있던 대기 이체 요청은 삭제(원장님 승인 불필요) */
+    (allRows||[]).forEach(function(row){
+      if(!row||String(row.status||'')!=='pending'||!isFixedActionRow(row))return;
+      var fi=fixedInfoOf(row)||{};
+      var rm=fi.remId?remById(fi.remId):null;
+      if(!rm||!remAutoPay(rm))return;
       sbRest('DELETE','meppers_portal_actions?id=eq.'+encodeURIComponent(row.id)+'&status=eq.pending',null,'return=minimal').catch(function(){});
       portalReview.rows=(portalReview.rows||[]).filter(function(x){return !x||x.id!==row.id;});
     });
@@ -16917,7 +17040,7 @@ function poGoIn(code){
   matInOpen(code);
 }
 function remNew(){
-  view.rem={open:true,id:'',title:'',dayOfMonth:'',amount:0,variable:false,category:'고정지출',warnDays:'5',pay:'계좌이체',memo:'',endDate:''};
+  view.rem={open:true,id:'',title:'',dayOfMonth:'',amount:0,variable:false,autoPay:false,category:'고정지출',warnDays:'5',pay:'계좌이체',memo:'',endDate:''};
   view.pending=null;
   renderBell();
   var el=document.getElementById('remTitle');
@@ -16928,13 +17051,13 @@ function remEdit(id){
   (db.reminders||[]).forEach(function(x){if(x.id===id)r=x;});
   if(!r)return;
   view.rem={open:true,id:r.id,title:r.title,dayOfMonth:String(r.dayOfMonth),amount:Number(r.amount)||0,
-    variable:!!r.variable,category:r.category,warnDays:String(r.warnDays),pay:PAYS.indexOf(r.pay)>=0?r.pay:'계좌이체',
+    variable:!!r.variable,autoPay:!!r.autoPay,category:r.category,warnDays:String(r.warnDays),pay:PAYS.indexOf(r.pay)>=0?r.pay:'계좌이체',
     memo:String(r.memo||''),endDate:String(r.endDate||'')};
   view.pending=null;
   renderBell();
 }
 function remCancel(){
-  view.rem={open:false,id:'',title:'',dayOfMonth:'25',amount:0,variable:false,category:'고정지출',warnDays:'5',pay:'계좌이체',memo:'',endDate:''};
+  view.rem={open:false,id:'',title:'',dayOfMonth:'25',amount:0,variable:false,autoPay:false,category:'고정지출',warnDays:'5',pay:'계좌이체',memo:'',endDate:''};
   renderBell();
 }
 function remSave(){
@@ -16954,12 +17077,13 @@ function remSave(){
   if(isNaN(wd)||wd<0)wd=5;
   var rec={title:title,dayOfMonth:day,amount:Math.max(0,Math.round(Number(f.amount)||0)),
     category:REM_CATS.indexOf(f.category)>=0?f.category:'기타',warnDays:clamp(Math.round(wd),0,31),
-    pay:PAYS.indexOf(f.pay)>=0?f.pay:'계좌이체',memo:String(f.memo||'').trim(),endDate:ed,variable:!!f.variable};
+    pay:PAYS.indexOf(f.pay)>=0?f.pay:'계좌이체',memo:String(f.memo||'').trim(),endDate:ed,variable:!!f.variable,autoPay:!!f.autoPay};
   var target=null;
   (db.reminders||[]).forEach(function(x){if(x.id===f.id)target=x;});
   if(target){
     target.title=rec.title;target.dayOfMonth=rec.dayOfMonth;target.amount=rec.amount;
     target.category=rec.category;target.warnDays=rec.warnDays;target.variable=rec.variable;
+    target.autoPay=rec.autoPay;
     target.pay=rec.pay;target.memo=rec.memo;target.endDate=rec.endDate;
   }else{
     rec.id='RM'+uid();
@@ -23142,7 +23266,9 @@ function onChange(e){
   if(id==='fixPay'){view.fix.pay=t.value;return;}
   if(id==='fixEnd'){view.fix.endDate=t.value;return;}
   if(id==='fixVariable'){view.fix.variable=!!t.checked;return;}
+  if(id==='fixAutoPay'){view.fix.autoPay=!!t.checked;return;}
   if(id==='remVariable'){view.rem.variable=!!t.checked;return;}
+  if(id==='remAutoPay'){view.rem.autoPay=!!t.checked;return;}
   if(id==='fixConfDate'){if(view.fixConf){view.fixConf.date=t.value;view.fixConf.err='';}return;}
   if(id==='attOtMon'){view.attMon=t.value;render();return;}
   if(id==='attStaff'){view.att.add.staffId=t.value;render();return;}
