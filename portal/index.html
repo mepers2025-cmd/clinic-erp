@@ -426,6 +426,38 @@ body.auth-locked .wrap,body.auth-locked .panel,body.auth-locked .overlay,body.au
 .st-fchip:active{transform:scale(.97)}
 .st-fchip.is-on{background:var(--key);color:var(--on-key)}
 .st-fchip .n{font-size:11.5px;font-weight:700;opacity:.72}
+
+/* ---------- 📦 현재고 물품별 사용내역 상세보기 (날짜필터 · 10건 · 더보기) (2026-12-24) ---------- */
+button.st-row{width:100%;text-align:left;align-items:baseline}
+.st-row.is-open{background:var(--fill);border-radius:12px;padding-left:8px;padding-right:8px}
+.st-row .st-caret{display:inline-block;margin-left:4px;font-size:11px;color:var(--quiet);font-weight:700}
+.st-det{margin:-2px 0 12px;padding:10px 10px 10px;border-radius:14px;background:var(--card);border:1px solid var(--fill)}
+.st-det-sum{display:flex;align-items:baseline;justify-content:space-between;gap:6px 10px;flex-wrap:wrap;padding:2px 2px 8px}
+.st-det-sum .st-det-cnt{font-size:13.5px;font-weight:700}
+.st-det-sum .st-det-cnt small{font-size:11.5px;font-weight:600;color:var(--quiet)}
+.st-det-sum .st-det-tot{font-size:12.5px;color:var(--quiet)}
+.st-det-sum .st-det-tot b{color:var(--text);font-weight:700}
+.st-det-dates{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:0 0 6px}
+.st-det-dates label{display:flex;align-items:center;gap:5px;flex:1 1 130px;min-width:0;padding:0 9px;min-height:40px;border-radius:10px;background:var(--fill);font-size:12px;font-weight:700;color:var(--quiet)}
+.st-det-dates input{flex:1;min-width:0;border:0;background:transparent;font:inherit;font-size:13px;font-weight:600;color:var(--text);outline:none;min-height:38px;padding:0}
+.st-det-dates .st-det-tilde{color:var(--quiet);font-size:12px}
+.st-det-quick{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 8px}
+.st-det-quick button{min-height:36px;padding:0 11px;border-radius:999px;background:var(--fill);font-size:12.5px;font-weight:700;color:var(--text);transition:transform .12s ease-out}
+.st-det-quick button:active{transform:scale(.97)}
+.st-det-quick button.is-on{background:var(--key);color:var(--on-key)}
+.st-det-quick button.st-det-reset{color:var(--quiet)}
+.st-det-quick button.st-det-reset:active{transform:scale(.97)}
+.st-rec{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-top:6px;padding:8px 10px;border-radius:12px;background:var(--fill)}
+.st-rec .lr-main{min-width:0}
+.st-rec .st-rec-d{font-size:13px;font-weight:700;display:inline-flex;align-items:center;gap:5px;flex-wrap:wrap}
+.st-rec .st-rec-d small{font-size:11.5px;font-weight:600;color:var(--quiet)}
+.st-rec .lr-sub{display:block;margin-top:2px;font-size:12px;line-height:1.45;color:var(--quiet)}
+.st-rec .lr-side{flex:0 0 auto;text-align:right}
+.st-rec .lr-amt{font-size:13px;font-weight:700}
+.st-rec .lr-mini{display:block;margin-top:1px;font-size:11.5px;color:var(--quiet)}
+.st-det-more{display:block;width:100%;min-height:42px;margin-top:8px;border-radius:12px;background:var(--fill);font-size:13.5px;font-weight:700;color:var(--text);transition:transform .12s ease-out}
+.st-det-more:active{transform:scale(.98)}
+.st-det-empty{margin:4px 2px 2px;font-size:12.5px;color:var(--quiet)}
 </style>
 </head>
 <body class="auth-locked">
@@ -1680,7 +1712,13 @@ var state = {
   stockQ: '',
   stockFilter: 'all',
   usageMore: false,
-  usageQ: ''
+  usageQ: '',
+  /* 📦 물품별 사용내역 상세보기 — 펼친 품목 key · 날짜 필터 · 최근 10건부터 더보기 */
+  stockDetail: '',
+  stockDetailFrom: '',
+  stockDetailTo: '',
+  stockDetailQuick: 'all',
+  stockDetailLimit: 10
 };
 
 /* ---------- fragments ---------- */
@@ -2066,14 +2104,14 @@ function normStockUsage(us){
     var gm = g.manual || [];
     for (j = 0; j < gm.length; j++) {
       var m = gm[j] || {};
-      man.push({date: m.date || '', qtyText: m.qtyText || '', cost: Number(m.cost) || 0, note: m.note || ''});
+      man.push({date: m.date || '', units: Number(m.units) || 0, qtyText: m.qtyText || '', cost: Number(m.cost) || 0, note: m.note || ''});
     }
     var gd = g.dispose || [];
     for (j = 0; j < gd.length; j++) {
       var d = gd[j] || {};
-      dis.push({date: d.date || '', qtyText: d.qtyText || '', cost: Number(d.cost) || 0, note: d.note || '', reason: d.reason || ''});
+      dis.push({date: d.date || '', units: Number(d.units) || 0, qtyText: d.qtyText || '', cost: Number(d.cost) || 0, note: d.note || '', reason: d.reason || ''});
     }
-    items.push({code: g.code || '', name: g.name || '', cat: g.cat || '', unit: g.unit || '',
+    items.push({code: g.code || '', name: g.name || '', cat: g.cat || '', unit: g.unit || '', buy: g.buy || '', cap: Number(g.cap) || 0,
       totalUnits: Number(g.totalUnits) || 0, totalText: g.totalText || '', totalCost: Number(g.totalCost) || 0,
       patientCount: Number(g.patientCount) || 0, recordCount: recs.length, records: recs, manual: man, dispose: dis});
   }
@@ -2102,6 +2140,162 @@ function stockFiltered(st){
     return (String(x.name) + ' ' + String(x.cat) + ' ' + String(x.code)).toLowerCase().indexOf(q) >= 0;
   });
 }
+var STOCK_DETAIL_LIMIT = 10;
+/* ---------- 📦 물품별 사용내역 상세보기 ----------
+   발행된 일간·주간·월간 리포트의 stockUsage 에서 해당 품목(code 또는 name 일치)의
+   환자 시술(records)·수동 출고(manual)·폐기(dispose)를 모아 중복 제거 후 최신 날짜 순으로 보여준다. */
+function stockDetailKey(x){ return String((x && (x.code || x.name)) || ''); }
+function stockUsageGroupMatch(g, x){
+  var gc = String((g && g.code) || ''), xc = String((x && x.code) || '');
+  var gn = String((g && g.name) || ''), xn = String((x && x.name) || '');
+  if (gc && xc) return gc === xc || (xn !== '' && gn === xn);
+  return xn !== '' && gn === xn;
+}
+function stockUsageAllReports(){
+  var out = [], lists = [DATA.daily, DATA.weekly, DATA.monthly], i, j;
+  for (i = 0; i < lists.length; i++){
+    var arr = lists[i] || [];
+    for (j = 0; j < arr.length; j++){
+      var us = arr[j] && arr[j].stockUsage;
+      if (us && us.items && us.items.length) out.push(us);
+    }
+  }
+  return out;
+}
+function stockDetailRows(x){
+  var reps = stockUsageAllReports(), seen = {}, rows = [], i, j, k, g, us, r, m, d;
+  function push(row, dkey){
+    var ex = seen[dkey];
+    if (ex){
+      /* 같은 사용 건이 어떤 리포트에서는 수납 대기(pending), 다른 리포트에서는 매출 확정(sale) → 확정 유지 */
+      if (ex.kind === 'pending' && row.kind === 'sale'){ ex.kind = 'sale'; if (row.extra) ex.extra = true; }
+      return;
+    }
+    seen[dkey] = row; rows.push(row);
+  }
+  function num(v){ return String(Math.round((Number(v) || 0) * 10000) / 10000); }
+  for (i = 0; i < reps.length; i++){
+    us = reps[i];
+    for (j = 0; j < us.items.length; j++){
+      g = us.items[j];
+      if (!stockUsageGroupMatch(g, x)) continue;
+      var recs = g.records || [], man = g.manual || [], dis = g.dispose || [];
+      for (k = 0; k < recs.length; k++){
+        r = recs[k] || {};
+        var rd = String(r.date || ''), ru = Number(r.units) || 0, rc = Number(r.cost) || 0;
+        push({kind: (r.kind === 'pending' ? 'pending' : 'sale'), date: rd, patient: String(r.patient || ''), chart: String(r.chart || ''),
+          proc: String(r.proc || ''), units: ru, qtyText: String(r.qtyText || ''), cost: rc, extra: !!r.extra},
+          ['sale', rd, r.patient || '', r.chart || '', r.proc || '', num(ru), num(rc)].join('|'));
+      }
+      for (k = 0; k < man.length; k++){
+        m = man[k] || {};
+        var mu = Number(m.units) || 0, mc = Number(m.cost) || 0;
+        push({kind: 'manual', date: String(m.date || ''), note: String(m.note || ''), units: mu, qtyText: String(m.qtyText || ''), cost: mc},
+          ['manual', m.date || '', m.note || '', num(mu), m.qtyText || '', num(mc)].join('|'));
+      }
+      for (k = 0; k < dis.length; k++){
+        d = dis[k] || {};
+        var du = Number(d.units) || 0, dc = Number(d.cost) || 0;
+        push({kind: 'dispose', date: String(d.date || ''), reason: String(d.reason || ''), note: String(d.note || ''), units: du, qtyText: String(d.qtyText || ''), cost: dc},
+          ['dispose', d.date || '', d.reason || '', d.note || '', num(du), d.qtyText || '', num(dc)].join('|'));
+      }
+    }
+  }
+  var ord = {sale: 0, pending: 0, manual: 1, dispose: 2};
+  rows.sort(function(a, b){
+    if (a.date !== b.date) return a.date < b.date ? 1 : -1;
+    if (ord[a.kind] !== ord[b.kind]) return ord[a.kind] - ord[b.kind];
+    var sa = [a.patient || '', a.chart || '', a.proc || '', a.reason || '', a.note || '', a.kind, a.units, a.cost].join('|');
+    var sb = [b.patient || '', b.chart || '', b.proc || '', b.reason || '', b.note || '', b.kind, b.units, b.cost].join('|');
+    return sa < sb ? -1 : (sa > sb ? 1 : 0);
+  });
+  return rows;
+}
+function stockDetailChipRange(v){
+  var t = todayISO(), d = parseISO(t);
+  if (v === '7d'){ d.setDate(d.getDate() - 6); return { from: isoOf(d), to: t }; }
+  if (v === '30d'){ d.setDate(d.getDate() - 29); return { from: isoOf(d), to: t }; }
+  if (v === 'month'){ return { from: t.slice(0, 7) + '-01', to: t }; }
+  return { from: '', to: '' };
+}
+function stockDetailFiltered(rows){
+  var f = String(state.stockDetailFrom || ''), t = String(state.stockDetailTo || '');
+  if (!f && !t) return rows.slice();
+  return rows.filter(function(r){
+    if (!r.date) return false;
+    if (f && r.date < f) return false;
+    if (t && r.date > t) return false;
+    return true;
+  });
+}
+function stockDetailQtyText(x, units){
+  var u = Math.round((Number(units) || 0) * 100) / 100;
+  var cap = Number(x && x.cap) || 1, buy = String((x && x.buy) || ''), unit = String((x && x.unit) || '');
+  if (!(u > 0)) return '-';
+  if (cap > 1 && buy && buy !== unit) return fmtQty(u) + unit + ' (' + fmtQty(u / cap) + buy + ')';
+  return fmtQty(u) + unit;
+}
+function stockDetailRecHTML(r, x){
+  var qty = r.qtyText || stockDetailQtyText(x, r.units);
+  var h = '<div class="st-rec"><div class="lr-main">';
+  if (r.kind === 'sale' || r.kind === 'pending'){
+    h += '<span class="st-rec-d">' + (esc(r.patient) || '환자') +
+         (r.chart ? ' <small>차트 ' + esc(r.chart) + '</small>' : '') +
+         (r.kind === 'pending' ? ' ' + tagHTML('b-amber', '수납 대기') : '') +
+         (r.extra ? ' ' + tagHTML('b-quiet', '추가 소모품') : '') + '</span>' +
+         '<span class="lr-sub">' + esc(r.date) + (r.proc ? ' · ' + esc(r.proc) : '') + '</span>';
+  } else if (r.kind === 'manual'){
+    h += '<span class="st-rec-d">' + tagHTML('b-quiet', '수동 출고') + '</span>' +
+         '<span class="lr-sub">' + esc(r.date) + (r.note ? ' · ' + esc(r.note) : '') + '</span>';
+  } else {
+    h += '<span class="st-rec-d">' + tagHTML('b-red', '폐기') + '</span>' +
+         '<span class="lr-sub">' + esc(r.date) + (r.reason ? ' · ' + esc(r.reason) : '') + (r.note ? ' · ' + esc(r.note) : '') + '</span>';
+  }
+  h += '</div><div class="lr-side"><span class="lr-amt">' + esc(qty) + '</span><span class="lr-mini">' + won(r.cost) + '</span></div></div>';
+  return h;
+}
+function stockDetailHTML(x){
+  var key = stockDetailKey(x);
+  if (!state.stockDetail || state.stockDetail !== key) return '';
+  var all = stockDetailRows(x);
+  var rows = stockDetailFiltered(all);
+  var limit = Number(state.stockDetailLimit) || STOCK_DETAIL_LIMIT;
+  var shown = rows.slice(0, limit);
+  var cnt = {sale: 0, pending: 0, manual: 0, dispose: 0}, units = 0, cost = 0, i;
+  for (i = 0; i < rows.length; i++){
+    cnt[rows[i].kind] = (cnt[rows[i].kind] || 0) + 1;
+    units += Number(rows[i].units) || 0;
+    cost += Number(rows[i].cost) || 0;
+  }
+  var curQ = state.stockDetailQuick || '';
+  var h = '<div class="st-det" id="stockDetail" role="region" aria-label="' + esc(x.name) + ' 사용내역 상세">';
+  h += '<div class="st-det-sum"><span class="st-det-cnt">사용내역 ' + rows.length + '건' +
+       (cnt.pending ? ' <small>(수납 대기 ' + cnt.pending + '건 포함)</small>' : '') + '</span>' +
+       '<span class="st-det-tot">합계 수량 <b>' + esc(stockDetailQtyText(x, units)) + '</b> · 원가 <b>' + won(cost) + '</b></span></div>';
+  h += '<div class="st-det-dates">' +
+       '<label><span>시작일</span><input type="date" data-stock-dfrom="1" value="' + esc(state.stockDetailFrom || '') + '" aria-label="사용내역 시작일"></label>' +
+       '<span class="st-det-tilde">~</span>' +
+       '<label><span>종료일</span><input type="date" data-stock-dto="1" value="' + esc(state.stockDetailTo || '') + '" aria-label="사용내역 종료일"></label></div>';
+  var chips = [['all', '전체'], ['7d', '최근 7일'], ['30d', '최근 30일'], ['month', '이번 달']];
+  h += '<div class="st-det-quick" role="group" aria-label="사용내역 기간 빠른 선택">';
+  for (i = 0; i < chips.length; i++){
+    var on = curQ === chips[i][0];
+    h += '<button type="button"' + (on ? ' class="is-on"' : '') + ' data-act="stockDetailQuick" data-v="' + chips[i][0] + '" aria-pressed="' + (on ? 'true' : 'false') + '">' + chips[i][1] + '</button>';
+  }
+  h += '<button type="button" class="st-det-reset" data-act="stockDetailReset">초기화</button></div>';
+  if (!rows.length){
+    h += '<p class="st-det-empty">' + (all.length ? '선택한 기간에 사용 내역이 없습니다.' : '발행된 리포트에 이 품목의 사용 내역이 없습니다.') + '</p>';
+  } else {
+    for (i = 0; i < shown.length; i++) h += stockDetailRecHTML(shown[i], x);
+    if (rows.length > shown.length){
+      h += '<button class="st-det-more" type="button" data-act="stockDetailMore">더보기 (+' + (rows.length - shown.length) + '건)</button>';
+    } else if (rows.length > STOCK_DETAIL_LIMIT){
+      h += '<p class="st-det-empty">전체 ' + rows.length + '건을 모두 표시했습니다.</p>';
+    }
+  }
+  h += '</div>';
+  return h;
+}
 function stockListHTML(st){
   st = st || {items: []};
   var list = stockFiltered(st);
@@ -2111,14 +2305,18 @@ function stockListHTML(st){
   h += '<div class="list">';
   for (i = 0; i < show.length; i++) {
     var x = show[i];
+    var key = stockDetailKey(x);
+    var open = !!state.stockDetail && state.stockDetail === key;
     var sub = [];
     if (x.cat) sub.push(esc(x.cat));
     sub.push('현재고 ' + esc(x.qtyText || '-'));
     sub.push(x.safe > 0 ? ('안전재고 ' + esc(x.safeText || '')) : '안전재고 미설정');
-    h += '<div class="lrow st-row"><div class="lr-main"><span class="lr-name">' + esc(x.name) + ' ' + stockStatusTag(x.status) + '</span>' +
-         '<span class="lr-sub">' + sub.join(' · ') + '</span></div>' +
-         '<div class="lr-side"><span class="lr-amt">' + won(x.value) + '</span>' +
-         '<span class="lr-mini">' + (x.usedUnits > 0 ? ('기간 사용 ' + esc(x.usedText)) : '재고자산') + '</span></div></div>';
+    h += '<button type="button" class="lrow st-row' + (open ? ' is-open' : '') + '" data-act="stockDetail" data-key="' + esc(key) + '" aria-expanded="' + (open ? 'true' : 'false') + '">' +
+         '<span class="lr-main"><span class="lr-name">' + esc(x.name) + ' ' + stockStatusTag(x.status) + '</span>' +
+         '<span class="lr-sub">' + sub.join(' · ') + '</span></span>' +
+         '<span class="lr-side"><span class="lr-amt">' + won(x.value) + '</span>' +
+         '<span class="lr-mini">' + (x.usedUnits > 0 ? ('기간 사용 ' + esc(x.usedText)) : '재고자산') + '<span class="st-caret">' + (open ? '▾' : '▸') + '</span></span></span></button>';
+    if (open) h += stockDetailHTML(x);
   }
   h += '</div>';
   if (list.length > STOCK_LIST_LIMIT) {
@@ -3314,6 +3512,31 @@ function handleAct(act, el){
   if (act === 'goPendingReq') { gotoPendingReq(); return; }
   if (act === 'stockFilter') { var fv = el.getAttribute('data-v'); if (['all','need','zero','low','ok'].indexOf(fv) >= 0) { state.stockFilter = fv; state.stockMore = false; renderAll(); } return; }
   if (act === 'stockMore') { state.stockMore = !state.stockMore; renderAll(); return; }
+  if (act === 'stockDetail') {
+    var dk = String(el.getAttribute('data-key') || '');
+    if (!dk) return;
+    if (state.stockDetail === dk) {
+      state.stockDetail = '';
+    } else {
+      state.stockDetail = dk; state.stockDetailFrom = ''; state.stockDetailTo = ''; state.stockDetailQuick = 'all'; state.stockDetailLimit = STOCK_DETAIL_LIMIT;
+    }
+    renderAll(); return;
+  }
+  if (act === 'stockDetailQuick') {
+    var qv = String(el.getAttribute('data-v') || 'all');
+    if (['all', '7d', '30d', 'month'].indexOf(qv) < 0) qv = 'all';
+    var qr = stockDetailChipRange(qv);
+    state.stockDetailQuick = qv; state.stockDetailFrom = qr.from; state.stockDetailTo = qr.to; state.stockDetailLimit = STOCK_DETAIL_LIMIT;
+    renderAll(); return;
+  }
+  if (act === 'stockDetailMore') {
+    state.stockDetailLimit = (Number(state.stockDetailLimit) || STOCK_DETAIL_LIMIT) + STOCK_DETAIL_LIMIT;
+    renderAll(); return;
+  }
+  if (act === 'stockDetailReset') {
+    state.stockDetailFrom = ''; state.stockDetailTo = ''; state.stockDetailQuick = 'all'; state.stockDetailLimit = STOCK_DETAIL_LIMIT;
+    renderAll(); return;
+  }
   if (act === 'usageMore') { state.usageMore = !state.usageMore; renderAll(); return; }
   if (act === 'saveOrderComment') {
     var ta2 = document.getElementById('ocmt-' + code);
@@ -3369,6 +3592,12 @@ function onInput(e){
 function onChange(e){
   var el = e && e.target;
   if (!el || !el.getAttribute) return;
+  if (el.getAttribute('data-stock-dfrom')) {
+    state.stockDetailFrom = String(el.value || ''); state.stockDetailQuick = ''; state.stockDetailLimit = STOCK_DETAIL_LIMIT; renderAll(); return;
+  }
+  if (el.getAttribute('data-stock-dto')) {
+    state.stockDetailTo = String(el.value || ''); state.stockDetailQuick = ''; state.stockDetailLimit = STOCK_DETAIL_LIMIT; renderAll(); return;
+  }
   if (el.getAttribute('data-daily-pick')) selectDaily(String(el.value || ''));
   else if (el.getAttribute('data-week-pick')) selectWeekDate(String(el.value || ''));
   else if (el.getAttribute('data-month-pick')) selectMonthYM(String(el.value || ''));
@@ -4224,6 +4453,9 @@ function boot(){
     hrViewHTML: hrViewHTML,
     stockTabHTML: stockTabHTML,
     latestStockSnapshot: latestStockSnapshot,
+    stockDetailRows: stockDetailRows,
+    stockDetailFiltered: stockDetailFiltered,
+    stockDetailHTML: stockDetailHTML,
     transferCopyText: transferCopyText,
     ordersTabHTML: ordersTabHTML,
     togglePanel: togglePanel,
