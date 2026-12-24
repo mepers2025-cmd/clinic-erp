@@ -23567,6 +23567,8 @@ function demoServerResetGo(){
   view.demoServerResetBusy=true;renderSettings();
   var code=DEMO_CLINIC_CODE,nowIso=new Date().toISOString();
   loadDemoState();
+  /* 🔄 자동이체·자동결제 고정지출(납부일 도래)까지 반영한 '첫 화면 그대로' 상태로 리셋 — 리포트 숫자도 이 상태 기준 */
+  try{autoPayRun(today());}catch(e){}
   var reqRows=demoSampleRequestRows(code);
   db.requests=reqRows.map(reqFromRow);
   var bundle;
