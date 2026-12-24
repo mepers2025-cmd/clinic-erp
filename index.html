@@ -13657,7 +13657,7 @@ function paneVendors(){
   }
   var r=vRange(),sum=vSumIn(r),open=vTotalOpen();
   return '<section class="pane">'
-   +'<div class="pane-head"><div><h2>🏦 거래처·대금</h2><p class="hint">거래처별로 매입(외상)과 결제를 한 원장에 기록합니다. 원가·재고에서 입고할 때 거래처를 고르면 매입이 자동으로 쌓이고, 결제하면 남은 대금이 줄어듭니다.</p></div></div>'
+   +'<div class="pane-head"><div><h2>🏦 거래처·대금</h2><p class="hint">거래처별로 매입(외상)과 결제를 한 원장에 기록합니다. 재고 관리에서 입고할 때 거래처를 고르면 매입이 자동으로 쌓이고, 결제하면 남은 대금이 줄어듭니다.</p></div></div>'
    +(db.vendors.length?'':emptyGuideHTML('vendors'))
    +vFilterCard(r,sum,open)
    +poMgrCard()
@@ -14249,7 +14249,7 @@ function vStockBlock(){
      +'<button class="x" type="button" data-act="vtxItemClear" aria-label="선택한 품목 해제">✕</button></div>';
   }
   if(!db.materials.length){
-    return h+'<p class="note span2">등록된 품목이 없습니다. 원가·재고에서 품목을 먼저 만들어 주세요. 품목 없이 금액만으로도 매입 저장은 됩니다.</p></div></div>';
+    return h+'<p class="note span2">등록된 품목이 없습니다. 재고 관리에서 품목을 먼저 만들어 주세요. 품목 없이 금액만으로도 매입 저장은 됩니다.</p></div></div>';
   }
   if(on&&m&&matNoStock(m)){
     h+='<div class="po-hint span2">이 품목은 <b>재고 미관리</b> 품목이라 재고 입고에 적용할 수 없습니다 — 품목의 재고 관리를 켜거나, 스위치를 끄고 매입만 기록해 주세요.</div>';
@@ -14342,7 +14342,7 @@ function vendorManageCard(){
    +'</div>'
    +'<button class="btn-teal" type="button" data-act="addVendor" style="margin-top:9px;width:100%">거래처 추가</button>'
    +'<p class="err" id="vErr"></p>'
-   +'<p class="note">거래처를 지우면 그 거래처의 매입·결제 기록도 함께 지워집니다. 입고와 연결된 기록은 원가·재고 화면에서 입고를 취소할 때 정리됩니다.</p>'
+   +'<p class="note">거래처를 지우면 그 거래처의 매입·결제 기록도 함께 지워집니다. 입고와 연결된 기록은 재고 관리 화면에서 입고를 취소할 때 정리됩니다.</p>'
    +'</div>';
 }
 function setVendPeriod(p){
