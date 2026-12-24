@@ -1884,7 +1884,10 @@ function portalPayNorm(pay){
 var PROC_TOP_OPEN_DATE = '2027-01-01';
 var MONTHLY_OPEN_YM = '2027-01';
 var MONTHLY_HOLD_YM = '2026-12';
+/* 🧪 서버 저장형 데모 병원(demo_testclinic) 로그인 시에만 2027-01 오픈 게이트를 데모처럼 해제 — 실운영(diar 등)은 그대로 */
+function isDemoClinicServer(){ return String(LIVE.clinic || '') === 'demo_testclinic'; }
 function procTopGateOpen(endDate){
+  if (isDemoClinicServer()) return true; /* 🧪 테스트클리닉 서버 데모도 동일 */
   if (PDEMO) return true; /* 🧪 데모: 날짜 게이트 없이 TOP 카드 바로 표시 (실운영 게이트는 그대로) */
   var e = String(endDate || '').slice(0, 10);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(e)) return true;
@@ -1902,7 +1905,7 @@ function marginTopPendingHTML(title){
     + '<div class="notice" style="margin-top:4px"><span class="n-d">업데이트 준비 중입니다 (2027년 1월부터 제공)</span></div>'
     + '</section>';
 }
-function monthlyGatePendingYM(ym){ if (PDEMO) return false; return String(ym || '') === MONTHLY_HOLD_YM; }
+function monthlyGatePendingYM(ym){ if (isDemoClinicServer()) return false; if (PDEMO) return false; return String(ym || '') === MONTHLY_HOLD_YM; }
 function monthlyPendingHTML(ym, pvm){
   var h = '<section class="card" id="monthlyPending">'
     + '<div class="card-h"><h2>월간 보고서 · ' + esc(ymLabel(ym)) + '</h2><span class="cnt">업데이트 준비 중</span></div>'
@@ -3148,7 +3151,7 @@ function applyLive(reports, actions, requests){
     addArc(p.requests); addArc(p.requestsPending);
     if (rt === 'daily') daily.push(mapReportToDaily(rep));
     else if (rt === 'weekly') weekly.push(mapReportToWeekly(rep));
-    else if (rt === 'monthly'){ var mpk = String(rep.period_key || (p.range && p.range.start) || ''); if (!PDEMO && String(mpk).slice(0, 7) === MONTHLY_HOLD_YM) continue; monthly.push(mapReportToMonthly(rep)); }
+    else if (rt === 'monthly'){ var mpk = String(rep.period_key || (p.range && p.range.start) || ''); if (!PDEMO && !isDemoClinicServer() && String(mpk).slice(0, 7) === MONTHLY_HOLD_YM) continue; monthly.push(mapReportToMonthly(rep)); }
   }
   DATA.reqArchive = reqArc;
   /* 인사·근태 탭 자료 — 가장 최근(발행 시각 기준) 리포트의 payload.hr */

@@ -4688,6 +4688,7 @@ function renderSettings(){
   var mealOpts='<option value="급여포함"'+(s.mealMode==='급여포함'?' selected':'')+'>급여 포함 (별도 지급 없음)</option>'
    +'<option value="근무일"'+(s.mealMode!=='급여포함'?' selected':'')+'>근무일 기준 (반차일 제외)</option>';
   p.innerHTML='<div class="set-h set-page-h"><b>⚙️ 기본 설정</b><button class="x" type="button" data-act="settingsClose" aria-label="기본 설정 닫기">✕</button></div>'
+   +demoServerResetHTML()
    +geminiSettingsHTML()
    +setBasicHTML(s)
    +(Number(s.compLeaveMultiplier)===1?'<p class="warn-note" role="note">⚠️ 보상휴가 배율이 1.0배(1:1 대체)로 설정되어 있습니다. 근로기준법상 법정 기준은 1.5배 가산입니다. 직원 동의 등 별도 근거가 없다면 1.5배로 바꿔 주세요.</p>':'')
@@ -15241,7 +15242,7 @@ var READ_ACTS={demoReset:1,tab:1,period:1,salePeriod:1,expPeriod:1,salePrevDay:1
   vendFilter:1,vendMore:1,vendLess:1,vendQClear:1,vendMgMore:1,poFilter:1,poMore:1,poLess:1,poVendorPick:1,poItemPick:1,
   vendDetailOpen:1,vendBack:1,vdtPeriod:1,vdtType:1,vdtQClear:1,freeClose:1,
   leaveNegNo:1,undoDismiss:1};
-var ADMIN_ACTS={settings:1,settingsClose:1,resetAsk:1,resetYes:1,resetYes2:1,clearAllAsk:1,clearAllYes:1,clearAllFinal:1,
+var ADMIN_ACTS={settings:1,settingsClose:1,demoServerResetAsk:1,demoServerResetNo:1,demoServerResetGo:1,resetAsk:1,resetYes:1,resetYes2:1,clearAllAsk:1,clearAllYes:1,clearAllFinal:1,
   cloudSave:1,cloudSaveCancel:1,cloudLoad:1,publishReport:1,portalSync:1,checkGo:1,
   setEdit:1,setEditDone:1,hrMealEdit:1,hrMealDone:1,hrMealPick:1,hrCompEdit:1,hrCompDone:1,hrCompPick:1,autoStockEdit:1,autoStockDone:1,agEdit:1,agEditDone:1,agMove:1,staffEdit:1,staffEditDone:1,addAgency:1,openAgencies:1,
   apprDone:1,apprUndo:1,dangerToggle:1,undoDelete:1,undoOpenTrash:1,
@@ -22089,6 +22090,9 @@ function onClick(e){
     case 'hrvMore': view.hrvMore=!view.hrvMore; render(); break;
     case 'hrSub': view.hrSub=el.getAttribute('data-v')||'att'; render(); break;
     case 'stockPeriod': view.stockF.mode=el.getAttribute('data-v')||'today'; render(); break;
+    case 'demoServerResetAsk': demoServerResetAsk(true); break;
+    case 'demoServerResetNo': demoServerResetAsk(false); break;
+    case 'demoServerResetGo': demoServerResetGo(); break;
     case 'resetAsk': showReset(true); break;
     case 'resetNo': showReset(false); break;
     case 'resetYes': if(!isAdmin())break; view.resetStage2=true; showReset(true); break;
@@ -23481,6 +23485,122 @@ function demoReset(){
   render();
   try{toast('🧪 데모 데이터를 초기화했습니다','ok');}catch(e){}
   return true;
+}
+/* =========================================================================
+   🖥️ 서버 저장형 데모 병원(demo_testclinic) 전용 — 테스트클리닉 샘플 데이터 초기화
+   · clinic_id 가 demo_testclinic 인 관리자에게만 ⚙️ 설정 상단 버튼을 노출한다.
+   · 다른 병원(diar_10ad629c5ecffddb 등)에서는 절대 노출·실행되지 않는다.
+   · 서버의 demo_testclinic 행(장부·리포트·포털 승인요청·요청사항)만 초기 샘플로 되돌린다.
+   ========================================================================= */
+function isServerDemoClinic(){
+  try{ if(DEMO_MODE)return false; return String((AUTH.member&&AUTH.member.clinic_id)||'')===DEMO_CLINIC_CODE; }catch(e){return false;}
+}
+function demoServerResetAsk(b){
+  if(!isServerDemoClinic()||!isAdmin())return;
+  view.demoServerResetAsk=!!b;
+  if(!b)view.demoServerResetBusy=false;
+  renderSettings();
+}
+function demoServerResetHTML(){
+  if(!isServerDemoClinic()||!isAdmin())return '';
+  var busy=!!view.demoServerResetBusy;
+  var h='<div class="demo-reset-box" id="demoResetBox" style="margin:0 0 12px;padding:12px 14px;border:1px dashed var(--teal);border-radius:12px;background:var(--teal-soft)">'
+   +'<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:space-between">'
+   +'<span><b>🧪 테스트클리닉 데모 병원</b><br><small style="color:var(--sub)">'+esc(DEMO_CLINIC_CODE)+' · 시연 후 서버 데이터를 처음 샘플 상태로 되돌립니다 (관리자 전용)</small></span>'
+   +'<button class="mini" type="button" data-act="demoServerResetAsk" aria-label="테스트클리닉 샘플 데이터 초기화"'+(busy?' disabled':'')+'>🔄 테스트클리닉 샘플 데이터 초기화</button>'
+   +'</div>';
+  if(view.demoServerResetAsk){
+    h+='<div class="ask" role="alertdialog" aria-label="테스트클리닉 샘플 데이터 초기화 확인" style="margin-top:8px">'
+     +'<div><b>테스트클리닉 서버 데이터를 처음 샘플 상태로 초기화할까요?</b><span>시연 중 입력·수정한 장부와 리포트·이체/발주 요청·요청사항이 모두 지워지고 오늘 날짜 기준 처음 샘플로 돌아갑니다. 다른 병원 데이터는 건드리지 않습니다.</span></div>'
+     +'<div class="cb-a"><button class="btn-danger" type="button" data-act="demoServerResetGo"'+(busy?' disabled':'')+'>'+(busy?'초기화 중…':'초기화 실행')+'</button><button class="btn-line" type="button" data-act="demoServerResetNo"'+(busy?' disabled':'')+'>취소</button></div>'
+     +'</div>';
+  }
+  return h+'</div>';
+}
+function demoSampleRequestRows(code){
+  var now=Date.now(),nowIso=new Date(now).toISOString(),mail='demo-admin@diar-erp.com';
+  function dt(off){return iso(shift(today(),off));}
+  function ts(off){return new Date(now+off*86400000).toISOString();}
+  return [
+    {id:code+':req:DRQ-001',clinic_code:code,title:'주간 미팅 일정 조율 요청',content:'다음 주 화요일 오전 10시에 주간 경영 미팅을 진행하고자 합니다. 가능 여부를 알려 주세요.',category:'일반',author_name:'경영지원팀',author_email:mail,author_role:'담당자',author_id:null,req_date:dt(0),created_at:ts(0),status:'pending',decision_comment:'',decided_at:null,decided_by:'',updated_at:nowIso},
+    {id:code+':req:DRQ-002',clinic_code:code,title:'리프팅 장비 정기 점검 승인',content:'다음 주 장비 정기 점검을 위해 오전 시술 일정을 조정하고자 합니다.',category:'시술·비품',author_name:'경영지원팀',author_email:mail,author_role:'담당자',author_id:null,req_date:dt(-2),created_at:ts(-2),status:'approved',decision_comment:'오전에 진행해 주세요.',decided_at:ts(-1),decided_by:'원장님',updated_at:nowIso},
+    {id:code+':req:DRQ-003',clinic_code:code,title:'신규 소모품 거래처 견적 검토',content:'소모품 신규 거래처 견적서를 검토해 주세요.',category:'기타',author_name:'경영지원팀',author_email:mail,author_role:'담당자',author_id:null,req_date:dt(-1),created_at:ts(-1),status:'hold',decision_comment:'다음 주에 다시 보여 주세요.',decided_at:ts(0),decided_by:'원장님',updated_at:nowIso}
+  ];
+}
+function demoDailyPeriodFor(ds){
+  var d=parseISO(ds);
+  return {r:{start:ds,end:ds,fixed:0},periodKey:ds,title:ds+' ('+WD[d.getDay()]+') 일간 리포트'};
+}
+function demoPeriodFor(type){
+  var t=today(),ts=iso(t);
+  if(type==='daily')return demoDailyPeriodFor(ts);
+  if(type==='weekly'){
+    var wd=(t.getDay()+6)%7,st=iso(shift(t,-wd));
+    return {r:{start:st,end:ts,fixed:0},periodKey:st,title:labelMD(parseISO(st))+'~'+labelMD(t)+' 주간 리포트'};
+  }
+  var ym=ts.slice(0,7),mStart=ym+'-01',ys=iso(shift(t,-1)),mEnd=(ys<mStart)?ts:ys,d1=parseISO(mStart);
+  return {r:{start:mStart,end:mEnd,fixed:0},periodKey:ym,title:d1.getFullYear()+'년 '+(d1.getMonth()+1)+'월 월간 리포트'};
+}
+/* 현재 db(테스트클리닉 샘플)에서 서버에 저장할 초기 번들(장부·리포트 5건·포털 승인요청·요청사항 3건)을 만든다 */
+function demoSeedBundle(){
+  var code=DEMO_CLINIC_CODE,hosp=(db.settings&&db.settings.hospital)||DEMO_HOSPITAL,nowMs=Date.now();
+  var st={};KEYS.forEach(function(k){st[k]=clone(db[k]);});
+  var reports=[];
+  function addRep(type,per,offMin){
+    var payload=buildPortalPayload(type,per);
+    payload.report_type=type;payload.period_key=per.periodKey;payload.clinic_code=code;payload.clinic_name=hosp;
+    reports.push({id:code+':'+type+':'+per.periodKey,clinic_code:code,clinic_name:hosp,report_type:type,period_key:per.periodKey,title:per.title,payload:payload,published_at:new Date(nowMs-offMin*60000).toISOString()});
+  }
+  addRep('daily',demoDailyPeriodFor(todayStr()),0);
+  addRep('daily',demoDailyPeriodFor(iso(shift(today(),-1))),30);
+  addRep('daily',demoDailyPeriodFor(iso(shift(today(),-2))),60);
+  addRep('weekly',demoPeriodFor('weekly'),5);
+  addRep('monthly',demoPeriodFor('monthly'),3);
+  var nowIso=new Date(nowMs).toISOString();
+  var actions=buildPortalActions('daily',demoDailyPeriodFor(todayStr()));
+  actions=actions.map(function(a){a.updated_at=nowIso;return a;});
+  return {state:st,reports:reports,actions:actions,requests:demoSampleRequestRows(code)};
+}
+function demoServerResetGo(){
+  if(!isServerDemoClinic()||!isAdmin()||DEMO_MODE)return;
+  if(view.demoServerResetBusy)return;
+  view.demoServerResetBusy=true;renderSettings();
+  var code=DEMO_CLINIC_CODE,nowIso=new Date().toISOString();
+  loadDemoState();
+  var reqRows=demoSampleRequestRows(code);
+  db.requests=reqRows.map(reqFromRow);
+  var bundle;
+  try{ bundle=demoSeedBundle(); }catch(e){ view.demoServerResetBusy=false; renderSettings(); toast('초기화 실패: '+String((e&&e.message)||e),'warn'); return; }
+  var ts=nowIso;
+  sbRest('POST','meppers_erp_state?on_conflict=clinic_code',[{clinic_code:code,state:bundle.state,updated_at:nowIso}],'resolution=merge-duplicates,return=representation').then(function(res){
+    var got=(res&&res[0])||null;ts=(got&&got.updated_at)?String(got.updated_at):nowIso;
+    return sbRest('DELETE','meppers_reports?clinic_code=eq.'+code,null,'return=minimal');
+  }).then(function(){
+    return sbRest('DELETE','meppers_portal_actions?clinic_code=eq.'+code,null,'return=minimal');
+  }).then(function(){
+    return sbRest('DELETE','meppers_director_requests?clinic_code=eq.'+code,null,'return=minimal');
+  }).then(function(){
+    return sbRest('POST','meppers_reports?on_conflict=id',bundle.reports,'resolution=merge-duplicates,return=minimal');
+  }).then(function(){
+    if(!bundle.actions.length)return null;
+    return sbRest('POST','meppers_portal_actions?on_conflict=id',bundle.actions,'resolution=merge-duplicates,return=minimal');
+  }).then(function(){
+    if(!bundle.requests.length)return null;
+    return sbRest('POST','meppers_director_requests',bundle.requests,'return=minimal');
+  }).then(function(){
+    view.demoServerResetBusy=false;view.demoServerResetAsk=false;
+    cloudTsSet(ts);cloudLocalTsSet(ts);cloudDirtySet(false);cloudLast={kind:'save',at:ts};
+    try{NURSE_SETTINGS_BASE=clone(db.settings||{});}catch(e){}
+    try{reqSync(false);}catch(e){}
+    try{renderSettings();}catch(e){}
+    try{render();}catch(e){}
+    try{auditLog('state_demo_reset','meppers_erp_state',code,'테스트클리닉 샘플 데이터 초기화',{});}catch(e){}
+    try{toast('🔄 테스트클리닉 샘플 데이터를 초기화했습니다','ok');}catch(e){}
+  })['catch'](function(e){
+    view.demoServerResetBusy=false;
+    try{renderSettings();}catch(_e){}
+    try{toast('초기화 실패: '+String((e&&e.message)||e),'warn');}catch(_e){}
+  });
 }
 function authStartDemo(){
   DEMO_MODE=true;
