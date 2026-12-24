@@ -3598,7 +3598,7 @@ function demoPortalData(){
       summary:{rev:a.rev,cnt:a.cnt,avg:a.cnt>0?Math.round(a.rev/a.cnt):0,mat:a.mat,fee:a.fee,comm:a.comm,exp:ex.total,expCnt:ex.count,fixed:0,varcost:a.mat+a.fee+a.comm,net:n.net,rate:n.rate},
       pay:payMap(a.pay),payTotal:a.rev,expenses:ex,agencies:a.agencies,topProcedures:a.procList.slice(0,6),
       orders:{count:0,items:[]},fixedDue:fixedDueFor(date),
-      comment:'가상 일간 리포트입니다. 매출 '+won(a.rev)+'원 · 재료원가 '+won(a.mat)+'원 · 지출 '+won(ex.total)+'원 · 예상 순이익 '+won(n.net)+'원 (마진 '+pct(n.rate)+'%).',
+      comment:'가상 일간 리포트입니다. 매출 '+won(a.rev)+' · 재료원가 '+won(a.mat)+' · 지출 '+won(ex.total)+' · 예상 순이익 '+won(n.net)+' (마진 '+pct(n.rate)+').',
       nextFixed:{items:[],shown:0,total:0,allCount:0},nextRange:''};
   }
   /* 일간: 오늘·어제 (+ 그제까지) */
@@ -3622,7 +3622,7 @@ function demoPortalData(){
           total:{otMin:330,otDays:6,otHours:5.5,accrued:9,used:4,left:5,staffCnt:4}}},
       orders:{count:0,items:[]},requests:[],requestsPending:[],
       nextFixed:{items:[],shown:0,total:0,allCount:0},nextRange:'',
-      comment:'가상 주간 리포트입니다. 매출 '+won(wkA.rev)+'원 · 변동원가 '+won(wkA.mat+wkA.fee+wkA.comm)+'원 · 지출 '+won(wkEx.total)+'원 · 예상 순이익 '+won(wkN.net)+'원 (마진 '+pct(wkN.rate)+'%).'};
+      comment:'가상 주간 리포트입니다. 매출 '+won(wkA.rev)+' · 변동원가 '+won(wkA.mat+wkA.fee+wkA.comm)+' · 지출 '+won(wkEx.total)+' · 예상 순이익 '+won(wkN.net)+' (마진 '+pct(wkN.rate)+').'};
     addReport('weekly',pk,title,payload,0);
   })();
   /* 월간: 이번 달 1일~어제(진행 중) */
@@ -3641,7 +3641,7 @@ function demoPortalData(){
       vendors:{items:vdItems,openTotal:vdItems.reduce(function(s,x){return s+x.balance;},0),unconfirmed:0},
       orders:{count:0,items:[]},requests:[],requestsPending:[],
       nextFixed:{items:[],shown:0,total:0,allCount:0},nextRange:'',
-      comment:'가상 월간 리포트입니다. 매출 '+won(mA.rev)+'원 · 변동원가 '+won(mA.mat+mA.fee+mA.comm)+'원 · 지출 '+won(mEx.total)+'원 · 예상 순이익 '+won(mN.net)+'원 (마진 '+pct(mN.rate)+'%).'};
+      comment:'가상 월간 리포트입니다. 매출 '+won(mA.rev)+' · 변동원가 '+won(mA.mat+mA.fee+mA.comm)+' · 지출 '+won(mEx.total)+' · 예상 순이익 '+won(mN.net)+' (마진 '+pct(mN.rate)+').'};
     addReport('monthly',ym,title,payload,0);
   })();
 
@@ -3669,7 +3669,10 @@ function demoPortalData(){
 function applyDemoLive(manual){
   var d=demoPortalData();
   LIVE.clinic=DEMO_PORTAL_CLINIC; LIVE.demo=false; LIVE.error=''; LIVE.tried=true; LIVE.loading=false;
+  DATA.meta.brand='테스트클리닉 경영지원 리포트'; DATA.meta.hospital=DEMO_PORTAL_HOSP;
   applyLive(d.reports,d.actions,d.requests);
+  DATA.meta.brand='테스트클리닉 경영지원 리포트'; DATA.meta.hospital=DEMO_PORTAL_HOSP;
+  try{ document.title='테스트클리닉 경영지원 리포트'; }catch(e){}
   try{ document.body.classList.remove('auth-locked'); }catch(e){}
   if(manual) toast('🧪 데모 데이터를 다시 불러왔습니다');
   return true;
