@@ -15434,6 +15434,8 @@ function reportPublishCardHTML(where){
 }
 function portalPeriod(type){
   var r=rangeFor(type==='daily'?'day':(type==='weekly'?'week':'month'));
+  /* 월간(진행 중)은 매월 1일~오늘까지 기준 — 아직 오지 않은 날짜는 기간에 넣지 않는다 */
+  if(type==='monthly'){var ts=iso(today());if(r.end>ts&&r.start<=ts)r.end=ts;}
   var d0=parseISO(r.start);
   var periodKey=type==='monthly'?r.start.slice(0,7):r.start;
   var title='';
@@ -16115,8 +16117,9 @@ function publishReport(type){
   if(type!=='daily'&&type!=='weekly'&&type!=='monthly')return;
   if(!sbOk()){toast('이 환경에서는 실시간 포털 연동을 사용할 수 없습니다 (기기 저장만 동작)','warn');return;}
   var code=portalCode(),per=portalPeriod(type);
-  if(type==='monthly'&&String(per.periodKey)<'2027-01'){toast('월간 리포트는 2027년 1월부터 제공됩니다 (2026년 12월 월간은 발행하지 않습니다)','warn');return;}
   var payload=buildPortalPayload(type,per);
+  /* 진행 중 월간(이번 달 1일~오늘)은 진행 중 플래그·기준일을 payload 에 심는다 */
+  if(type==='monthly'&&per.periodKey===todayStr().slice(0,7)){payload.inProgress=true;payload.dataThrough=per.r.end;}
   var row={id:code+':'+type+':'+per.periodKey,clinic_code:code,clinic_name:db.settings.hospital||'우리 클리닉',
     report_type:type,period_key:per.periodKey,title:per.title,payload:payload,published_at:new Date().toISOString()};
   var acts=buildPortalActions(type,per);
@@ -16238,6 +16241,8 @@ function reportPeriodKeyFor(type,dateStr){
 function reportAnchorFor(type,periodKey){
   if(type==='daily')return String(periodKey).slice(0,10);
   if(type==='weekly')return iso(shift(parseISO(periodKey),6));
+  /* 이번 달(진행 중) 월간은 오늘까지 기준으로 다시 만든다 */
+  if(String(periodKey)===todayStr().slice(0,7))return todayStr();
   var pp=String(periodKey).split('-');return iso(new Date(Number(pp[0]),Number(pp[1]),0));
 }
 function portalBuildPayloadAt(type,anchorISO){
@@ -16276,6 +16281,8 @@ function portalRefreshReports(){
           var anchor=reportAnchorFor(c.type,c.period_key);
           var built=portalBuildPayloadAt(c.type,anchor);
           if(built.per.periodKey!==c.period_key)throw new Error('period mismatch '+built.per.periodKey);
+          /* 이번 달(진행 중) 월간은 1일~오늘 기준 플래그를 심는다 */
+          if(c.type==='monthly'&&anchor===todayStr()){built.payload.inProgress=true;built.payload.dataThrough=anchor;}
           var row={id:c.id,clinic_code:code,clinic_name:db.settings.hospital||'우리 클리닉',
             report_type:c.type,period_key:c.period_key,title:built.per.title,
             payload:built.payload,published_at:have[c.id].published_at||new Date().toISOString()};
@@ -23693,7 +23700,7 @@ function demoPeriodFor(type){
     var wd=(t.getDay()+6)%7,st=iso(shift(t,-wd));
     return {r:{start:st,end:ts,fixed:0},periodKey:st,title:labelMD(parseISO(st))+'~'+labelMD(t)+' 주간 리포트'};
   }
-  var ym=ts.slice(0,7),mStart=ym+'-01',ys=iso(shift(t,-1)),mEnd=(ys<mStart)?ts:ys,d1=parseISO(mStart);
+  var ym=ts.slice(0,7),mStart=ym+'-01',mEnd=ts,d1=parseISO(mStart);
   return {r:{start:mStart,end:mEnd,fixed:0},periodKey:ym,title:d1.getFullYear()+'년 '+(d1.getMonth()+1)+'월 월간 리포트'};
 }
 /* 현재 db(테스트클리닉 샘플)에서 서버에 저장할 초기 번들(장부·리포트 5건·포털 승인요청·요청사항 3건)을 만든다 */
@@ -23704,6 +23711,8 @@ function demoSeedBundle(){
   function addRep(type,per,offMin){
     var payload=buildPortalPayload(type,per);
     payload.report_type=type;payload.period_key=per.periodKey;payload.clinic_code=code;payload.clinic_name=hosp;
+    /* 진행 중 월간(이번 달 1일~오늘)은 진행 중 플래그·기준일을 payload 에 심는다 */
+    if(type==='monthly'&&per.periodKey===todayStr().slice(0,7)){payload.inProgress=true;payload.dataThrough=per.r.end;}
     reports.push({id:code+':'+type+':'+per.periodKey,clinic_code:code,clinic_name:hosp,report_type:type,period_key:per.periodKey,title:per.title,payload:payload,published_at:new Date(nowMs-offMin*60000).toISOString()});
   }
   addRep('daily',demoDailyPeriodFor(todayStr()),0);
