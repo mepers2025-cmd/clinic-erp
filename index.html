@@ -1295,6 +1295,8 @@ body[data-role="viewer"] .ai-top-btn,body[data-role="director"] .ai-top-btn{disp
 .ai-conf{margin-top:3px}
 .ai-boxhint{margin-top:3px;font-size:9px;color:var(--teal-ink);font-weight:700;white-space:normal;line-height:1.3}
 .ai-boxhint.warn{color:var(--amber)}
+.ai-boxin-l{display:inline-flex;align-items:center;gap:2px;font-weight:700;white-space:nowrap}
+.ai-boxin{width:38px;padding:1px 3px;font-size:9px;line-height:1.2;text-align:center;border:1px solid var(--line);border-radius:4px;background:#fff;color:var(--ink)}
 .ai-t tr.ai-off{opacity:.5}
 .ai-t tr[data-future="1"]{background:var(--amber-soft)}
 .ai-t tr.ai-dup{background:var(--amber-soft)}
@@ -2466,6 +2468,9 @@ function normalize(k,v){
       m.pieceCount=Math.max(0,Math.round(Number(m.pieceCount)||0));
       m.pieceSize=Math.max(0,round4(Number(m.pieceSize)||0));
       m.pieceUnit=String(m.pieceUnit||'').trim();
+      /* 1박스당 개입수(boxCount) — '개' 단위 품목을 박스 명세서와 환산할 때만 쓰는 메타(재고 단위·수량은 그대로) */
+      m.boxCount=Math.max(0,Math.round(Number(m.boxCount)||0));
+      if(!(m.boxCount>1))delete m.boxCount;
       var ps=packSizeOf(m,m.pieceCount,m.pieceSize);
       if(ps>0&&!(Number(m.cap)>0))m.cap=ps;
       /* 재고 관리안함 · 원가 관리안함 플래그 보존 */
@@ -11874,8 +11879,9 @@ function matCard(m){
      +'<label class="fld"><span>매입단위당 구성수</span><input type="number" step="1" min="1" inputmode="numeric" data-mat="pieceCount" data-code="'+esc(m.code)+'" value="'+esc(d.pieceCount)+'" placeholder="1"></label>'
      +(!eVolUnit?'<label class="fld"><span>개당 용량 ('+esc(eUnit)+')</span><input type="number" step="any" min="0" data-mat="pieceSize" data-code="'+esc(m.code)+'" value="'+esc(ePsN>0?ePsN:'')+'" placeholder="1"></label>':'')
      +'<label class="fld"><span>낱개 이름 (소단위명)</span><input type="text" maxlength="6" data-mat="pieceUnit" data-code="'+esc(m.code)+'" value="'+esc(cleanPieceUnit(d.pieceUnit))+'" placeholder="개"></label>'
+     +'<label class="fld"><span>박스당 개입수 (개 단위 품목)</span><input type="number" step="1" min="0" inputmode="numeric" data-mat="boxCount" data-code="'+esc(m.code)+'" value="'+esc(aiBoxCountOf(m)||'')+'" placeholder="예: 10"></label>'
      +'</div>'
-     +'<p class="note">묶음·박스 매입일 때만 바꾸세요. 기본은 구성수 1 · 개당 용량 1 · 낱개 이름 개입니다.</p>'
+     +'<p class="note">묶음·박스 매입일 때만 바꾸세요. 기본은 구성수 1 · 개당 용량 1 · 낱개 이름 개입니다. 박스당 개입수는 재고를 개로 관리하면서 명세서의 5box를 개로 환산할 때만 씁니다.</p>'
      +'</details>';
   }else{
     var capHide=Math.abs((Number(m.cap)||0)-1)<1e-9&&unitNameOf(m)==='개'&&buyShort(m)==='개';
@@ -11894,6 +11900,9 @@ function matCard(m){
        +roFld('낱개수',num(Number(m.pieceCount)||0,0))
        +roFld('낱개 이름',esc(cleanPieceUnit(m.pieceUnit)||'—'))
        +roFld('개당 용량 ('+esc(m.unit||'개')+')',num(Number(m.pieceSize)||0,4))
+       +'</div>'):'')
+     +((aiBoxCountOf(m)>1)?('<div class="mgrid ro" style="margin-top:7px">'
+       +roFld('박스당 개입수',num(aiBoxCountOf(m),0)+'개 (1박스 = '+num(aiBoxCountOf(m),0)+'개)')
        +'</div>'):'');
   }
   h+='<div class="mat-f"><span class="left">잔여 <b class="num">'+esc(qtyVol(m,left))+'</b>'+(threeTier(m)?' <span style="opacity:.7">· 낱개 '+num(roundQty(left/(pieceSizeOf(m)||1)),2)+esc(pieceUnitOf(m))+'</span>':'')+' <span style="opacity:.7">· 로트 '+ls.length+'</span></span>'
@@ -11982,6 +11991,7 @@ function matEditStart(m){
     buy:String(m.buy||'개'),unit:String(m.unit||'개'),
     cap:String(Number(m.cap)||0),stock:String(wP),safe:String(Number(m.safe)||0),
     pieceCount:String(pieceCountOf(m)),pieceUnit:cleanPieceUnit(m.pieceUnit),pieceSize:String(pieceSizeOf(m)||1),
+    boxCount:String(aiBoxCountOf(m)||''),
     vendorId:String(m.vendorId||''),repName:String(m.repName||''),repPhone:String(m.repPhone||''),
     openTrack:!!m.openTrack,openDays:String(openTrackDaysOf(m)),discontinued:!!m.discontinued});
   view.costAsk=null;
@@ -12048,6 +12058,13 @@ function matCommit(code){
       if(digits(d.price)===prevPrice0)d.price=String(Math.round(Number(m.price)||0));
     }
     if(puN!==prevPU){m.pieceUnit=puN;changed=true;}
+    /* 1박스당 개입수(boxCount) — 재고 단위·수량은 건드리지 않고 환산 메타만 저장 */
+    var bPrev=aiBoxCountOf(m),bNew=Math.max(0,Math.round(Number(d.boxCount)||0));
+    if(bNew!==bPrev){
+      if(bNew>1){m.boxCount=bNew;msgs.push(m.name+' 1박스 = '+bNew+'개 환산');}
+      else delete m.boxCount;
+      changed=true;
+    }
     if(!threeTier(m)){
       var oldCap=Number(m.cap)||0;
       var ncap=Math.max(0.01,Number(d.cap)||0.01);
@@ -19391,6 +19408,7 @@ var AI_GEMINI_SCHEMA={
   properties:{
     vendorName:{type:'STRING'},
     totalAmount:{type:'NUMBER'},
+    totalQty:{type:'NUMBER'},
     items:{
       type:'ARRAY',
       items:{
@@ -19400,6 +19418,7 @@ var AI_GEMINI_SCHEMA={
           rawName:{type:'STRING'},
           matchedMaterialId:{type:'STRING'},
           qty:{type:'NUMBER'},
+          qtyUnit:{type:'STRING'},
           boxUnitHint:{type:'NUMBER'},
           supplyAmount:{type:'NUMBER'},
           vatAmount:{type:'NUMBER'},
@@ -19617,6 +19636,7 @@ var AI_AUTO_ITEM_PROPS={
   rawName:{type:'STRING'},
   matchedMaterialId:{type:'STRING'},
   qty:{type:'NUMBER'},
+  qtyUnit:{type:'STRING'},
   boxUnitHint:{type:'NUMBER'},
   supplyAmount:{type:'NUMBER'},
   vatAmount:{type:'NUMBER'},
@@ -19656,6 +19676,7 @@ var AI_AUTO_GEMINI_SCHEMA={
     dataType:{type:'STRING',enum:['purchase','expense','sale','material','procedure','vendor','attendance']},
     vendorName:{type:'STRING'},
     totalAmount:{type:'NUMBER'},
+    totalQty:{type:'NUMBER'},
     items:{type:'ARRAY',items:{type:'OBJECT',properties:AI_AUTO_ITEM_PROPS}}
   },
   required:['dataType','items']
@@ -19989,13 +20010,70 @@ function aiExpenseCat(r){
 }
 function aiBoxHintFromText(s){
   s=String(s||'');
-  var m=/1\s*박스\s*[=:]?\s*(\d+)\s*(?:개|ea|매|입)/i.exec(s);
+  var m=/1\s*(?:박\s*스|box|cartons?)\s*[=:]\s*(\d+)\s*(?:개|ea|매|입|pcs|pieces?)?/i.exec(s);
   if(m)return Number(m[1])||0;
-  m=/박스\s*당\s*(\d+)\s*(?:개|ea|매|입)/i.exec(s);
+  m=/1\s*(?:박\s*스|box|cartons?)\s+(\d+)\s*(?:개|ea|매|입|pcs|pieces?)/i.exec(s);
+  if(m)return Number(m[1])||0;
+  m=/(?:박\s*스|box|cartons?)\s*당\s*(\d+)\s*(?:개|ea|매|입|pcs|pieces?)?/i.exec(s);
+  if(m)return Number(m[1])||0;
+  m=/(\d+)\s*(?:개|ea|매|pcs|pieces?)\s*(?:per|\/)\s*(?:박\s*스|box|cartons?)/i.exec(s);
   if(m)return Number(m[1])||0;
   m=/\((\d+)\s*(?:개|ea|매)\s*(?:입|들이)\)/i.exec(s);
   if(m)return Number(m[1])||0;
   return 0;
+}
+/* ---------- 박스 단위 수량 공용 파서 (사진 Gemini · 표/엑셀 · 붙여넣기 공용) ----------
+   "5box" · "5 box" · "5박스" · "5 BOX" · "5carton" 처럼 숫자와 박스 단위가 한 칸/품명에 붙어 있어도
+   수량 숫자(5)와 단위(box/박스)를 함께 뽑는다. */
+function aiBoxUnitText(s){return /박\s*스|box|carton/i.test(String(s==null?'':s));}
+function aiBoxUnitLabel(s){
+  var t=String(s==null?'':s);
+  if(/박\s*스/.test(t))return '박스';
+  if(/carton/i.test(t))return 'carton';
+  if(/box/i.test(t))return 'box';
+  return '';
+}
+function aiQtyBoxParse(raw){
+  var s=String(raw==null?'':raw).trim();
+  if(!s)return {num:0,box:false,unit:''};
+  /* "1박스=10개" · "박스당 10개" · "(10개입)" 보조 문구는 수량 숫자에서 뺀다 */
+  var t=s.replace(/,/g,'')
+    .replace(/1\s*(?:박\s*스|box|cartons?)\s*[=:]\s*\d+\s*(?:개|ea|매|입|pcs)?/ig,' ')
+    .replace(/(?:박\s*스|box|cartons?)\s*당\s*\d+\s*(?:개|ea|매|입|pcs)?/ig,' ')
+    .replace(/\(\s*\d+\s*(?:개|ea|매)\s*(?:입|들이)\s*\)/ig,' ');
+  var m=/(\d+(?:\.\d+)?)\s*(박\s*스|box|cartons?)/i.exec(t);
+  if(m)return {num:parseFloat(m[1])||0,box:true,unit:aiBoxUnitLabel(m[2])||'box'};
+  m=/(박\s*스|box|cartons?)\s*(\d+(?:\.\d+)?)/i.exec(t);
+  if(m)return {num:parseFloat(m[2])||0,box:true,unit:aiBoxUnitLabel(m[1])||'box'};
+  if(aiBoxUnitText(t)){
+    var n=Math.abs(aiNum(t));
+    return {num:n||0,box:true,unit:aiBoxUnitLabel(t)||'box'};
+  }
+  return {num:Math.abs(aiNum(t)),box:false,unit:''};
+}
+function aiBoxCountOf(m){var n=Math.round(Number(m&&m.boxCount)||0);return n>1?n:0;}
+/* 품목의 1박스당 개입수 — boxCount('개' 단위 품목용 메타) 우선, 없으면 pieceCount(묶음·박스 매입 품목) */
+function aiBoxPerOfMat(m){
+  if(!m)return 0;
+  var bc=aiBoxCountOf(m);if(bc>1)return bc;
+  if(pieceCountOf(m)>1)return pieceCountOf(m);
+  return 0;
+}
+/* 수량이 비었거나 1(기본값)로 떨어졌을 때 교차검증 — "5box" 텍스트 수량 · 문서 하단 총수량 · 금액÷단가 */
+function aiQtyCrossCheck(qty,amt,unitPrice,totalQty,textQty){
+  var q=Number(qty)||0;
+  var tq=Math.abs(Number(totalQty)||0),xq=Math.abs(Number(textQty)||0);
+  var a=Math.abs(Number(amt)||0),u=Math.abs(Number(unitPrice)||0),div=0;
+  if(a>0&&u>0){var r=a/u;if(r>=1&&Math.abs(r-Math.round(r))<0.02)div=Math.round(r);}
+  if(!(q>1)){
+    var cands=[xq,tq,div].filter(function(v){return v>1;});
+    if(cands.length){
+      var best=cands[0],bestN=0;
+      cands.forEach(function(v){var n=0;cands.forEach(function(w){if(Math.abs(w-v)<0.01)n++;});if(n>=bestN){bestN=n;best=v;}});
+      q=best;
+    }
+  }
+  return q>0?q:1;
 }
 function aiTypeLabel(tx){for(var i=0;i<AI_TYPES.length;i++)if(AI_TYPES[i][0]===tx)return AI_TYPES[i][1];return String(tx||'');}
 function aiTypeOptions(cur){return AI_TYPES.map(function(t){return '<option value="'+t[0]+'"'+(cur===t[0]?' selected':'')+'>'+t[1]+'</option>';}).join('');}
@@ -20882,22 +20960,27 @@ function aiBuildPreview(){
     var vendorNew=!vid&&!!vendorRaw;
     var mh=aiMatchMaterial(itemRaw,vid);
     var matCode=mh.code,matScore=mh.score,matHow=mh.how;
-    var qtyNum=Math.abs(aiNum(qtyText));
-    if(!(qtyNum>0))qtyNum=1;
     var qtyHeader=String(map.qty!=null&&hdr[map.qty]!=null?hdr[map.qty]:'');
-    var boxFlag=/박스|box|carton/i.test(qtyHeader)||/박스/.test(qtyText);
+    var qpQ=aiQtyBoxParse(qtyText);
+    var qpI=aiQtyBoxParse(itemRaw);
+    var boxFlag=aiBoxUnitText(qtyHeader)||aiBoxUnitText(qtyText)||qpI.box;
+    var qtyNum=qpQ.num>0?qpQ.num:Math.abs(aiNum(qtyText));
+    var amt=Math.abs(aiNum(amtRaw));
+    var price=Math.abs(aiNum(priceRaw));
+    if(!(qtyNum>1)&&boxFlag&&qpI.num>1)qtyNum=qpI.num;
+    qtyNum=aiQtyCrossCheck(qtyNum,amt,price,0,(boxFlag&&qpI.box)?qpI.num:0);
+    var qtyUnit=boxFlag?(aiBoxUnitLabel(qtyText)||aiBoxUnitLabel(qtyHeader)||aiBoxUnitLabel(itemRaw)||aiBoxUnitLabel(memoRaw)||'박스'):'';
     var boxHint=aiBoxHintFromText(qtyText)||aiBoxHintFromText(itemRaw)||aiBoxHintFromText(memoRaw);
     if(!(boxHint>1)&&matCode&&matCode!=='__new__'){
       var mm0=itemOf(matCode);
-      if(mm0&&pieceCountOf(mm0)>1)boxHint=pieceCountOf(mm0);
+      var mb0=aiBoxPerOfMat(mm0);
+      if(mb0>1)boxHint=mb0;
     }
     var boxUnit=0,boxUnresolved=false;
     if(boxFlag){
       if(boxHint>1)boxUnit=boxHint;else boxUnresolved=true;
     }
     var qty=(boxUnit>1)?roundQty(qtyNum*boxUnit,4):roundQty(qtyNum,4);
-    var amt=Math.abs(aiNum(amtRaw));
-    var price=Math.abs(aiNum(priceRaw));
     var unitPrice=0;
     if(boxUnit>1){
       unitPrice=amt>0?Math.round(amt/qty):(price>0?Math.round(price/boxUnit):0);
@@ -20916,7 +20999,7 @@ function aiBuildPreview(){
       vendorName:vname,vendorNew:vendorNew,
       rawName:itemRaw.slice(0,80),memo:memoRaw.slice(0,80),
       matCode:matCode,matScore:matScore,matHow:matHow,
-      qty:qty,qtyRaw:boxUnit>1?qtyNum:null,boxUnit:boxUnit,boxUnresolved:boxUnresolved,
+      qty:qty,qtyRaw:boxUnit>1?qtyNum:null,boxQty:boxFlag?qtyNum:null,boxUnit:boxUnit,boxUnresolved:boxUnresolved,boxFlag:boxFlag,qtyUnit:qtyUnit,
       unitPrice:unitPrice,amount:amt,
       future:!!date&&date>td
     });
@@ -21833,7 +21916,8 @@ function aiPreviewCardHTML(a){
      +'<td class="ai-raw">'+esc(r.rawName||'')+(r.memo?'<small>'+esc(r.memo)+'</small>':'')+'</td>'
      +'<td><select class="ai-in" data-aif="matCode" data-airow="'+i+'">'+aiMatSelectHTML(r)+'</select><div class="ai-conf">'+aiConfBadge(r)+'</div></td>'
      +'<td><input type="text" class="ai-in ai-num" inputmode="decimal" data-aif="qty" data-airow="'+i+'" value="'+esc(String(r.qty))+'">'
-     +(r.boxUnit>1?('<div class="ai-boxhint">1박스='+num(r.boxUnit,0)+'개 환산'+(r.qtyRaw!=null?' · 원본 '+esc(String(r.qtyRaw))+'박스':'')+'</div>'):(r.boxUnresolved?'<div class="ai-boxhint warn">박스 환산 기준 없음</div>':''))+'</td>'
+     +(r.boxUnit>1?('<div class="ai-boxhint">1박스='+num(r.boxUnit,0)+'개 환산'+(r.qtyRaw!=null?' · 원본 '+esc(String(r.qtyRaw))+esc(r.qtyUnit==='box'?'box':'박스'):'')+' · <label class="ai-boxin-l">박스당 <input type="number" class="ai-boxin" min="1" step="1" inputmode="numeric" data-aif="boxUnit" data-airow="'+i+'" value="'+esc(String(Math.round(Number(r.boxUnit)||0)))+'" aria-label="1박스당 개입수">개</label></div>')
+       :(r.boxUnresolved?('<div class="ai-boxhint warn">박스 환산 기준 없음'+((r.qtyRaw!=null||r.boxQty!=null)?' · 원본 '+esc(String(r.qtyRaw!=null?r.qtyRaw:r.boxQty))+esc(r.qtyUnit==='box'?'box':'박스'):'')+' · <label class="ai-boxin-l">박스당 <input type="number" class="ai-boxin" min="1" step="1" inputmode="numeric" data-aif="boxUnit" data-airow="'+i+'" value="" placeholder="개입수" aria-label="1박스당 개입수">개</label></div>'):''))+'</td>'
      +'<td><input type="text" class="ai-in ai-num" inputmode="numeric" data-aif="unitPrice" data-airow="'+i+'" value="'+esc(String(Math.round(Number(r.unitPrice)||0)))+'"></td>'
      +'<td><input type="text" class="ai-in ai-num" inputmode="numeric" data-aif="amount" data-airow="'+i+'" value="'+esc(String(Math.round(Number(r.amount)||0)))+'"></td>'
      +'</tr>';
@@ -21947,6 +22031,18 @@ function aiFieldInput(t){
   if(f==='qty'){r.qty=Math.max(0,roundQty(aiNum(v),4));if(v==='')r.qty=0;aiRecalcRow(r,'qty');}
   else if(f==='unitPrice'){r.unitPrice=Math.max(0,Math.round(aiNum(v)));aiRecalcRow(r,'unitPrice');}
   else if(f==='amount'){r.amount=Math.max(0,Math.round(aiNum(v)));aiRecalcRow(r,'amount');}
+  else if(f==='boxUnit'){
+    /* 박스당 N개 — 5box × 10개 = 50개 · 개당 단가 = 금액 ÷ 50개 */
+    var buIn=Math.max(0,Math.round(aiNum(v)));
+    r.boxUnit=buIn>1?buIn:0;
+    r.boxUnresolved=(r.boxFlag||r.qtyRaw!=null||r.boxQty!=null)&&!(r.boxUnit>1);
+    if(r.boxUnit>1)r.boxUnitManual=true;
+    var rawB=Number(r.qtyRaw!=null?r.qtyRaw:r.boxQty)||0;
+    if(rawB>0&&r.boxUnit>1){
+      r.qty=roundQty(rawB*r.boxUnit,4);r.qtyRaw=rawB;
+      var amtB=Number(r.amount)||0;if(amtB>0)r.unitPrice=Math.round(amtB/r.qty);
+    }
+  }
   aiRefreshSum();
 }
 function aiFieldChange(t){
@@ -22048,8 +22144,19 @@ function aiFieldChange(t){
     if(v&&v!=='__new__'){r.matHow='manual';r.matScore=1;}
     else if(v==='__new__'){r.matHow='new';r.matScore=0;}
     else{r.matHow='none';r.matScore=0;}
+    /* 박스 행에서 품목을 바꾸면 그 품목의 boxCount/pieceCount 로 박스 환산을 다시 계산 */
+    if((r.boxFlag||r.qtyRaw!=null||r.boxQty!=null)&&!r.boxUnitManual){
+      var mmB=(v&&v!=='__new__')?itemOf(v):null;
+      var mbB=aiBoxPerOfMat(mmB);
+      if(mbB>1){
+        r.boxUnit=mbB;r.boxUnresolved=false;
+        var rawB2=Number(r.qtyRaw!=null?r.qtyRaw:r.boxQty)||0;
+        if(rawB2>0){r.qty=roundQty(rawB2*mbB,4);r.qtyRaw=rawB2;if(Number(r.amount)>0)r.unitPrice=Math.round(Number(r.amount)/r.qty);}
+      }
+    }
     renderAiPanel();
   }
+  else if(f==='boxUnit'){aiFieldInput(t);renderAiPanel();}
   else if(f==='qty'||f==='unitPrice'||f==='amount'){aiFieldInput(t);}
 }
 
@@ -22057,7 +22164,7 @@ function aiFieldChange(t){
 function aiBuildContextText(){
   var a=aiState();
   var vs=(db.vendors||[]).map(function(v){return {id:v.id,name:v.name};});
-  var ms=(db.materials||[]).map(function(m){return {code:m.code,name:m.name,unit:m.unit||'개'};});
+  var ms=(db.materials||[]).map(function(m){var o={code:m.code,name:m.name,unit:m.unit||'개'};var bc=aiBoxCountOf(m);if(bc>1)o.boxCount=bc;var pc=pieceCountOf(m);if(pc>1)o.pieceCount=pc;return o;});
   if(a.mode===AI_AUTO_MODE&&!a.detected){
     var ps0=(db.procedures||[]).map(function(p){return {code:p.code,name:p.name,price:Number(p.price)||0};});
     return '현재 ERP 거래처 목록: '+JSON.stringify(vs)+'\n현재 ERP 품목 목록: '+JSON.stringify(ms)+'\n현재 ERP 시술 목록: '+JSON.stringify(ps0)+'\n현재 ERP 지출 분류: '+JSON.stringify(EXP_CATS)+'\n지출 분류 기준: 소모품=마스크·크림·주사기·필러·보톡스 등 재료/소모품, 식대·복리후생=식사·커피·간식, 비품·수선=비품·가구·수선, 마케팅·광고=광고·홍보·검색광고, 외주·용역=외주·대행·용역, 고정지출=임대료·관리비·통신·공과금·구독, 급여=급여·인건비, 세무=세금·수수료·4대보험, 기타=그 외.';
@@ -22125,8 +22232,8 @@ function aiBuildPromptText(kindLabel){
    +'1) vendorName에는 문서에 적힌 거래처/공급처 이름을 그대로 적으세요.\n'
    +'2) 각 줄의 rawName은 문서에 적힌 품목명 원문 그대로, matchedMaterialId에는 아래 ERP 품목 목록에서 가장 비슷한 품목 code를 적으세요. 정확히 같은 품목이 없으면 빈 문자열 ""로 두세요.\n'
    +'3) date는 YYYY-MM-DD 형식으로 정규화하세요. 연도가 없으면 오늘('+todayStr()+') 또는 문서 상단의 날짜·연도를 근거로 추정하고, 미래 날짜가 되면 전년도로 보정하세요.\n'
-   +'4) qty는 문서에 적힌 단위 그대로의 수량 숫자입니다. 수량이 "박스" 단위로 적혀 있고 1박스당 개수를 알 수 있으면 boxUnitHint에 1박스당 개수를 적고, 아니면 0을 적으세요.\n'
-   +'5) 한국 거래명세서(이카운트 Ecount·국세청 등)는 행마다 단가·공급가액(VAT 별도)과 부가세가 분리되어 있고 하단에 합계금액(VAT 포함)이 있습니다. amount는 반드시 부가세(VAT) 포함 총액(공급가액 + 부가세 — 예: 750,000 + 75,000 = 825,000)으로 적으세요. unitPrice는 부가세 포함 1단위(수량 1개·1box) 단가(amount ÷ qty — 예: 825,000 ÷ 5 = 165,000)로 적으세요. 문서에 공급가액·부가세만 있으면 supplyAmount=공급가액, vatAmount=부가세로 적고, amount=공급가액+부가세, unitPrice=amount÷qty로 계산하세요.\n'
+   +'4) qty는 문서에 적힌 단위 그대로의 수량 숫자입니다. 품명·수량 칸에 "5box"·"5 box"·"5박스"·"5 carton"처럼 숫자와 박스 단위가 붙어 있으면 반드시 그 숫자("5box" → qty=5)를 qty에 적고(1로 두지 마세요), 단위는 qtyUnit에 문서에 적힌 그대로(box/박스/개/ea) 적으세요. 문서 하단의 총수량(예: 수량 5)은 totalQty에 적으세요. qty를 못 찾았으면 totalQty 또는 금액÷단가로 계산하세요. qtyUnit이 박스 단위이고 1박스당 개수를 알 수 있으면(ERP 품목 목록의 boxCount 포함) boxUnitHint에 1박스당 개수를 적고(예: 1박스=10개 → 10), 아니면 0을 적으세요.\n'
+   +'5) 한국 거래명세서(이카운트 Ecount·국세청 등)는 행마다 단가·공급가액(VAT 별도)과 부가세가 분리되어 있고 하단에 합계금액(VAT 포함)이 있습니다. amount는 반드시 부가세(VAT) 포함 총액(공급가액 + 부가세 — 예: 750,000 + 75,000 = 825,000)으로 적으세요. unitPrice는 부가세 포함 1단위(수량 1개·1box) 단가(amount ÷ qty — 예: 825,000 ÷ 5 = 165,000)로 적으세요. 단위가 박스이고 1박스당 개수를 알면 unitPrice는 박스 기준 단가(amount÷qty)로 적고 낱개 단가로 나누지 마세요(낱개 환산은 ERP가 boxUnitHint로 계산합니다). 문서에 공급가액·부가세만 있으면 supplyAmount=공급가액, vatAmount=부가세로 적고, amount=공급가액+부가세, unitPrice=amount÷qty로 계산하세요.\n'
    +'6) 문서 상단·하단의 합계금액(예: ₩825,000)과 각 행 amount의 합이 일치하는지 검산하고, totalAmount에 문서의 합계금액(VAT 포함)을 적으세요. 합계·소계 행은 items에서 제외하세요.\n'
    +'7) txType은 다음 중 하나: 외상 매입/발주·입고 = purchase, 즉시결제/현장결제/현금·카드 즉시 지출 = expense, 대금결제/입금/카드결제/계좌이체 = payment, 반품/환불 = return.\n'
    +'8) note에는 메모·비고·결제수단 등 참고 문구를 적으세요.\n'
@@ -22138,7 +22245,8 @@ function aiBuildClassifyPromptText(kindLabel){
 function aiBuildAutoPrompt(kindLabel){
   return '당신은 피부과 병원의 경리 ERP 입력 도우미입니다. 먼저 첨부된 '+kindLabel+'이(가) 아래 7종 중 어떤 데이터인지 판별해 dataType에 하나만 적고, 그 종류의 항목만 items에 JSON으로 빠짐없이 추출하세요.\n'
    +'데이터 종류(dataType):\n'
-   +'1) purchase — 거래처 매입 명세서·세금계산서·발주서(이카운트 Ecount 포함). totalAmount(문서 합계금액·VAT 포함), items: date, rawName(품명 원문), matchedMaterialId(ERP 품목 code 또는 ""), qty, boxUnitHint(1박스당 개수, 없으면 0), supplyAmount(공급가액·VAT 별도, 없으면 0), vatAmount(부가세, 없으면 0), unitPrice(부가세 포함 1단위 단가=amount÷qty), amount(부가세 포함 총액=공급가액+부가세), txType(purchase|payment|return|expense), note\n'
+   +'1) purchase — 거래처 매입 명세서·세금계산서·발주서(이카운트 Ecount 포함). totalAmount(문서 합계금액·VAT 포함), totalQty(문서 하단 총수량, 없으면 0), items: date, rawName(품명 원문), matchedMaterialId(ERP 품목 code 또는 ""), qty(문서 단위 수량 숫자 — "5box"→5), qtyUnit(box/박스/개/ea), boxUnitHint(1박스당 개수, 없으면 0 · ERP 품목 boxCount 포함), supplyAmount(공급가액·VAT 별도, 없으면 0), vatAmount(부가세, 없으면 0), unitPrice(부가세 포함 1단위 단가=amount÷qty), amount(부가세 포함 총액=공급가액+부가세), txType(purchase|payment|return|expense), note\n'
+   +'   · purchase 박스 수량 규칙: "5box"·"5 box"·"5박스"처럼 숫자와 박스 단위가 붙어 있으면 qty=5, qtyUnit="box"(또는 "박스")로 적으세요(1로 두지 마세요). 1박스당 개수를 알면 boxUnitHint에 적고(예: 1박스=10개 → 10), 모르면 0으로 두세요. 하단 총수량은 totalQty에 적으세요.\n'
    +'   · purchase 금액 규칙: 한국 거래명세서는 행마다 단가·공급가액(VAT 별도)과 부가세가 분리되어 있습니다. amount는 반드시 부가세(VAT) 포함 총액(공급가액+부가세 — 예: 750,000+75,000=825,000), unitPrice는 부가세 포함 1단위 단가(amount÷qty — 예: 825,000÷5=165,000)로 적고, 각 행 amount의 합이 문서 합계금액(예: ₩825,000)과 맞는지 검산하세요.\n'
    +'2) expense — 카드 이용내역서·통장 출금·쿠팡 구매목록·영수증·세금계산서 지출. items: date, vendor(가맹점/상호), desc(내역), amount, category('+EXP_CATS.join(' / ')+' 중 하나), payMethod(카드/계좌이체/현금), note\n'
    +'3) sale — EMR/차트 매출·카드사/단말기 매출표·이체입금 내역. items: date, chartNo, patientName, procName(ERP 시술명 또는 ""), qty, payMethod(국내카드/해외카드/알리페이/위챗페이/현금/계좌이체), amount, note\n'
@@ -22367,13 +22475,16 @@ function aiRowsFromGemini(obj,how){
   var rawVid=vhit?vhit.id:'';
   var td=todayStr();
   var items=Array.isArray(obj.items)?obj.items:[];
+  var docTotalQty=Math.abs(Number(obj.totalQty!=null?obj.totalQty:obj.totalQuantity)||0);
   items.forEach(function(it){
     if(!it)return;
     var rawName=String(it.rawName||'').trim();
-    var tx=aiNormTxType(it.txType)||aiGuessTxTypeFromText(rawName+' '+(it.note||''))||'purchase';
-    var qtyRaw=Number(it.qty);if(!isFinite(qtyRaw)||qtyRaw<=0)qtyRaw=1;
-    var bu=Number(it.boxUnitHint);if(!isFinite(bu)||bu<=1)bu=0;
-    var qty=bu>1?roundQty(qtyRaw*bu,4):roundQty(qtyRaw,4);
+    var noteTxt=String(it.note||it.memo||'').trim();
+    var tx=aiNormTxType(it.txType)||aiGuessTxTypeFromText(rawName+' '+noteTxt)||'purchase';
+    var qtyUnitRaw=String(it.qtyUnit||it.qty_unit||it.unit||'').trim().slice(0,10);
+    var qp=aiQtyBoxParse(rawName+' '+noteTxt+(aiBoxUnitText(qtyUnitRaw)?'':' '+qtyUnitRaw));
+    var boxFlag=aiBoxUnitText(qtyUnitRaw)||qp.box||aiBoxUnitText(rawName)||aiBoxUnitText(noteTxt);
+    var qtyRaw=Number(it.qty);if(!isFinite(qtyRaw)||qtyRaw<=0)qtyRaw=0;
     var supplyAmt=Math.abs(Number(it.supplyAmount!=null?it.supplyAmount:it.supply)||0);
     var vatAmt=Math.abs(Number(it.vatAmount!=null?it.vatAmount:it.vat)||0);
     var amt=Math.abs(Math.round(Number(it.amount)||0));
@@ -22384,14 +22495,9 @@ function aiRowsFromGemini(obj,how){
       if(!(amt>0)||Math.abs(amt-supplyAmt)<=1){amt=vatTot;vatIncl=true;}
       else if(Math.abs(amt-vatTot)<=1)vatIncl=true;
     }
-    var upRaw=Math.abs(Number(it.unitPrice)||0);
-    var up=0;
-    if(bu>1)up=amt>0?Math.round(amt/qty):(upRaw>0?Math.round(upRaw/bu):0);
-    else{up=Math.round(upRaw);if(!(up>0)&&amt>0&&qty>0)up=Math.round(amt/qty);}
-    if(!(amt>0)&&up>0)amt=Math.round(qty*up);
-    /* 단가×수량≠금액(예: VAT 별도 단가 150,000×5=750,000 vs 합계 825,000) → 단가를 금액÷수량(165,000)으로 보정 */
-    var fxG=aiPurchaseFixUnitPrice(qty,up,amt);
-    up=fxG.unitPrice;amt=fxG.amount;
+    /* "5box"→5 · 문서 하단 총수량(totalQty) · 금액÷단가 로 수량 교차검증 — 수량을 못 찾아 1로 덮어쓰지 않는다 */
+    qtyRaw=aiQtyCrossCheck(qtyRaw,amt,Math.abs(Number(it.unitPrice)||0),items.length===1?docTotalQty:0,(boxFlag||qp.box)?qp.num:0);
+    if(boxFlag&&!qtyUnitRaw)qtyUnitRaw=qp.unit||aiBoxUnitLabel(rawName)||aiBoxUnitLabel(noteTxt)||'box';
     var mid=String(it.matchedMaterialId||'').trim();
     var midOk=(mid&&itemOf(mid))?mid:'';
     var mh=aiMatchMaterial(rawName,rawVid);
@@ -22399,6 +22505,22 @@ function aiRowsFromGemini(obj,how){
     if(midOk){matCode=midOk;matHow='ai';matScore=Math.max(0.9,mh.code===midOk?mh.score:0.9);}
     else if(mh.code){matCode=mh.code;matScore=mh.score;matHow=mh.how;}
     if(tx==='purchase'&&!matCode&&rawName){matCode='__new__';matHow='new';matScore=0;}
+    var bu=Number(it.boxUnitHint);if(!isFinite(bu)||bu<=1)bu=0;
+    if(boxFlag){
+      if(!(bu>1)){var mmat=(matCode&&matCode!=='__new__')?itemOf(matCode):null;var mb1=aiBoxPerOfMat(mmat);if(mb1>1)bu=mb1;}
+      if(!(bu>1)){var hb=aiBoxHintFromText(rawName)||aiBoxHintFromText(noteTxt);if(hb>1)bu=hb;}
+      if(bu>1&&qp.num>0&&Math.abs(qtyRaw-qp.num*bu)<0.01)qtyRaw=qp.num; /* AI가 이미 낱개로 환산해 준 경우 중복 환산 방지 */
+      if(bu>1&&items.length===1&&docTotalQty>1&&Math.abs(qtyRaw-docTotalQty*bu)<0.01)qtyRaw=docTotalQty;
+    }
+    var qty=bu>1?roundQty(qtyRaw*bu,4):roundQty(qtyRaw,4);
+    var upRaw=Math.abs(Number(it.unitPrice)||0);
+    var up=0;
+    if(bu>1)up=amt>0?Math.round(amt/qty):(upRaw>0?Math.round(upRaw/bu):0);
+    else{up=Math.round(upRaw);if(!(up>0)&&amt>0&&qty>0)up=Math.round(amt/qty);}
+    if(!(amt>0)&&up>0)amt=Math.round(qty*up);
+    /* 단가×수량≠금액(예: VAT 별도 단가 150,000×5=750,000 vs 합계 825,000) → 단가를 금액÷수량으로 보정 */
+    var fxG=aiPurchaseFixUnitPrice(qty,up,amt);
+    up=fxG.unitPrice;amt=fxG.amount;
     var date=aiParseDate(it.date,td)||a.defaultDate||td;
     out.push({
       sel:true,date:date,txType:tx,
@@ -22406,7 +22528,7 @@ function aiRowsFromGemini(obj,how){
       vendorName:rawVid?vendorName(rawVid):vn,vendorNew:!rawVid&&!!vn,
       rawName:rawName.slice(0,80),memo:String(it.note||'').slice(0,80),
       matCode:matCode,matScore:matScore,matHow:matHow,
-      qty:qty,qtyRaw:bu>1?qtyRaw:null,boxUnit:bu,boxUnresolved:false,
+      qty:qty,qtyRaw:(bu>1||boxFlag)?qtyRaw:null,boxQty:boxFlag?qtyRaw:null,boxUnit:bu,boxUnresolved:boxFlag&&!(bu>1),boxFlag:boxFlag,qtyUnit:boxFlag?qtyUnitRaw:'',
       unitPrice:up,amount:amt,
       future:!!date&&date>td,
       __vatIncl:vatIncl
