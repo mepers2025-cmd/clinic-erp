@@ -1322,6 +1322,24 @@ body[data-role="viewer"] .ai-top-btn,body[data-role="director"] .ai-top-btn{disp
 .chart-hint{margin-top:3px;font-size:9.6px;line-height:1.35;color:var(--teal-ink);font-weight:700}
 .chart-hint:empty{display:none}
 .ai-t .ai-in.ai-name{min-width:84px}
+/* 📅 근태 미리보기 콤팩트 1페이지 — 컬럼·입력칸·패딩 최소화(가로 스크롤 없음) */
+.ai-t.ai-att{table-layout:fixed;width:100%;font-size:9.6px}
+.ai-t.ai-att th,.ai-t.ai-att td{padding:2px 3px;vertical-align:middle;white-space:normal;word-break:keep-all}
+.ai-t.ai-att th{font-size:8.6px;padding:3px 2px;white-space:nowrap;letter-spacing:-.02em}
+.ai-t.ai-att .ai-in{min-width:0;width:100%;padding:3px 3px;font-size:9.4px;border-radius:5px}
+.ai-t.ai-att select.ai-in{min-width:0;max-width:none;width:100%}
+.ai-t.ai-att .ai-num{width:100%;text-align:center;padding-left:2px;padding-right:2px}
+.ai-t.ai-att .ai-date{width:100%;padding-left:2px;padding-right:2px}
+.ai-t.ai-att .ai-boxhint{margin-top:1px;font-size:8px;line-height:1.15}
+.ai-t.ai-att .badge{font-size:8.3px;padding:1px 3px;line-height:1.3}
+.ai-t.ai-att .ai-chk{font-size:8.4px;margin:1px 2px 1px 0;white-space:normal}
+.ai-t.ai-att .mini{padding:1px 4px;font-size:8.4px;line-height:1.3}
+.ai-t.ai-att .ai-dup-info{font-size:8px;max-width:100%}
+.ai-att-ot{font-weight:800;font-size:10px;text-align:center;font-variant-numeric:tabular-nums;white-space:nowrap}
+.ai-att-cell{display:flex;flex-direction:column;gap:2px;align-items:flex-start}
+.ot-badge{display:inline-block;padding:1px 5px;border-radius:6px;font-size:9px;font-weight:800;background:var(--chip);color:var(--sub);white-space:nowrap;line-height:1.35}
+.ot-badge.occ{background:var(--teal-soft);color:var(--teal-ink)}
+.ot-badge.use{background:var(--amber-soft);color:var(--amber)}
 .ai-modes{display:flex;gap:6px;flex-wrap:wrap;align-items:center;padding:8px 12px 9px;background:var(--bg);border-bottom:1px solid var(--line);max-width:820px;margin:0 auto;box-sizing:border-box;width:100%}
 .ai-mtab{flex:0 0 auto;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;font-size:11.5px;font-weight:700;padding:7px 12px;border-radius:999px;cursor:pointer;white-space:nowrap}
 .ai-mtab.on,.ai-mtab[aria-pressed="true"]{border-color:var(--teal);background:var(--teal-soft);color:var(--teal-ink);box-shadow:inset 0 0 0 1px var(--teal)}
@@ -1433,7 +1451,8 @@ body[data-role="viewer"] .ai-top-btn,body[data-role="director"] .ai-top-btn{disp
     <button class="tab" type="button" role="tab" data-act="tab" data-tab="sales" aria-selected="true"><span class="ico">📝</span><span class="lbl"><span class="lf">매출입력</span><span class="ls">매출</span></span></button>
     <button class="tab" type="button" role="tab" data-act="tab" data-tab="expenses" aria-selected="false"><span class="ico">💸</span><span class="lbl"><span class="lf">지출입력</span><span class="ls">지출</span></span></button>
     <button class="tab" type="button" role="tab" data-act="tab" data-tab="report" aria-selected="false"><span class="ico">📊</span><span class="lbl"><span class="lf">손익리포트</span><span class="ls">리포트</span></span></button>
-    <button class="tab" type="button" role="tab" data-act="tab" data-tab="stock" aria-selected="false"><span class="ico">📦</span><span class="lbl"><span class="lf">원가·재고</span><span class="ls">재고</span></span></button>
+    <button class="tab" type="button" role="tab" data-act="tab" data-tab="stock" aria-selected="false"><span class="ico">📦</span><span class="lbl"><span class="lf">재고 관리</span><span class="ls">재고</span></span></button>
+    <button class="tab" type="button" role="tab" data-act="tab" data-tab="procs" aria-selected="false"><span class="ico">💉</span><span class="lbl"><span class="lf">시술·수가</span><span class="ls">시술</span></span></button>
     <button class="tab" type="button" role="tab" data-act="tab" data-tab="vendors" aria-selected="false"><span class="ico">🏦</span><span class="lbl"><span class="lf">거래처·대금</span><span class="ls">거래처</span></span></button>
     <button class="tab" type="button" role="tab" data-act="tab" data-tab="hr" aria-selected="false"><span class="ico">👥</span><span class="lbl"><span class="lf">근태·연차</span><span class="ls">근태</span></span></button>
     <button class="tab" type="button" role="tab" data-act="tab" data-tab="approvals" aria-selected="false"><span class="ico">📤</span><span class="lbl"><span class="lf">포털 요청·발행</span><span class="ls">포털</span></span></button>
@@ -1523,7 +1542,7 @@ function salePayCanon(p){var k=payKey(p);return SALE_PAYS.indexOf(k)>=0?k:'카�
 var PAY_MIX_COLORS={'카드':'var(--navy)','해외카드':'#6366F1','현금':'var(--teal)','계좌이체':'var(--amber)','알리페이':'#1677FF','위챗페이':'#07C160','기타':'var(--sub)'};
 var DAILY_PAY_IDS={'카드':'dailyPayCard','해외카드':'dailyPayOverseas','현금':'dailyPayCash','계좌이체':'dailyPayTransfer','알리페이':'dailyPayAlipay','위챗페이':'dailyPayWechat'};
 var LVT=['연차','반차','보상휴가'];
-var TABS=['sales','expenses','report','stock','vendors','hr','approvals'];
+var TABS=['sales','expenses','report','stock','procs','vendors','hr','approvals'];
 var APPR_CATS=['마케팅·광고','거래처 대금','소모품','고정지출','외주·용역','비품·수선','식대·복리후생','세무','기타'];
 var VCATS=['의료기기','약제·필러','소모품','기타'];
 var VPAYM=['계좌이체','법인카드','현금'];
@@ -2641,6 +2660,8 @@ function normalize(k,v){
       if(a.halfDayType!=null){var __hd=halfDayTypeOf(a.halfDayType);if(__hd)a.halfDayType=__hd;else if(String(a.halfDayType).trim()==='정상')a.halfDayType='정상';else delete a.halfDayType;}else delete a.halfDayType;
       if(a.earlyOt===true||a.earlyOt===1)a.earlyOt=true;else delete a.earlyOt;
       if(a.lateOt===true||a.lateOt===1)a.lateOt=true;else delete a.lateOt;
+      /* 기존 확정된 과거 근태(확인필요 해제) — reviewAck:true 면 목록에서 ⚠️ 확인필요를 표시하지 않는다 */
+      if(a.reviewAck===true||a.reviewAck===1)a.reviewAck=true;else delete a.reviewAck;
       return a;
     });
   }
@@ -4712,6 +4733,7 @@ function render(){
   else if(view.tab==='expenses')html=paneExpenses();
   else if(view.tab==='report')html=paneReport();
   else if(view.tab==='stock')html=paneStock();
+  else if(view.tab==='procs')html=paneProcs();
   else if(view.tab==='vendors')html=paneVendors();
   else if(view.tab==='hr')html=paneHr();
   else if(view.tab==='approvals')html=paneApprovals();
@@ -6562,10 +6584,9 @@ function setSalesMode(v){
   render();
 }
 function setStockView(v){
-  if(['mats','procs'].indexOf(v)<0)return;
-  view.stockView=v;
+  if(v!=='mats'&&v!=='procs')return;
   view.matAsk=false;view.procAsk=false;
-  render();
+  setTab(v==='procs'?'procs':'stock');
 }
 function salesModeBarHTML(){
   var m=view.salesMode||'single';
@@ -9639,7 +9660,7 @@ function paneReport(){
     html+='<div class="warn-note" role="note">⚠️ <b>원가 미입력 — 순이익 과대평가 주의</b><br>'
      +(missRep.length?'재고가 있으나 단가가 0원인 품목 '+missRep.length+'종 ('+missRep.slice(0,3).map(function(m){return esc(m.name);}).join(', ')+(missRep.length>3?' 외':'')+') · 로트 단가를 입력하면 이후 매출 원가부터 반영됩니다.':'')
      +(zeroUse.sales?' 이 기간 매출 중 원가 0원으로 차감된 사용 '+zeroUse.uses+'건(매출 '+zeroUse.sales+'건)이 있어 재료원가는 과소, 순이익은 과대 계상됩니다.':'')
-     +' <button class="mini" type="button" data-act="tab" data-tab="stock">원가·재고에서 입력</button></div>';
+     +' <button class="mini" type="button" data-act="tab" data-tab="stock">재고 관리에서 입력</button></div>';
   }
   if(custom)html+=repDetailHTML(r,a,rank);
   html+='<div class="cols"><div class="col">'+chartCard()+'</div><div class="col">'+varCard(a)+mixCard(mix)+(custom?'':rankCard(rank))+'</div></div>';
@@ -9872,23 +9893,9 @@ function drawChart(){
 /* =========================================================================
    9. 원가·재고
    ========================================================================= */
-function stockViewMode(){
-  var v=view.stockView==='procs'?'procs':'mats';
-  if(!isAdmin()){
-    if(v==='procs'&&!perm('proc_edit'))v='mats';
-    if(v==='mats'&&!perm('stock_mgr')&&!perm('stock_audit')&&perm('proc_edit'))v='procs';
-  }
-  return v;
-}
-function stockTabsHTML(){
-  var v=stockViewMode();
-  var items=[['mats','📦 품목·재고 ('+db.materials.length+')'],['procs','💉 시술·수가 ('+db.procedures.length+')']];
-  if(!isAdmin())items=items.filter(function(x){return x[0]==='mats'?(perm('stock_mgr')||perm('stock_audit')):perm('proc_edit');});
-  if(!items.length)return '';
-  return '<div class="modeseg two" role="group" aria-label="원가·재고 목록 전환">'+items.map(function(x){
-    return '<button type="button" data-act="stockView" data-v="'+x[0]+'" aria-pressed="'+(v===x[0]?'true':'false')+'">'+x[1]+'</button>';
-  }).join('')+'</div>';
-}
+/* 📦 재고 관리(stock) · 💉 시술·수가(procs) 는 별도 탭으로 분리됐다(2026-12-24). 아래 도우미는 구 링크 호환용 */
+function stockViewMode(){return (view.tab==='procs')?'procs':'mats';}
+function stockTabsHTML(){return '';}
 function stockInvValue(){
   var inv=0;
   db.materials.forEach(function(m){
@@ -10261,7 +10268,7 @@ function procEditDraft(p){
 /* 시술 수정(procEdit)은 누른 카드 자리에서 인라인으로 — 그 코드의 카드만 수정 폼으로 바꿔 렌더한다 */
 function procInlineEdit(p){return !!(p&&view.newProcOpen&&view.newProcEditCode&&String(p.code)===String(view.newProcEditCode));}
 function procNewOpen(code){
-  view.stockView='procs';
+  if(!isNurse())view.tab='procs';
   if(isNurse())nurseState().sub='procs';
   var p=code?procOf(code):null;
   view.newProcOpen=true;view.newProcErr='';view.newProcEditCode=p?p.code:'';view.prmQuick='';
@@ -10987,7 +10994,7 @@ function matNewCard(){
 }
 function matNewOpenForm(){
   if(!canStockMgr()||!canViewCost()){toast('새 상품 등록(매입 단가) 권한이 없습니다','warn');return;}
-  view.stockView='mats';
+  if(!isNurse())view.tab='stock';
   view.newMatOpen=true;
   view.newMatErr='';
   if(!view.form.newMat)view.form.newMat=blankNewMat();
@@ -11080,11 +11087,10 @@ function saveNewMat(){
 function paneStock(){
   var inv=stockInvValue();
   var need=lowMaterials().length;
-  var v=stockViewMode();
   var missN=matCostMissingList().length;
   var single=isSingleStock();
   return '<section class="pane">'
-   +'<div class="pane-head"><div><h2>📦 원가·재고</h2><p class="hint">'+(single?'재고는 <b>간호팀 단일 재고</b>로 관리합니다. 입고·초기재고·조정은 모두 현재 재고에 합산되고, 매출 시술 소진·수동 사용·거래처 반품환불·폐기·파손은 모두 선입선출(FIFO)로 차감되어 이력이 남습니다. 실사와 매출 기준 이론 재고를 비교해 차이(오차·로스)를 더블체크합니다.':'재고를 🏬 창고 / 🏥 간호팀으로 나눠 관리합니다. 입고 시 입고처(창고·간호팀 직입고)를 고르고, 창고↔간호팀 전달·반납·수동 사용·거래처 반품환불을 기록하면 이동 이력이 남습니다. 매출 시술 소진은 간호팀 재고에서 먼저 차감(선입선출)되고, 간호팀 실사와 비교해 차이(오차·로스)를 더블체크합니다.')+'</p></div>'
+   +'<div class="pane-head"><div><h2>📦 재고 관리</h2><p class="hint">'+(single?'재고는 <b>간호팀 단일 재고</b>로 관리합니다. 입고·초기재고·조정은 모두 현재 재고에 합산되고, 매출 시술 소진·수동 사용·거래처 반품환불·폐기·파손은 모두 선입선출(FIFO)로 차감되어 이력이 남습니다. 실사와 매출 기준 이론 재고를 비교해 차이(오차·로스)를 더블체크합니다.':'재고를 🏬 창고 / 🏥 간호팀으로 나눠 관리합니다. 입고 시 입고처(창고·간호팀 직입고)를 고르고, 창고↔간호팀 전달·반납·수동 사용·거래처 반품환불을 기록하면 이동 이력이 남습니다. 매출 시술 소진은 간호팀 재고에서 먼저 차감(선입선출)되고, 간호팀 실사와 비교해 차이(오차·로스)를 더블체크합니다.')+'</p></div>'
    +'<div class="pane-act">'
    +((canStockMgr()&&canViewCost())?'<button class="mini plus" type="button" id="buyQuickBtn" data-act="buyQuickOpen" aria-expanded="'+(view.buyOpen?'true':'false')+'">＋ 재고 입고</button>':'')
    +((canStockMgr()&&canViewCost())?'<button class="mini plus" type="button" id="matNewBtn" data-act="matNewToggle" aria-expanded="'+(view.newMatOpen?'true':'false')+'">＋ 새 상품 등록</button>':'')
@@ -11097,9 +11103,16 @@ function paneStock(){
    +'<div><span>발주 필요</span><b class="num'+(need?' hot':'')+'">'+need+'</b></div>'
    +'</div>'
    +((missN&&canViewCost())?'<div class="warn-note" role="note">⚠️ <b>원가 미입력 품목 '+missN+'종</b> — 재고가 있지만 매입가·FIFO 단가가 0원입니다. 재료원가가 0원으로 계산되어 <b>순이익이 과대평가</b>될 수 있습니다. 각 품목의 [로트 단가 입력]으로 실제 매입가를 채워 주세요.</div>':'')
-   +stockTabsHTML()
-   +(v==='procs'?procStockSection():((view.dsp?dspCard():'')+(single?'':(view.splitOpen?splitPanelHTML():''))+(view.newMatOpen?matNewCard():'')+(view.buyOpen?buyCard():'')+matStockSection()))
+   +((view.dsp?dspCard():'')+(single?'':(view.splitOpen?splitPanelHTML():''))+(view.newMatOpen?matNewCard():'')+(view.buyOpen?buyCard():'')+matStockSection())
    +(canViewCost()?'<p class="note" style="margin-top:12px">재료원가 = 로트별 잔여에서 빠져나간 수량 × 그 로트의 매입 단가. 재고가 모자라면 마지막 로트의 단가로 계산합니다. '+(single?'모든 차감(매출 자동 차감·수동 사용·반품환불·폐기·파손)은 <b>창고·간호팀 구분 없는 단일 재고</b>에서 입고일 순(선입선출)으로 처리됩니다.':'매출 자동 차감은 <b>간호팀 재고 → 부족분은 창고 대체 차감</b> 순서로 처리됩니다(이력에 표시).')+' 거래처 반품·환불은 '+(single?'재고를 줄이고':'선택한 위치의 재고를 줄이고')+' 거래처 대금 원장에 −금액을 기록합니다. <b>🗑️ 폐기·파손</b>은 '+(single?'재고에서 선입선출로 차감하고':'선택한 위치(창고/간호팀)의 재고에서만 선입선출로 차감하고')+' 이력에 사유·손실 원가를 남기며 [↩ 되돌리기]로 복원할 수 있습니다. 실제 결제금액에는 에이전시 소개 커미션도 원가로 함께 집힙니다.</p>':'')
+   +'</section>';
+}
+function paneProcs(){
+  var canProc=isAdmin()||perm('proc_edit')||perm('cost_view');
+  if(!canProc&&roleTabs().indexOf('procs')<0)return '<section class="pane"><div class="card"><div class="empty"><b>시술·수가 열람 권한이 없습니다</b><span>관리자에게 시술·재료 권한(proc_edit)을 요청해 주세요.</span></div></div></section>';
+  return '<section class="pane">'
+   +'<div class="pane-head"><div><h2>💉 시술·수가</h2><p class="hint">'+(canViewCost()?'시술별 수가·재료원가(연결 재료·1회 소모량)를 관리합니다. 재료는 여러 개 연결하거나 재료 없이(재고·원가 미관리) 등록할 수 있고, 수가 적용일 이력을 남길 수 있습니다.':'시술 목록과 연결 재료·1회 소모량을 관리합니다. 일부 항목은 권한이 있는 계정에만 표시됩니다.')+'</p></div></div>'
+   +procStockSection()
    +'</section>';
 }
 /* Phase 2.1: 선택 품목과 매입가 기본값을 항상 같은 품목 기준으로 맞춘다 (다른 품목 가격이 남는 버그 방지) */
@@ -11117,7 +11130,7 @@ function buySyncCostItem(){
 }
 function buyQuickOpen(){
   if(!canStockMgr()||!canViewCost()){toast('재고 입고·매입 단가 권한이 없습니다','warn');return;}
-  view.tab='stock';view.stockView='mats';view.buyOpen=true;
+  view.tab='stock';view.buyOpen=true;
   view.form.buy.unitMode='';
   try{sessionStorage.setItem('meppers_erp_tab','stock');}catch(e){}
   render();
@@ -11787,7 +11800,7 @@ function dspCard(){
 function dspOpen(code){
   if(!canStockAudit()){toast('재고 실사·폐기 권한이 없습니다','warn');return;}
   code=code||'';
-  view.stockView='mats';
+  if(!isNurse())view.tab='stock';
   if(isNurse()){var ns=nurseState();if(nurseSubAllowed('stock'))ns.sub='stock';}
   var loc=isSingleStock()?'nurse':'wh';
   if(!isSingleStock()&&code){var m=itemOf(code);if(m&&nurseUnits(code)>0.0001)loc='nurse';}
@@ -12284,7 +12297,7 @@ function costFixOpen(code){
   var m=itemOf(code);
   if(!m)return;
   view.openLots[code]=true;
-  view.tab='stock';view.stockView='mats';
+  view.tab='stock';
   var ls=matZeroCostLots(m);
   if(ls.length){
     editSet('lot',ls[0].id,{cost:Number(ls[0].packCost)?String(Math.round(Number(ls[0].packCost))):''});
@@ -12481,7 +12494,7 @@ function hrSumRowHTML(x){
    +'<td class="hrv-num hrv-strong"><b class="num'+(x.compLeft<0?' hot':'')+'">'+num(x.compLeft,2)+'</b><small>h</small></td>'
    +hrvStHTML(x)+'</tr>'
    +'<tr class="hrv-dtr"><td colspan="10"><div class="hrv-meta">'
-   +'<span><em>이번 달</em> 시간외 <b>'+hhmm(x.min)+'</b> · 보상 적립 <b>+'+num(x.vacaAccrued,1)+'h</b> · 보상 사용 <b>'+num(x.compUsedMonth,2)+'h</b></span>'
+   +'<span><em>이번 달</em> OT발생 <b>'+num(Math.round((Number(x.min)||0)/60*100)/100,2)+'h</b> · 보상 적립 <b>+'+num(x.vacaAccrued,1)+'h</b> · 보상 사용 <b>'+num(x.compUsedMonth,2)+'h</b></span>'
    +(((Number(x.annualAdj)||0)||(Number(x.compAdj)||0))?'<span><em>수동 반영</em> '+(Number(x.annualAdj)?('연차 '+((x.annualAdj<0?'−':'+')+num(Math.abs(x.annualAdj),3))+'일 '):'')+(Number(x.compAdj)?('보상 '+((x.compAdj<0?'−':'+')+num(Math.abs(x.compAdj),2))+'h'):'')+'</span>':'')
    +'<span><em>식대</em> <b>'+x.mealDays+'일 · '+won(x.mealPay)+'원</b></span>'
    +'<span><em>근무</em> '+(s.start?esc(s.start)+'–'+esc(s.end||''):'미등록')+' · 입사 '+(s.joinDate?esc(s.joinDate)+' ('+esc(hrvTenure(s))+')':'미등록')+'</span>'
@@ -12693,6 +12706,13 @@ function attAddHTML(){
    +'<p class="err span2" id="attErr2"></p>'
    +'</div>';
 }
+/* OT 표기 통일 — 한 건의 결과를 OT발생 Xh 또는 OT소진 Xh 한 개로 표시(생분 hh:mm 미표시) */
+function attOtBadgeTxt(a){
+  var m=otMinutes(a),u=attUsedHours(a);
+  if(m>0)return 'OT발생 '+num(Math.round(m/60*100)/100,2)+'h';
+  if(u>0)return 'OT소진 '+num(u,2)+'h';
+  return 'OT발생 0h';
+}
 /* 근태 목록 행 보조 배지 — 근무구분(오후반차 15:00·오전반차) · ⚠️ 확인필요 · 조기출근·늦은출근·조기퇴근 */
 function attRowFlagsHTML(a,s){
   if(!s)return '';
@@ -12700,25 +12720,31 @@ function attRowFlagsHTML(a,s){
   var h='';
   if(rev.halfDay==='오후반차')h+='<span class="badge ag" title="오후반차 — 기준 퇴근 15:00">오후반차(15:00)</span>';
   else if(rev.halfDay==='오전반차')h+='<span class="badge ag" title="오전반차 — 기준 출근 +4시간">오전반차</span>';
+  /* 기존 확정된 과거 기록(reviewAck): ⚠️ 확인필요·조기출근/늦은출근/조기퇴근 배지 미노출 */
+  if(a.reviewAck)return h;
   if(rev.needsReview)h+='<span class="badge warn" title="일반적이지 않은 출퇴근입니다 — 확인이 필요합니다">⚠️ 확인필요</span>';
-  if(rev.earlyIn>0)h+='<span class="badge amber" title="기준 출근보다 '+rev.earlyIn+'분 일찍 출근했습니다">조기출근 (-'+rev.earlyIn+'분)'+(a.earlyOt?' · OT 인정':'')+'</span>';
-  if(rev.late>0)h+='<span class="badge amber" title="기준 출근보다 '+rev.late+'분 늦게 출근했습니다">늦은출근 (+'+rev.late+'분)'+((a.lateOt||(Number(a.useHours)||0)>0)?' · 오전 OT 사용':'')+'</span>';
-  if(rev.earlyOut>0)h+='<span class="badge warn" title="기준 퇴근보다 '+esc(hhmm(rev.earlyOut))+' 빠릅니다">조기퇴근 −'+esc(hhmm(rev.earlyOut))+' (-'+rev.earlyOut+'분)</span>';
+  if(rev.earlyIn>0)h+='<span class="badge amber" title="기준 출근보다 일찍 출근했습니다">조기출근'+(a.earlyOt?' · OT 인정':'')+'</span>';
+  if(rev.late>0)h+='<span class="badge amber" title="기준 출근보다 늦게 출근했습니다">늦은출근'+((a.lateOt||(Number(a.useHours)||0)>0)?' · 오전 OT 사용':'')+'</span>';
+  if(rev.earlyOut>0)h+='<span class="badge warn" title="기준 퇴근보다 빠릅니다">조기퇴근</span>';
   return h;
 }
 function attRow(a){
   var s=staffOf(a.staffId),m=otMinutes(a);
   var editing=view.att.edit===a.id, adjOpen=view.att.adj===a.id;
-  var uTxt=attUses(a)?useBonusTxt(attUseRawOf(a),attUseBonusOf(a)):'';
+  var usedH=attUsedHours(a);
+  var occH=m>0?Math.round(m/60*100)/100:0;
+  /* 표기 통일 — OT발생 Xh / OT소진 Xh 중 한 개만 (생분 hh:mm 미표시) */
+  var otHtml=occH>0?'<span class="ot-badge occ" data-ot="occ">OT발생 '+num(occH,2)+'h</span>'
+    :(usedH>0?'<span class="ot-badge use" data-ot="use">OT소진 '+num(usedH,2)+'h</span>'
+    :'<span class="ot-badge" data-ot="zero">OT발생 0h</span>');
   return '<div class="att"><div class="att-l"><b>'+esc(s?s.name:'(직원 없음)')+'</b>'
    +'<span class="t">'+esc(a.in||'미기록')+'–'+esc(a.out||'미기록')+'</span>'
    +'<span class="badge">'+esc(s?(s.role||''):'')+'</span>'
    +attRowFlagsHTML(a,s)
-   +(attAccrues(a)?'<span class="badge ok">적립 +'+num(attAccruedHours(a),2)+'h</span>':'')
-   +(attUses(a)?'<span class="badge amber" title="'+(attUseBonusOf(a)>0?'원래 사용 시간에서 보너스 시간을 뺀 만큼만 잔여에서 차감':'보상휴가 사용')+'">'+esc(uTxt)+'</span>':'')
    +(a.manualAdj?'<span class="badge edited" title="이 행에서 수동으로 반영한 기록입니다">수동반영</span>':'')
+   +(a.adjHours!=null&&!a.manualAdj?'<span class="badge edited" title="수동조정 값이 근거로 저장되어 있습니다">수동조정 '+esc(String(a.adjHours))+'h</span>':'')
    +(a.edited?'<span class="badge edited">수정됨</span>':'')+'</div>'
-   +'<div class="att-r"><span class="ot'+(m?'':' zero')+'">'+hhmm(m)+'</span>'
+   +'<div class="att-r">'+otHtml
    +'<button class="mini" type="button" data-act="attAdjOpen" data-id="'+esc(a.id)+'" aria-expanded="'+(adjOpen?'true':'false')+'" title="이 근태 기록에 보너스 시간·적립/사용 시간을 수동으로 반영합니다">수동반영</button>'
    +'<button class="mini" type="button" data-act="attEdit" data-id="'+esc(a.id)+'" aria-expanded="'+(editing?'true':'false')+'">✏️ 수정</button>'
    +'<button class="x" type="button" data-act="del" data-kind="att" data-id="'+esc(a.id)+'" aria-label="근태 삭제">✕</button></div>'
@@ -12738,7 +12764,7 @@ function attEditHTML(a,s){
    +'</div>'
    +'<div class="po-a"><button class="mini plus" type="button" data-act="attSave" data-id="'+esc(a.id)+'">저장</button>'
    +'<button class="mini" type="button" data-act="attEditCancel">취소</button>'
-   +'<span class="po-note">'+(s?'기준 근무 '+esc(s.start)+'–'+esc(s.end)+' · ':'')+'저장하면 시간외 '+hhmm(m)+(a.mode==='휴가'?' · 보상휴가 +'+num(compAccruedHours(m),1)+'h':'')+'</span></div>'
+   +'<span class="po-note">'+(s?'기준 근무 '+esc(s.start)+'–'+esc(s.end)+' · ':'')+'저장하면 '+(m>0?'OT발생 '+num(Math.round(m/60*100)/100,2)+'h':'OT발생 0h')+(a.mode==='휴가'&&m>0?' · 보상휴가 +'+num(compAccruedHours(m),1)+'h':'')+'</span></div>'
    +'<p class="err" id="attErr"></p>'
    +'</div>';
 }
@@ -13055,46 +13081,101 @@ function attOtMonthSummary(ym){
     staffCnt:rows.length,rowCnt:rowCnt,settled:!!stl,settleAt:stl?(Number(stl.ts)||0):0,settleBy:stl?String(stl.by||''):'',
     settleAccrued:stl?(Number(stl.accrued)||0):0,settleUsed:stl?(Number(stl.used)||0):0};
 }
+/* ---------- 📊 추가 근무시간(보상휴가) 미정산 정산 — 월별로 끊지 않고 미정산 전체 기간 합산 ---------- */
+function attOtUnsettledStart(){
+  var info=otSettleInfo();
+  if(info.nextStart)return info.nextStart;
+  var ds=[];
+  (db.attendance||[]).forEach(function(a){var d=String(a&&a.date||'').slice(0,10);if(/^\d{4}-\d{2}-\d{2}$/.test(d))ds.push(d);});
+  ds.sort();
+  return ds.length?ds[0]:todayStr();
+}
+function attOtUnsettledSummary(){
+  var info=otSettleInfo();
+  var start=attOtUnsettledStart();
+  var end=todayStr();
+  var by={},rowCnt=0,lastDate='';
+  function rowOf(sid){
+    if(!by[sid]){var s=staffOf(sid);by[sid]={staffId:sid,name:s?s.name:'(직원 없음)',accrued:0,used:0,manual:0};}
+    return by[sid];
+  }
+  function inP(d){d=String(d||'').slice(0,10);return /^\d{4}-\d{2}-\d{2}$/.test(d)&&d>=start&&d<=end;}
+  var totalAcc=0,totalUse=0;
+  (db.attendance||[]).forEach(function(a){
+    if(!a||!inP(a.date))return;
+    var _as=staffOf(a.staffId);if(_as&&isLeaveOtExempt(_as))return; /* 대표원장·원장 연차·OT 제외 */
+    rowCnt++;
+    var d=String(a.date||'').slice(0,10);if(d>lastDate)lastDate=d;
+    var acc=(a.mode==='휴가')?attAccruedHours(a):0,use=attUsedHours(a);
+    if(!acc&&!(use>0))return;
+    var r=rowOf(a.staffId);
+    if(acc){r.accrued+=acc;totalAcc+=acc;}
+    if(use>0){r.used+=use;totalUse+=use;}
+    if(a.manualAdj||a.adjHours!=null)r.manual++;
+  });
+  (db.staff||[]).forEach(function(s){
+    if(isLeaveOtExempt(s))return;
+    (s.leaveAdj||[]).forEach(function(aj){
+      if(!aj||aj.kind!=='comp'||!inP(aj.date))return;
+      var h=Number(aj.hours)||0;if(!h)return;
+      var r=rowOf(s.id);var ad=String(aj.date||'').slice(0,10);if(ad>lastDate)lastDate=ad;
+      if(h>0){r.used+=h;totalUse+=h;}else{r.accrued+=-h;totalAcc+=-h;}
+      r.manual++;
+    });
+  });
+  var rows=Object.keys(by).map(function(k){
+    var r=by[k];r.accrued=Math.round(r.accrued*100)/100;r.used=Math.round(r.used*100)/100;
+    r.net=Math.round((r.accrued-r.used)*100)/100;return r;
+  });
+  rows.sort(function(a,b){if(b.net!==a.net)return b.net-a.net;return a.name<b.name?-1:(a.name>b.name?1:0);});
+  totalAcc=Math.round(totalAcc*100)/100;totalUse=Math.round(totalUse*100)/100;
+  var periodLabel=start+' ~ 현재';
+  return {start:start,end:end,periodLabel:periodLabel,rows:rows,accrued:totalAcc,used:totalUse,net:Math.round((totalAcc-totalUse)*100)/100,
+    staffCnt:rows.length,rowCnt:rowCnt,lastDate:lastDate,ym:(lastDate||end).slice(0,7),hasRows:rows.length>0,
+    settledCount:info.settledCount,lastSettledMonth:info.lastSettledMonth,lastSettledTs:info.lastSettledTs,lastSettledBy:info.lastSettledBy};
+}
 function attOtMonthCard(){
-  var ym=attOtMonthKey(),sum=attOtMonthSummary(ym),ms=attOtMonths(),cur=todayStr().slice(0,7);
-  if(ms.indexOf(ym)<0)ms.unshift(ym);
-  var opts=ms.map(function(m){return '<option value="'+esc(m)+'"'+(m===ym?' selected':'')+'>'+esc(commYMLabel(m))+(m===cur?' (이번 달)':'')+'</option>';}).join('');
-  var changed=sum.settled&&(Math.abs(sum.settleAccrued-sum.accrued)>1e-9||Math.abs(sum.settleUsed-sum.used)>1e-9);
-  var badge=sum.settled?'<span class="badge ok">정산 완료</span>':'<span class="badge amber">미정산</span>';
+  var sum=attOtUnsettledSummary();
+  var ym=sum.ym;
+  var badge=sum.hasRows?'<span class="badge amber">미정산</span>':'<span class="badge ok">미정산 없음</span>';
   var rows=sum.rows.map(function(r){
-    return '<div class="lv"><div class="lv-l"><b>'+esc(r.name)+'</b><span>적립 '+(r.accrued<0?'−':'+')+num(Math.abs(r.accrued),2)+'h · 사용 −'+num(r.used,2)+'h'+(r.manual?' · 수동 '+r.manual+'건':'')+'</span></div>'
+    return '<div class="lv"><div class="lv-l"><b>'+esc(r.name)+'</b><span>OT발생 '+(r.accrued<0?'−':'+')+num(Math.abs(r.accrued),2)+'h · OT소진 '+num(r.used,2)+'h'+(r.manual?' · 수동 '+r.manual+'건':'')+'</span></div>'
      +'<div style="display:flex;align-items:center;gap:4px"><b class="num" style="font-size:11px;color:'+(r.net<0?'var(--red)':'var(--teal-ink)')+'">'+(r.net<0?'−':'+')+num(Math.abs(r.net),2)+'h</b></div></div>';
   }).join('');
-  if(!rows)rows='<div class="empty" style="margin-top:8px"><b>'+esc(commYMLabel(ym))+' 추가 근무시간 기록이 없습니다</b><span>다른 월을 선택해 보세요.</span></div>';
-  var stlLine=sum.settled
-    ?'<p class="note" style="margin-top:7px">✅ <b>'+esc(ym)+' 정산 완료</b> · '+esc(fmtTS(sum.settleAt))+(sum.settleBy?' · '+esc(sum.settleBy):'')+' · 정산값 적립 <b>+'+num(sum.settleAccrued,2)+'h</b> · 사용 <b>−'+num(sum.settleUsed,2)+'h</b>'+(changed?' — <b style="color:var(--amber)">⚠️ 정산 이후 기록이 바뀌었습니다. [정산 다시 완료]로 갱신하세요.</b>':'')+'</p>'
-    :'<p class="note" style="margin-top:7px">아직 정산 전입니다. 노무사 정산에 넘기기 전에 '+esc(commYMLabel(ym))+' 적립·사용 시간을 확인하고 <b>['+esc(ym)+' 정산 완료]</b>를 누르면 이 달이 정산 완료로 기록됩니다.</p>';
+  if(!rows){
+    rows='<div class="empty" style="margin-top:8px"><b>미정산 OT 기록이 없습니다</b><span>'+(sum.lastSettledMonth?esc('최종 정산 '+sum.lastSettledMonth+' 완료분 다음 날('+sum.start+') 이후 기록이 없습니다.'):'근태 기록이 없습니다.')+'</span></div>';
+  }
+  var stlInfo=sum.lastSettledMonth?('최종 정산 월 <b>'+esc(sum.lastSettledMonth)+'</b>'+(sum.lastSettledTs?' · '+esc(fmtTS(sum.lastSettledTs)):'')+(sum.lastSettledBy?' · '+esc(sum.lastSettledBy):'')):'아직 정산 완료 이력이 없습니다 — 전체 미정산 기간을 합산했습니다.';
+  var stlLine='<p class="note" style="margin-top:7px">'+stlInfo+'<br>미정산 기간 <b>'+esc(sum.periodLabel)+'</b>'+(sum.lastDate?' (마지막 근태 '+esc(sum.lastDate)+')':'')+'</p>';
   var oask=(view.otAsk&&String(view.otAsk.ym)===String(ym))?view.otAsk:null;
-  var btn;
-  if(oask){
+  var btn='';
+  if(!sum.hasRows){
+    if(sum.lastSettledMonth)btn='<button class="btn-line" type="button" data-act="attOtSettleCancel" data-ym="'+esc(sum.lastSettledMonth)+'" style="margin-top:9px">정산 완료 취소 ('+esc(sum.lastSettledMonth)+')</button>';
+  }else if(oask){
     var ocan=!!oask.cancel;
-    btn='<div class="ask" role="alertdialog" aria-label="정산 확인" style="margin-top:9px"><span><b>'+esc(commYMLabel(ym))+(ocan?' 정산 완료를 취소할까요?':' 추가 근무시간을 정산 완료로 기록할까요?')+'</b> '
-     +(ocan?'기록된 정산값이 지워지고 미정산으로 돌아갑니다.':'적립 +'+num(sum.accrued,2)+'h · 사용 −'+num(sum.used,2)+'h · '+sum.staffCnt+'명')+'</span>'
+    btn='<div class="ask" role="alertdialog" aria-label="정산 확인" style="margin-top:9px"><span><b>'+esc(sum.periodLabel)+(ocan?' 정산 완료를 취소할까요?':' 미정산 OT 전체를 정산 완료로 기록할까요?')+'</b> '
+     +(ocan?'기록된 정산값이 지워지고 미정산으로 돌아갑니다.':'OT발생 +'+num(sum.accrued,2)+'h · OT소진 −'+num(sum.used,2)+'h · '+sum.staffCnt+'명')+'</span>'
      +'<button class="mini'+(ocan?' danger':' plus')+'" type="button" data-act="attOtSettleYes">'+(ocan?'정산 완료 취소':'정산 완료')+'</button>'
      +'<button class="mini" type="button" data-act="attOtSettleNo">취소</button></div>';
-  }else if(sum.settled){
-    btn='<div class="up-row" style="margin-top:9px;flex-wrap:wrap"><button class="btn-line" type="button" data-act="attOtSettleCancel" data-ym="'+esc(ym)+'">정산 완료 취소</button><button class="btn-line" type="button" data-act="attOtSettleAgain" data-ym="'+esc(ym)+'">정산 다시 완료</button></div>';
   }else{
-    btn='<button class="btn-teal" type="button" data-act="attOtSettle" data-ym="'+esc(ym)+'" style="margin-top:9px;width:100%">'+esc(ym)+' 정산 완료</button>';
+    btn='<button class="btn-teal" type="button" data-act="attOtSettle" data-ym="'+esc(ym)+'" style="margin-top:9px;width:100%">미정산 전체 정산 완료 ('+esc(sum.periodLabel)+')</button>';
   }
-  return '<div class="card" id="attOtMonthCard"><div class="card-h"><b>📊 추가 근무시간 월별 정산</b><span class="cnt">'+esc(commYMLabel(ym))+' · '+badge+'</span></div>'
-   +'<label class="fld"><span>정산 월</span><select id="attOtMon" aria-label="추가 근무시간 정산 월">'+opts+'</select></label>'
-   +'<div class="vkpis" style="margin-top:9px;margin-bottom:0">'
-   +'<div class="vkpi"><span>총 적립</span><b class="'+(sum.accrued<0?'neg':'zero')+'">'+(sum.accrued<0?'−':'+')+num(Math.abs(sum.accrued),2)+'h</b><small>보상휴가 적립</small></div>'
-   +'<div class="vkpi"><span>총 사용</span><b class="neg">−'+num(sum.used,2)+'h</b><small>보상휴가 사용</small></div>'
-   +'<div class="vkpi"><span>차액 (적립−사용)</span><b class="'+(sum.net<0?'neg':'zero')+'">'+(sum.net<0?'−':'+')+num(Math.abs(sum.net),2)+'h</b><small>'+sum.staffCnt+'명 · 근태 '+sum.rowCnt+'건</small></div>'
+  return '<div class="card" id="attOtMonthCard"><div class="card-h"><b>📊 추가 근무시간 미정산 정산</b><span class="cnt">'+esc(sum.periodLabel)+' · '+badge+'</span></div>'
+   +'<div class="sumstrip" style="margin:0 0 6px"><div><span>미정산 기간</span><b class="num">'+esc(sum.periodLabel)+'</b></div></div>'
+   +'<div class="vkpis" style="margin-top:4px;margin-bottom:0">'
+   +'<div class="vkpi"><span>OT발생 (적립)</span><b class="'+(sum.accrued<0?'neg':'zero')+'">'+(sum.accrued<0?'−':'+')+num(Math.abs(sum.accrued),2)+'h</b><small>보상휴가 적립</small></div>'
+   +'<div class="vkpi"><span>OT소진 (사용)</span><b class="neg">−'+num(sum.used,2)+'h</b><small>보상휴가 사용</small></div>'
+   +'<div class="vkpi"><span>차액 (발생−소진)</span><b class="'+(sum.net<0?'neg':'zero')+'">'+(sum.net<0?'−':'+')+num(Math.abs(sum.net),2)+'h</b><small>'+sum.staffCnt+'명 · 근태 '+sum.rowCnt+'건</small></div>'
    +'</div>'+stlLine
-   +'<div class="dhead" style="margin-top:10px"><span>직원별 적립·사용</span><b>'+sum.staffCnt+'명</b></div>'
+   +'<div class="dhead" style="margin-top:10px"><span>직원별 OT발생·OT소진</span><b>'+sum.staffCnt+'명</b></div>'
    +rows+btn+'</div>';
 }
 function attOtSettleToggle(ym,cancel){
-  ym=ym||attOtMonthKey();
-  if(!/^\d{4}-\d{2}$/.test(ym))return;
+  if(!ym||!/^\d{4}-\d{2}$/.test(ym)){
+    if(cancel)return;
+    var __u=attOtUnsettledSummary();
+    ym=__u.ym||todayStr().slice(0,7);
+  }
   if(!canEdit()){toast('권한이 없습니다 · 조회 전용 계정은 정산할 수 없습니다','warn');return;}
   db.settings.otSettle=(db.settings.otSettle&&typeof db.settings.otSettle==='object')?db.settings.otSettle:{};
   if(cancel){
@@ -13106,13 +13187,14 @@ function attOtSettleToggle(ym,cancel){
     toast(commYMLabel(ym)+' 추가 근무시간 정산 완료를 취소했습니다','ok');
     return;
   }
-  var sum=attOtMonthSummary(ym);
+  var sum=attOtUnsettledSummary();
+  if(!sum.hasRows){toast('미정산 OT 기록이 없습니다','warn');return;}
   var who='';try{who=myName()||myEmail();}catch(e){}
   db.settings.otSettle[ym]={settled:true,ts:Date.now(),by:String(who||'').slice(0,40),accrued:sum.accrued,used:sum.used};
   save('settings');
   render();
-  toast(commYMLabel(ym)+' 정산 완료 · 적립 +'+num(sum.accrued,2)+'h · 사용 −'+num(sum.used,2)+'h','ok');
-  try{auditLog('ot_settle','settings',ym,commYMLabel(ym)+' 추가 근무시간 정산 완료',{accrued:sum.accrued,used:sum.used});}catch(e){}
+  toast('미정산 OT 정산 완료 ('+sum.periodLabel+') · OT발생 +'+num(sum.accrued,2)+'h · OT소진 −'+num(sum.used,2)+'h','ok');
+  try{auditLog('ot_settle','settings',ym,'미정산 OT 전체 정산 완료 ('+sum.periodLabel+')',{accrued:sum.accrued,used:sum.used,periodStart:sum.start,periodEnd:sum.end});}catch(e){}
 }
 /* ---------- ✍️ 근태 행별 수동 반영(모달) — 사용 보너스 시간 · 적립/사용 시간 직접 반영 ----------
    · 사용(차감): a.useHours=실제 차감, a.useRawHours=보너스 전 사용 시간, a.useBonusHours=보너스
@@ -16388,7 +16470,7 @@ function closingCheckHTML(){
   h+='<div class="cc-list">';
   h+='<div class="cc-row'+(c.zero.length?' warn':' ok')+'"><div class="cc-t"><span>💉 원가 0원 시술</span><b>'+(c.zero.length?(c.zero.length+'종'):'없음')+'</b></div>'
    +'<div class="cc-m">'+(c.zero.length?(c.zero.slice(0,6).map(function(p){return esc(p.name);}).join(' · ')+(c.zero.length>6?' 외 '+(c.zero.length-6)+'종':'')):'원가가 0원인 시술이 없습니다.')+'</div>'
-   +(c.zero.length?'<button class="mini" type="button" data-act="checkGo" data-tab="stock" data-sub="procs">원가·재고 시술 탭 →</button>':'')+'</div>';
+   +(c.zero.length?'<button class="mini" type="button" data-act="checkGo" data-tab="procs">시술·수가 탭 →</button>':'')+'</div>';
   h+='<div class="cc-row'+(c.unconf.length?' warn':' ok')+'"><div class="cc-t"><span>🏦 미확인 거래처</span><b>'+(c.unconf.length?(c.unconf.length+'곳'):'없음')+'</b></div>'
    +'<div class="cc-m">'+(c.unconf.length?(c.unconf.slice(0,6).map(function(v){return esc(v.name);}).join(' · ')+(c.unconf.length>6?' 외 '+(c.unconf.length-6)+'곳':'')):'미확인 거래처가 없습니다.')+'</div>'
    +(c.unconf.length?'<button class="mini" type="button" data-act="checkGo" data-tab="vendors" data-sub="unconf">거래처·대금 →</button>':'')+'</div>';
@@ -16397,7 +16479,8 @@ function closingCheckHTML(){
 }
 function closingCheckGo(tab,sub){
   if(!isAdmin())return false;
-  if(tab==='stock'){view.tab='stock';view.stockView=(sub==='procs')?'procs':'mats';}
+  if(tab==='procs'){view.tab='procs';}
+  else if(tab==='stock'){view.tab='stock';}
   else if(tab==='vendors'){view.tab='vendors';if(sub==='unconf')view.vendFilter='unconf';}
   else if(tab==='hr'){view.tab='hr';view.hrSub='att';if(sub==='ot'){view.hrF.ot='both';}}
   else if(tab==='sales'||tab==='report'||tab==='expenses'||tab==='approvals'){view.tab=tab;}
@@ -17961,7 +18044,8 @@ function roleTabs(){
       if(t==='sales'){if(perm('sales_input')||perm('sales_edit3')||perm('cost_view'))out.push(t);}
       else if(t==='expenses'||t==='hr'){if(perm('hr_expense'))out.push(t);}
       else if(t==='report'){if(perm('report_view'))out.push(t);}
-      else if(t==='stock'){if(perm('stock_mgr')||perm('stock_audit')||perm('proc_edit'))out.push(t);}
+      else if(t==='stock'){if(perm('stock_mgr')||perm('stock_audit'))out.push(t);}
+      else if(t==='procs'){if(perm('proc_edit')||perm('cost_view'))out.push(t);}
       else if(t==='vendors'){if(perm('vendors'))out.push(t);}
       else if(t==='approvals'){if(perm('portal'))out.push(t);}
     });
@@ -17970,7 +18054,8 @@ function roleTabs(){
   if(perm('sales_input')||perm('sales_edit3'))out.push('sales');
   if(perm('hr_expense'))out.push('expenses');
   if(perm('report_view'))out.push('report');
-  if(perm('stock_mgr')||perm('stock_audit')||perm('proc_edit'))out.push('stock');
+  if(perm('stock_mgr')||perm('stock_audit'))out.push('stock');
+  if(perm('proc_edit'))out.push('procs');
   if(perm('vendors'))out.push('vendors');
   if(perm('hr_expense'))out.push('hr');
   if(perm('portal'))out.push('approvals');
@@ -18624,7 +18709,7 @@ function attSave(id){
   save('attendance');
   view.att.edit='';
   var m=otMinutes(a);
-  var msg='근태를 수정했습니다 · 시간외 '+hhmm(m);
+  var msg='근태를 수정했습니다 · '+attOtBadgeTxt(a);
   if(a.mode==='휴가')msg+=' · 보상휴가 +'+num(compAccruedHours(m),1)+'h';
   render();
   toast(msg,'ok');
@@ -18671,7 +18756,7 @@ function attAddSave(){
   view.att.edit='';
   var m=otMinutes(rec);
   render();
-  toast((dup?'기존 근태를 덮어썼습니다':'근태를 추가했습니다')+' · '+s.name+' '+labelMDW(parseISO(f.date))+' '+inS+'–'+(outS||'미기록')+' · 시간외 '+hhmm(m),'ok');
+  toast((dup?'기존 근태를 덮어썼습니다':'근태를 추가했습니다')+' · '+s.name+' '+labelMDW(parseISO(f.date))+' '+inS+'–'+(outS||'미기록')+' · '+attOtBadgeTxt(rec),'ok');
 }
 function matAdjust(code,dir){
   if(!canStockMgr()){toast('재고 입출고 권한이 없습니다','warn');return;}
@@ -18710,7 +18795,6 @@ function matInOpen(code){
   var m=itemOf(code);
   if(!m)return;
   view.tab='stock';
-  view.stockView='mats';
   view.buyOpen=true;
   view.form.buy.materialId=code;
   view.form.buy.cost=m.price;
@@ -18892,6 +18976,7 @@ function aiAttEarlyMinOf(s,r,rec){
   var end=stdEndMin(s,String((rec&&rec.date)||(r&&r.date)||'').slice(0,10),rec);
   if(end==null)return 0;
   var useH=aiAttHoursVal(r&&r.useHours,false);
+  if(!(useH>0))useH=aiAttHoursVal(rec&&rec.useHours,false);
   if(useH>0)end=Math.max(0,end-Math.round(useH*60));
   if(inM!=null&&outM<=inM)outM+=1440;
   if(end===1200&&outM>=1170)return 0;
@@ -18941,6 +19026,8 @@ function attReviewOf(s,rec,useH){
   if(o.earlyIn>0&&!o.earlyHandled){o.needsReview=true;o.items.push('earlyIn');}
   if(o.late>0&&!o.lateHandled){o.needsReview=true;o.items.push('late');}
   if(o.earlyOut>0){o.needsReview=true;o.items.push('earlyOut');}
+  /* 이미 확인·확정된 과거 근태(reviewAck)는 ⚠️ 확인필요를 띄우지 않는다 */
+  if(rec.reviewAck===true)o.needsReview=false;
   return o;
 }
 /* 미리보기 반차 자동 선택 — 같은 날짜·직원의 반차 휴가(오전/오후) 또는 기존 근태(halfDayType·메모)에서 반차 구분을 가져온다 */
@@ -21648,27 +21735,36 @@ function aiAttRecord(r){
   if(r.earlyOt)rec.earlyOt=true;
   if(r.lateOt)rec.lateOt=true;
   var earlyMin=attEarlyOtMinOf(s,rec);
-  var otMin=otMinutes(rec);
-  var baseOt=otMin-earlyMin;
+  /* 자동 OT(수동조정 전) — 출퇴근 시각 또는 원본에 적힌 시간외를 설정 단위·방식(roundOtMinutes)으로 환산 */
+  var autoMin=otMinutes(rec);
+  var baseOt=autoMin-earlyMin;
   if(otReq>0&&!(baseOt>0)){
     /* 시간외를 명시했는데 시각으로 계산되지 않는 경우(조기퇴근·휴가 등) → 명시 OT도 같은 규칙으로 반올림/절사해 확정값으로 쓴다 (조기출근 OT 인정분은 합산) */
     var otEx=roundOtMinutes(otReq);
-    if(otEx>0){rec.otHours=Math.round((otEx+earlyMin)/60*100)/100;otMin=otMinutes(rec);}
+    if(otEx>0){rec.otHours=Math.round((otEx+earlyMin)/60*100)/100;autoMin=otMinutes(rec);}
   }
-  /* 보상휴가 사용(h) — 입력하면 useHours 로 저장되어 사용 집계(hrSummary·월별 정산·포털)에 바로 잡힌다 */
-  var useH=aiAttHoursVal(r.useHours,false);
-  if(useH>0)rec.useHours=useH;
-  /* 수동조정(h) — 자동 계산된 시간외(휴가 모드면 보상휴가 발생)에 ±h 를 더해 확정 otHours 로 저장하고 adjHours 도 보존 */
+  /* 자동 OT(h) — 원본에 적힌 확정 시간외가 있으면 그 값, 없으면 시각 계산값(휴가 모드는 적립 배율 반영) */
+  var autoH=(rec.otHours!=null)?Math.round(Number(rec.otHours)*100)/100
+    :(mode==='휴가'?compAccruedHours(autoMin):Math.round(autoMin/60*100)/100);
+  /* 이전 입력 호환: 사용(h)을 직접 넣는 경로가 있으면 OT소진으로 반영 */
+  var legacyUse=aiAttHoursVal(r.useHours,false);
+  /* 수동조정(h) — +/- 모두 입력 가능(1 = +1h · -0.5 = -0.5h). 최종 = 자동 + 수동조정.
+     저장 시 수동조정 값 자체(adjHours)가 근거로 남는다. 최종이 음수면 OT소진(useHours)으로 저장. */
   var adjH=aiAttHoursVal(r.adjHours,true);
-  if(adjH){
-    var baseH=(mode==='휴가')?compAccruedHours(otMin):Math.round(otMin/60*100)/100;
-    var adjAcc=Math.round((baseH+adjH)*100)/100;
-    if(adjAcc<0)adjAcc=0;
-    rec.otHours=adjAcc;
-    rec.adjHours=adjH;
-    otMin=otMinutes(rec);
+  var finalH=Math.round((autoH+adjH)*100)/100;
+  var useH=0;
+  if(adjH){rec.adjHours=adjH;}
+  if(adjH&&finalH<0){
+    useH=Math.round(-finalH*100)/100;
+    rec.otHours=0;rec.useHours=useH;delete rec.useRawHours;delete rec.useBonusHours;
+  }else if(adjH){
+    rec.otHours=finalH>0?finalH:0;
+    if(legacyUse>0){useH=legacyUse;rec.useHours=legacyUse;}
+  }else if(legacyUse>0){
+    useH=legacyUse;rec.useHours=legacyUse;
   }
-  return {rec:rec,otMin:otMin,staff:s};
+  var otMin=otMinutes(rec);
+  return {rec:rec,otMin:otMin,autoMin:autoMin,autoH:Math.round(autoH*100)/100,adjH:adjH,finalH:finalH,useH:useH,staff:s};
 }
 /* 📅 근태·OT 미리보기 — 직원명·근무일자·출근·퇴근·시간외 */
 function aiBuildAttPreview(){
@@ -21710,7 +21806,7 @@ function aiBuildAttPreview(){
       lateEarly:lateRaw.slice(0,20),note:noteParts.join(' · ').slice(0,60),
       halfDayType:'',halfDayManual:false,earlyOt:false,lateOt:false,
       earlyInMin:0,lateMin:0,earlyOtMin:0,review:false,halfDay:'',
-      otMin:0,earlyMin:0,future:false,dup:false,dupInfo:''};
+      otMin:0,earlyMin:0,autoH:0,finalH:0,useH:0,future:false,dup:false,dupInfo:''};
     aiAttRefreshRow(row);
     out.push(row);
   }
@@ -21728,26 +21824,30 @@ function aiAttStatusCellHTML(r,i){
   if(!r.staffId)return '<span class="badge warn">직원 미매칭</span>';
   if(r.dup)return '<span class="badge warn">🔁 이미 등록됨</span><small class="ai-dup-info">'+esc(r.dupInfo||'')+'</small>';
   if(r.future)return '<span class="badge warn">미래 날짜</span>';
-  if(!r.otMin&&!r.inTime&&!r.outTime)return '<span class="badge warn">시간 없음</span>';
-  var h='';
-  var earlyIn=Number(r.earlyInMin)||0,late=Number(r.lateMin)||0,early=Number(r.earlyMin)||0,otM=Number(r.otMin)||0;
+  if(!r.otMin&&!r.finalH&&!r.inTime&&!r.outTime)return '<span class="badge warn">시간 없음</span>';
+  var h='<div class="ai-att-cell">';
+  var earlyIn=Number(r.earlyInMin)||0,late=Number(r.lateMin)||0,early=Number(r.earlyMin)||0;
+  var f=Number(r.finalH)||0;
   if(r.review)h+='<span class="badge warn" title="일반적이지 않은 출퇴근입니다 — 아래 선택으로 처리해 주세요">⚠️ 확인필요</span>';
+  /* 결과 표기 — OT발생 Xh / OT소진 Xh 중 한 개만 */
+  if(f>0)h+='<span class="ot-badge occ" data-ot="occ">OT발생 '+num(f,2)+'h</span>';
+  else if(f<0)h+='<span class="ot-badge use" data-ot="use">OT소진 '+num(-f,2)+'h</span>';
+  else h+='<span class="ot-badge" data-ot="zero">OT발생 0h</span>';
   if(earlyIn>0){
-    h+='<span class="badge amber" title="기준 출근보다 '+earlyIn+'분 일찍 출근했습니다">조기출근 (-'+earlyIn+'분)</span>';
-    h+='<label class="ai-chk" title="일과와 관계없이 일찍 온 경우는 체크하지 마세요. 체크하면 이른 분수를 같은 OT 기준으로 환산해 퇴근 OT에 합산합니다"><input type="checkbox" data-aif="earlyOt" data-airow="'+i+'"'+(r.earlyOt?' checked':'')+'> 조기출근 OT 인정'+(r.earlyOt&&r.earlyOtMin?' (+'+hhmm(r.earlyOtMin)+')':'')+'</label>';
+    h+='<span class="badge amber" title="기준 출근보다 일찍 출근했습니다">조기출근</span>';
+    h+='<label class="ai-chk" title="일과와 관계없이 일찍 온 경우는 체크하지 마세요. 체크하면 이른 시간을 같은 OT 기준으로 환산해 퇴근 OT에 합산합니다"><input type="checkbox" data-aif="earlyOt" data-airow="'+i+'"'+(r.earlyOt?' checked':'')+'> 조기출근 OT 인정'+(r.earlyOt&&r.earlyOtMin?' (+'+num(r.earlyOtMin/60,2)+'h)':'')+'</label>';
   }
   if(late>0){
-    h+='<span class="badge amber" title="기준 출근보다 '+late+'분 늦게 출근했습니다 — 오전에 OT를 사용한 것으로 볼 수 있습니다">늦은출근 (+'+late+'분)</span>';
+    h+='<span class="badge amber" title="기준 출근보다 늦게 출근했습니다 — 오전에 OT를 사용한 것으로 볼 수 있습니다">늦은출근</span>';
     if(!(r.halfDayType==='오전반차'||r.halfDay==='오전반차')){
       if(r.lateOt)h+='<span class="badge ok">오전 OT 사용 반영</span><button type="button" class="mini" data-act="aiLateOtUse" data-airow="'+i+'" data-v="0" title="오전 OT 사용 반영을 해제합니다">해제</button>';
-      else h+='<button type="button" class="mini" data-act="aiLateOtUse" data-airow="'+i+'" data-v="1" title="늦게 출근한 분수를 '+esc(otRuleLabel())+' 기준으로 환산해 사용(h)에 채웁니다">오전 OT 사용</button>';
+      else h+='<button type="button" class="mini" data-act="aiLateOtUse" data-airow="'+i+'" data-v="1" title="늦게 출근한 시간을 '+esc(otRuleLabel())+' 기준으로 환산해 수동조정에 -로 반영합니다">오전 OT 사용</button>';
     }
   }
   if(early>0){
-    h+='<span class="badge warn" title="기준 퇴근보다 '+esc(hhmm(early))+' 빠릅니다 · 오후반차(15:00)를 선택하거나 보상휴가 사용(h)을 넣으면 해제됩니다">조기퇴근 −'+esc(hhmm(early))+' (-'+early+'분)</span>';
+    h+='<span class="badge warn" title="기준 퇴근보다 빠릅니다 · 오후반차(15:00)를 선택하거나 수동조정(-)으로 OT소진을 넣으면 해소됩니다">조기퇴근</span>';
   }
-  if(otM>0)h+='<span class="badge ok">'+(r.otExplicit?'OT 확정 ':'시간외 ')+hhmm(otM)+'</span>';
-  else h+='<span class="badge'+(early>0||late>0?'':' ok')+'">시간외 0:00</span>';
+  h+='</div>';
   return h;
 }
 function aiAttPreviewCardHTML(a){
@@ -21762,15 +21862,15 @@ function aiAttPreviewCardHTML(a){
   });
   var reviewOnly=!!a.reviewOnly;
   var h='<div class="card" id="aiPreviewCard"><div class="card-h"><b>3. 등록 전 미리보기 · 📅 근태·OT</b><span class="cnt" id="aiSum">'+aiSumText(sum,'attendance')+'</span></div>'
-   +'<div class="ai-actions" style="margin:0 0 8px"><span class="note" style="flex:1 1 auto">직원명은 ERP 직원과 자동 매칭됩니다(미매칭 행은 직원을 직접 골라 주세요). 퇴근시간이 없고 시간외만 적힌 행은 직원 기준 퇴근시간 + 시간외('+otRuleLabel()+' 기준)로 환산합니다. 기준 퇴근보다 일찍 퇴근하면 시간외와 같은 기준('+otRuleLabel()+(otRoundModeOf()==='floor'?'':' · '+otRoundRuleDetail())+')으로 <b>조기퇴근</b>을 표시하며, <b>사용(h)</b>에 보상휴가 사용 시간을, <b>수동조정(h)</b>에 시간외 가감(±h)을 넣으면 보상휴가 적립·사용 집계에 반영됩니다. 같은 직원·같은 날짜 근태가 이미 있으면 🔁 이미 등록됨으로 체크가 풀리고, 직접 체크하면 그 기록을 덮어씁니다. <b>조기출근·늦은출근·조기퇴근</b>처럼 일반적이지 않은 출퇴근은 <b>⚠️ 확인필요</b>로 모아 보여 주며, <b>근무구분</b>(정상 · 오후반차(15:00) · 오전반차)과 <b>조기출근 OT 인정</b>·<b>오전 OT 사용</b>으로 관리자가 확인해 처리합니다.</span></div>'
+   +'<div class="note" style="margin:0 0 5px;font-size:9.6px;line-height:1.4">직원명 자동 매칭 · <b>자동 OT</b>는 '+esc(otRuleLabel())+(otRoundModeOf()==='floor'?'':' ('+esc(otRoundRuleDetail())+')')+' 적용 · <b>수동조정</b>에 +/-h 입력(자동 1.5에 -0.5 → 1.0 · 1 → 2.5) · 저장 시 수동조정 값이 근거로 남습니다 · 결과는 <b>OT발생 Xh / OT소진 Xh</b> 하나로 표시</div>'
    +'<div class="vchips c2" role="group" aria-label="근태 확인 필요 필터">'
    +'<button type="button" class="vchip" data-act="aiReviewOnly" data-v="0" aria-pressed="'+(reviewOnly?'false':'true')+'">전체 <b>'+all.length+'</b></button>'
    +'<button type="button" class="vchip" data-act="aiReviewOnly" data-v="1" aria-pressed="'+(reviewOnly?'true':'false')+'">⚠️ 확인필요 <b>'+nRev+'</b></button>'
    +'</div>'
-   +'<div class="note" id="aiAttFlagSum" style="margin:0 0 6px">조기출근 '+nEarlyIn+'건 · 늦은출근 '+nLate+'건 · 조기퇴근 '+nEarlyOut+'건 · ⚠️ 확인필요 '+nRev+'건</div>'
-   +'<div class="wz-scroll"><table class="wz-t ai-t"><thead><tr>'
-   +'<th title="전체 선택/해제"><button type="button" class="mini" data-act="aiSelAll" data-v="1" title="전체 선택">✓</button> <button type="button" class="mini" data-act="aiSelAll" data-v="0" title="전체 해제">✕</button></th>'
-   +'<th>직원</th><th>근무일자</th><th title="오후반차(15:00)는 기준 퇴근 15:00 · 오전반차는 기준 출근 +4시간으로 계산합니다">근무구분</th><th>출근</th><th>퇴근</th><th>시간외 (OT)</th><th title="자동 계산된 시간외에 더하는 수동 조정 시간(h) · 음수 가능">수동조정(h)</th><th title="보상휴가 사용 시간(h) · 사용 집계에 반영">사용(h)</th><th>특이사항</th><th>메모</th><th>상태 · 확인</th>'
+   +'<div class="note" id="aiAttFlagSum" style="margin:0 0 4px;font-size:9.4px">조기출근 '+nEarlyIn+'건 · 늦은출근 '+nLate+'건 · 조기퇴근 '+nEarlyOut+'건 · ⚠️ 확인필요 '+nRev+'건</div>'
+   +'<div class="wz-scroll"><table class="wz-t ai-t ai-att"><colgroup><col style="width:5%"><col style="width:14%"><col style="width:12%"><col style="width:12%"><col style="width:8%"><col style="width:8%"><col style="width:7%"><col style="width:9%"><col style="width:25%"></colgroup><thead><tr>'
+   +'<th title="전체 선택/해제"><button type="button" class="mini" data-act="aiSelAll" data-v="1" title="전체 선택">✓</button><button type="button" class="mini" data-act="aiSelAll" data-v="0" title="전체 해제">✕</button></th>'
+   +'<th>직원</th><th>근무일자</th><th title="오후반차(15:00)는 기준 퇴근 15:00 · 오전반차는 기준 출근 +4시간으로 계산합니다">근무구분</th><th>출근</th><th>퇴근</th><th title="'+esc(otRuleLabel())+'로 자동 계산한 OT(h) — 숫자만 표시">자동 OT(h)</th><th title="자동 OT에 더함(+/-h) · 결과가 음수면 OT소진">수동조정</th><th>상태 · 확인</th>'
    +'</tr></thead><tbody>';
   var staffOpts=function(cur){
     var o='<option value=""'+(cur?'':' selected')+'>— 직원 선택 —</option>';
@@ -21795,19 +21895,16 @@ function aiAttPreviewCardHTML(a){
        +(r.halfDayType==='오후반차'?'<div class="ai-boxhint">기준 퇴근 15:00</div>':(r.halfDayType==='오전반차'?'<div class="ai-boxhint">기준 출근 '+esc(aiAttHalfStartTxt(r))+'</div>':''))+'</td>'
      +'<td><input type="text" class="ai-in" data-aif="inTime" data-airow="'+i+'" value="'+esc(r.inTime||'')+'" placeholder="09:30" aria-label="출근">'+(r.effIn&&r.effIn!==r.inTime?'<div class="ai-boxhint">→ '+esc(r.effIn)+'</div>':'')+'</td>'
      +'<td><input type="text" class="ai-in" data-aif="outTime" data-airow="'+i+'" value="'+esc(r.outTime||'')+'" placeholder="18:30" aria-label="퇴근">'+(r.effOut&&r.effOut!==r.outTime?'<div class="ai-boxhint">→ '+esc(r.effOut)+'</div>':'')+'</td>'
-     +'<td><input type="text" class="ai-in ai-num" data-aif="ot" data-airow="'+i+'" value="'+esc(r.ot||'')+'" placeholder="자동" aria-label="시간외">'+(r.otMin?'<div class="ai-boxhint">'+hhmm(r.otMin)+'</div>':(r.otCut?'<div class="ai-boxhint warn">'+(otRoundModeOf()==='floor'?'절사':'반올림')+' 후 0분</div>':''))+'</td>'
-     +'<td><input type="text" class="ai-in ai-num" inputmode="decimal" data-aif="adjHours" data-airow="'+i+'" value="'+esc(r.adjHours||'')+'" aria-label="수동조정(h)" title="자동 계산된 시간외에 더하는 수동 조정 시간(h) · 음수 가능"></td>'
-     +'<td><input type="text" class="ai-in ai-num" inputmode="decimal" data-aif="useHours" data-airow="'+i+'" value="'+esc(r.useHours||'')+'" aria-label="보상휴가 사용(h)" title="보상휴가 사용 시간(h) · 사용 집계에 반영"></td>'
-     +'<td><input type="text" class="ai-in" data-aif="lateEarly" data-airow="'+i+'" value="'+esc(r.lateEarly||'')+'" aria-label="특이사항"></td>'
-     +'<td><input type="text" class="ai-in" data-aif="note" data-airow="'+i+'" value="'+esc(r.note||'')+'" aria-label="메모"></td>'
+     +'<td class="ai-att-ot" id="aiAutoOt'+i+'">'+(r.autoH!=null?num(r.autoH,2):'0')+'</td>'
+     +'<td><input type="text" class="ai-in ai-num" inputmode="decimal" data-aif="adjHours" data-airow="'+i+'" value="'+esc(r.adjHours||'')+'" placeholder="+/-" aria-label="수동조정" title="자동 OT에 더하는 수동 조정(h) · +/- 입력 가능 · 음수 결과는 OT소진"></td>'
      +'<td>'+aiAttStatusCellHTML(r,i)+'</td>'
      +'</tr>';
   });
-  if(!shown)h+='<tr><td colspan="13" class="wz-none">⚠️ 확인필요로 표시된 행이 없습니다</td></tr>';
+  if(!shown)h+='<tr><td colspan="9" class="wz-none">⚠️ 확인필요로 표시된 행이 없습니다</td></tr>';
   h+='</tbody></table></div>'
    +'<div class="ai-actions">'
    +'<button class="btn-primary" type="button" id="aiApplyBtn" data-act="aiApply"'+(sum.sel?'':' disabled')+'>✓ 선택 항목 일괄 등록</button>'
-   +'<span class="note">선택한 근태만 반영 · 시간외 '+otRuleLabel()+'·수당/보상휴가·식대 계산은 기존 근태와 똑같이 적용 · 🔁 이미 등록됨 행은 기본 제외 · 반차를 고른 행은 연차·휴가에도 0.5일 반차가 자동 등록됩니다</span>'
+   +'<span class="note">선택한 근태만 반영 · 자동 OT '+otRuleLabel()+'·수당/보상휴가·식대 계산은 기존 근태와 똑같이 적용 · 🔁 이미 등록됨 행은 기본 제외 · 반차를 고른 행은 연차·휴가에도 0.5일 반차가 자동 등록됩니다</span>'
    +'</div>'
    +'<p class="err" id="aiErr"></p>'
    +'</div>';
@@ -21825,6 +21922,9 @@ function aiAttRefreshRow(r){
   r.halfDayType=halfDayTypeOf(r.halfDayType);
   var calc=s?aiAttRecord(r):null;
   r.otMin=calc?calc.otMin:0;
+  r.autoH=calc?calc.autoH:0;
+  r.finalH=calc?calc.finalH:0;
+  r.useH=calc?calc.useH:0;
   r.earlyMin=calc?aiAttEarlyMinOf(s,r,calc.rec):0;
   r.effIn=calc?calc.rec.in:'';
   r.effOut=calc?calc.rec.out:'';
@@ -21832,7 +21932,8 @@ function aiAttRefreshRow(r){
   var m=aiParseOtMinutes(r.ot);
   r.otCut=m>0&&roundOtMinutes(m)===0?1:0;
   r.future=!!r.date&&r.date>todayStr();
-  var rev=(s&&calc)?attReviewOf(s,calc.rec,r.useHours):null;
+  var __effUse=(calc&&calc.rec.useHours!=null)?calc.rec.useHours:aiAttHoursVal(r.useHours,false);
+  var rev=(s&&calc)?attReviewOf(s,calc.rec,__effUse):null;
   r.earlyInMin=rev?rev.earlyIn:0;
   r.lateMin=rev?rev.late:0;
   r.earlyOtMin=rev?rev.earlyOtMin:0;
@@ -21848,7 +21949,7 @@ function aiApplyAttSelected(){
   var a=aiState();
   var rows=(a.preview||[]).filter(function(r){return r.sel;});
   if(!rows.length){toast('선택된 항목이 없습니다','warn');return false;}
-  var res={att:0,add:0,upd:0,otMin:0,skipped:0,errors:[],dupExcluded:0,leavesAdd:0};
+  var res={att:0,add:0,upd:0,otMin:0,useH:0,skipped:0,errors:[],dupExcluded:0,leavesAdd:0};
   res.dupExcluded=(a.preview||[]).filter(function(r){return r.dup&&!r.sel;}).length;
   rows.forEach(function(r,idx){
     var label=String(r.staffName||r.staffId||('행 '+(idx+1))).slice(0,30);
@@ -21886,12 +21987,13 @@ function aiApplyAttSelected(){
         res.leavesAdd++;
       }
     }
-    res.att++;res.otMin+=calc.otMin;
+    res.att++;res.otMin+=calc.otMin;res.useH+=Number(calc.useH)||0;
   });
+  res.useH=Math.round(res.useH*100)/100;
   if(res.att>0){save('attendance');if(res.leavesAdd>0)save('leaves');try{cloudFlushNow();}catch(e){}}
   a.preview=(a.preview||[]).filter(function(r){return !r.sel;});
   var msg='✅ 근태 '+res.att+'건 반영 완료'+(res.add?' · 신규 '+res.add+'건':'')+(res.upd?' · 갱신 '+res.upd+'건':'')
-   +' · 시간외 합계 '+hhmm(Math.round(res.otMin))+(res.leavesAdd?' · 반차 '+res.leavesAdd+'건 자동 등록':'')+(res.dupExcluded?' · 중복 제외 '+res.dupExcluded+'건':'')+(res.skipped?' · 건너뜀 '+res.skipped+'건':'');
+   +' · OT발생 '+num(Math.round(Number(res.otMin)||0)/60,2)+'h'+(res.useH>0?' · OT소진 '+num(res.useH,2)+'h':'')+(res.leavesAdd?' · 반차 '+res.leavesAdd+'건 자동 등록':'')+(res.dupExcluded?' · 중복 제외 '+res.dupExcluded+'건':'')+(res.skipped?' · 건너뜀 '+res.skipped+'건':'');
   a.done={cnt:res.att,msg:msg,errors:res.errors};
   a.status={msg:msg,warn:res.skipped>0};
   renderAiPanel();render();toast(msg,res.skipped?'warn':'ok');
@@ -21903,12 +22005,15 @@ function aiAttLateOtUse(idx,on){
   if(!r||r.kind!=='attendance')return;
   if(on){
     var mins=roundOtMinutes(Number(r.lateMin)||0);
-    r.__lateUse=(mins>0?String(Math.round(mins/60*100)/100):'0');
-    r.useHours=r.__lateUse==='0'?'':r.__lateUse;
+    var h=mins>0?Math.round(mins/60*100)/100:0;
+    r.__lateUse=String(h);
+    /* 늦게 출근한 시간을 같은 OT 단위·방식으로 환산해 수동조정에 -로 반영(OT소진) */
+    if(!String(r.adjHours==null?'':r.adjHours).trim()||String(r.adjHours).trim()==='0')r.adjHours=h>0?('-'+h):'';
+    r.__lateAdj=r.adjHours;
     r.lateOt=true;
   }else{
-    if(r.lateOt&&r.useHours&&r.useHours===r.__lateUse)r.useHours='';
-    r.lateOt=false;r.__lateUse='';
+    if(r.lateOt&&String(r.adjHours==null?'':r.adjHours)===String(r.__lateAdj==null?'':r.__lateAdj))r.adjHours='';
+    r.lateOt=false;r.__lateUse='';r.__lateAdj='';
   }
   aiAttRefreshRow(r);
   renderAiPanel();
@@ -21917,7 +22022,7 @@ function aiRebuildPreview(){aiBuildPreview();renderAiPanel();}
 
 /* ---------- 미리보기 합계 · 표시 ---------- */
 function aiPreviewSum(rows){
-  var s={cnt:0,sel:0,total:0,purchase:0,expense:0,payment:0,return:0,fresh:0,dup:0,upd:0,matched:0,other:0,otMin:0};
+  var s={cnt:0,sel:0,total:0,purchase:0,expense:0,payment:0,return:0,fresh:0,dup:0,upd:0,matched:0,other:0,otMin:0,useH:0};
   (rows||[]).forEach(function(r){
     s.cnt++;
     if(r.dup)s.dup++;else if(r.upd)s.upd++;else s.fresh++;
@@ -21927,6 +22032,7 @@ function aiPreviewSum(rows){
     /* 담당자 업데이트 행은 기존 거래처라 입금액 반영 대상이 아니다(금액 합계 제외) */
     if(!r.upd)s.total+=Math.round(Number(r.amount)||0);
     if(r.otMin!=null)s.otMin=(Number(s.otMin)||0)+(Number(r.otMin)||0);
+    if(Number(r.finalH)<0)s.useH=(Number(s.useH)||0)+(-Number(r.finalH));
     if(Object.prototype.hasOwnProperty.call(s,r.txType))s[r.txType]++;
   });
   return s;
@@ -21938,7 +22044,7 @@ function aiSumText(s,mode){
   if(mode==='material')return '전체 '+s.cnt+'건 · 신규 '+s.fresh+'건 · 중복 제외 '+s.dup+'건 · 선택 '+s.sel+'건 · 최근매입가 합계 '+won(s.total)+'원';
   if(mode==='procedure')return '전체 '+s.cnt+'건 · 신규 '+s.fresh+'건 · 중복 제외 '+s.dup+'건 · 선택 '+s.sel+'건 · 정가 합계 '+won(s.total)+'원';
   if(mode==='vendor')return '전체 '+s.cnt+'건 · 신규 '+s.fresh+'건'+(s.upd?' · 담당자 업데이트 '+s.upd+'건':'')+' · 중복 제외 '+s.dup+'건 · 선택 '+s.sel+'건 · 기초 미납금 합계 '+won(s.total)+'원';
-  if(mode==='attendance')return '전체 '+s.cnt+'건 · 신규 '+s.fresh+'건 · 중복 제외 '+s.dup+'건 · 선택 '+s.sel+'건 · 시간외 합계 '+hhmm(Math.round(Number(s.otMin)||0))+' ('+num(Math.round(Number(s.otMin)||0)/60,2)+'h)';
+  if(mode==='attendance')return '전체 '+s.cnt+'건 · 신규 '+s.fresh+'건 · 중복 제외 '+s.dup+'건 · 선택 '+s.sel+'건 · OT발생 '+num(Math.round(Number(s.otMin)||0)/60,2)+'h'+(Number(s.useH)>0?' · OT소진 '+num(s.useH,2)+'h':'');
   return '전체 '+s.cnt+'건 · 선택 '+s.sel+'건 · 총액 '+won(s.total)+'원 · 외상 '+s.purchase+' / 즉시 '+s.expense+' / 결제 '+s.payment+' / 반품 '+s.return;
 }
 function aiRefreshSum(){
@@ -23035,7 +23141,8 @@ function aiAnyPerm(){
 /* 현재 보고 있는 탭 → AI 모드 힌트(src) 자동 매핑 — 시술·수기는 재고 탭 안의 procs 화면 */
 function aiCurrentSrc(){
   var t=String(view.tab||'');
-  if(t==='stock')return (view.stockView==='procs')?'procedures':'stock';
+  if(t==='stock')return 'stock';
+  if(t==='procs')return 'procedures';
   if(t==='expenses'||t==='sales'||t==='vendors'||t==='hr')return t;
   return '';
 }
