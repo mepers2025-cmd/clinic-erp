@@ -3187,6 +3187,8 @@ function applyLive(reports, actions, requests){
   var fixedName = clinicNameFor(LIVE.clinic);
   if (LIVE.clinic !== 'default' && fixedName) DATA.meta.hospital = fixedName;
   else if (clinicName) DATA.meta.hospital = clinicName;
+  /* 🧪 테스트클리닉 서버 데모(demo_testclinic) — 브랜드·병원명에 디아르 미노출 */
+  if (isDemoClinicServer()){ DATA.meta.brand = '테스트클리닉 경영지원 리포트'; DATA.meta.hospital = '테스트클리닉'; try{ document.title = DATA.meta.brand; }catch (e) {} }
   DATA.meta.latestDaily = daily.length ? daily[daily.length - 1].date : '';
   DATA.meta.latestWeekly = weekly.length ? weekly[0].id : '';
   DATA.meta.latestMonthly = monthly.length ? monthly[0].id : '';
