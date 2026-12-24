@@ -1711,6 +1711,7 @@ var state = {
   stockMore: false,
   stockQ: '',
   stockFilter: 'all',
+  stockShowDisc: false,
   usageMore: false,
   usageQ: '',
   /* 📦 물품별 사용내역 상세보기 — 펼친 품목 key · 날짜 필터 · 최근 10건부터 더보기 */
@@ -2071,22 +2072,28 @@ function normStock(st){
   var items = [];
   for (var i = 0; i < st.items.length; i++) {
     var x = st.items[i] || {};
-    var status = (x.status === 'zero' || x.status === 'low' || x.status === 'ok') ? x.status : 'ok';
+    var status = (x.status === 'zero' || x.status === 'low' || x.status === 'ok' || x.status === 'discontinued') ? x.status : 'ok';
+    var disc = !!x.discontinued || status === 'discontinued';
+    if (disc) status = 'discontinued';
     items.push({
       code: x.code || '', name: x.name || '', cat: x.cat || '', unit: x.unit || '', buy: x.buy || '',
       cap: Number(x.cap) || 0, qtyText: x.qtyText || '', safeText: x.safeText || '',
       stockUnits: Number(x.stockUnits) || 0, stock: Number(x.stock) || 0, safe: Number(x.safe) || 0,
-      status: status, statusLabel: x.statusLabel || (status === 'zero' ? '재고 0' : (status === 'low' ? '발주 필요' : '정상')),
-      needOrder: !!x.needOrder, value: Number(x.value) || 0,
+      status: status, statusLabel: x.statusLabel || (disc ? '발주중단' : (status === 'zero' ? '재고 0' : (status === 'low' ? '발주 필요' : '정상'))),
+      needOrder: disc ? false : !!x.needOrder, value: Number(x.value) || 0, discontinued: disc,
       usedUnits: Number(x.usedUnits) || 0, usedText: x.usedText || '', usedCost: Number(x.usedCost) || 0
     });
   }
-  var low = 0, zero = 0;
-  for (var j = 0; j < items.length; j++) { if (items[j].needOrder) low++; if (items[j].status === 'zero') zero++; }
+  var low = 0, zero = 0, discN = 0;
+  for (var j = 0; j < items.length; j++) {
+    if (items[j].discontinued) { discN++; continue; }
+    if (items[j].needOrder) low++; if (items[j].status === 'zero') zero++;
+  }
   return {
     asOf: st.asOf || '', totalValue: Number(st.totalValue) || 0, itemCount: items.length,
     lowCount: (st.lowCount != null ? Number(st.lowCount) : low),
-    zeroCount: (st.zeroCount != null ? Number(st.zeroCount) : zero), items: items
+    zeroCount: (st.zeroCount != null ? Number(st.zeroCount) : zero),
+    discontinuedCount: (st.discontinuedCount != null ? Number(st.discontinuedCount) : discN), items: items
   };
 }
 function normStockUsage(us){
@@ -2123,11 +2130,15 @@ function normStockUsage(us){
 function stockStatusTag(st){
   if (st === 'zero') return tagHTML('b-red', '재고 0');
   if (st === 'low') return tagHTML('b-amber', '발주 필요');
+  if (st === 'discontinued') return tagHTML('b-quiet', '발주중단');
   return tagHTML('b-green', '정상');
 }
 function stockFiltered(st){
   var f = state.stockFilter || 'all';
+  var showDisc = !!state.stockShowDisc;
   var arr = st.items.filter(function(x){
+    /* 🚫 발주중단 품목은 발주 필요·재고 0·정상 어디에도 세지 않고, 기본 현재고 목록에서도 숨긴다([발주중단 보기] 토글 시에만 표시) */
+    if (x.discontinued) return showDisc && f === 'all';
     if (f === 'need') return !!x.needOrder;
     if (f === 'zero') return x.status === 'zero';
     if (f === 'low') return x.status === 'low';
@@ -2135,10 +2146,12 @@ function stockFiltered(st){
     return true;
   });
   var q = String(state.stockQ || '').trim().toLowerCase();
-  if (!q) return arr;
-  return arr.filter(function(x){
+  if (q) arr = arr.filter(function(x){
     return (String(x.name) + ' ' + String(x.cat) + ' ' + String(x.code)).toLowerCase().indexOf(q) >= 0;
   });
+  /* [발주중단 보기] 를 켜면 발주중단 품목을 목록 맨 위에 먼저 보여준다 */
+  if (showDisc && f === 'all') arr.sort(function(a, b){ return (!!b.discontinued) - (!!a.discontinued); });
+  return arr;
 }
 var STOCK_DETAIL_LIMIT = 10;
 /* ---------- 📦 물품별 사용내역 상세보기 ----------
@@ -2354,18 +2367,19 @@ function stockTabHTML(){
   }
   var st = best.stock;
   state._stockCur = st;
-  var okCount = 0, i;
-  for (i = 0; i < st.items.length; i++) if (st.items[i].status === 'ok') okCount++;
+  var okCount = 0, discCount = 0, i;
+  for (i = 0; i < st.items.length; i++) { if (st.items[i].discontinued) discCount++; else if (st.items[i].status === 'ok') okCount++; }
+  var activeCount = st.itemCount - discCount;
   var curF = state.stockFilter || 'all';
-  var fch = [['all', '전체', st.itemCount], ['need', '발주 필요', st.lowCount], ['zero', '재고 0', st.zeroCount], ['ok', '정상', okCount]];
+  var fch = [['all', '전체', (state.stockShowDisc ? st.itemCount : activeCount)], ['need', '발주 필요', st.lowCount], ['zero', '재고 0', st.zeroCount], ['ok', '정상', okCount]];
   var h = '<section class="hero" id="sec-stockHero"><div class="hero-k">📦 주요 품목 현재고 · ' + esc(best.label) + ' 기준</div>' +
     '<div class="hero-v">' + fmt(st.totalValue) + '<span class="unit">원</span></div>' +
-    '<div class="hero-sub">' + (st.asOf ? '기준일 ' + esc(st.asOf) + ' · ' : '') + '재고 관리 ' + st.itemCount + '종</div>' +
+    '<div class="hero-sub">' + (st.asOf ? '기준일 ' + esc(st.asOf) + ' · ' : '') + '재고 관리 ' + activeCount + '종' + (discCount ? ' · 발주중단 ' + discCount + '종' : '') + '</div>' +
     '<div class="hero-stats"><div class="hs"><span>발주 필요 (안전재고 이하)</span><b>' + st.lowCount + '종</b></div>' +
     '<div class="hs"><span>재고 0</span><b>' + st.zeroCount + '종</b></div>' +
     '<div class="hs"><span>정상</span><b>' + okCount + '종</b></div></div></section>';
   h += '<section class="card" id="sec-stock">';
-  h += '<div class="card-h"><h2>📦 주요 품목 현재고</h2><span class="cnt">재고자산 · ' + st.itemCount + '종' + (st.asOf ? ' · 기준 ' + esc(st.asOf) : '') + '</span></div>';
+  h += '<div class="card-h"><h2>📦 주요 품목 현재고</h2><span class="cnt">재고자산 · ' + activeCount + '종' + (discCount ? ' · 발주중단 ' + discCount + '종' : '') + (st.asOf ? ' · 기준 ' + esc(st.asOf) : '') + '</span></div>';
   h += '<div class="kv"><span>재고자산 (로트 단가)</span><b>' + won(st.totalValue) + '</b></div>';
   h += '<div class="kv quiet"><span>발주 필요 (안전재고 이하)</span><b>' + st.lowCount + '종</b></div>';
   h += '<div class="kv quiet"><span>재고 0 품목</span><b>' + st.zeroCount + '종</b></div>';
@@ -2374,10 +2388,11 @@ function stockTabHTML(){
     var fk = fch[i][0], on = curF === fk;
     h += '<button type="button" class="st-fchip' + (on ? ' is-on' : '') + '" data-act="stockFilter" data-v="' + fk + '" aria-pressed="' + (on ? 'true' : 'false') + '">' + fch[i][1] + ' <span class="n">' + fch[i][2] + '</span></button>';
   }
+  h += '<button type="button" class="st-fchip' + (state.stockShowDisc ? ' is-on' : '') + '" data-act="stockShowDisc" aria-pressed="' + (state.stockShowDisc ? 'true' : 'false') + '">' + (state.stockShowDisc ? '발주중단 숨기기' : '발주중단 보기') + ' <span class="n">' + discCount + '</span></button>';
   h += '</div>';
   h += '<div class="srch"><span class="srch-ic">🔍</span><input type="search" id="stockQ" data-stock-q="1" value="' + esc(state.stockQ || '') + '" placeholder="품목명 · 카테고리 검색" aria-label="주요 품목 현재고 검색"></div>';
   h += '<div id="stockList">' + stockListHTML(st) + '</div>';
-  h += '<p class="card-note">발주 필요·재고 0 품목을 먼저, 그다음 이 기간 사용량·재고자산이 큰 품목 순입니다. 수량은 매입단위 · 사용단위 순으로 표기하며, 현재고는 리포트 작성 시점의 장부 기준입니다.</p>';
+  h += '<p class="card-note">발주 필요·재고 0 품목을 먼저, 그다음 이 기간 사용량·재고자산이 큰 품목 순입니다. 수량은 매입단위 · 사용단위 순으로 표기하며, 현재고는 리포트 작성 시점의 장부 기준입니다.' + (discCount ? ' 🚫 발주중단 품목 ' + discCount + '종은 발주 필요·재고 0 집계에서 빼고 기본 목록에서 숨기며 [발주중단 보기]로 확인합니다.' : '') + '</p>';
   h += '</section>';
   return h;
 }
@@ -3511,6 +3526,7 @@ function handleAct(act, el){
   if (act === 'goTab') { setTab(el.getAttribute('data-tab')); return; }
   if (act === 'goPendingReq') { gotoPendingReq(); return; }
   if (act === 'stockFilter') { var fv = el.getAttribute('data-v'); if (['all','need','zero','low','ok'].indexOf(fv) >= 0) { state.stockFilter = fv; state.stockMore = false; renderAll(); } return; }
+  if (act === 'stockShowDisc') { state.stockShowDisc = !state.stockShowDisc; state.stockMore = false; renderAll(); return; }
   if (act === 'stockMore') { state.stockMore = !state.stockMore; renderAll(); return; }
   if (act === 'stockDetail') {
     var dk = String(el.getAttribute('data-key') || '');
