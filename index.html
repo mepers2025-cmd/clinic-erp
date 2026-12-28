@@ -25782,6 +25782,7 @@ function ssWrap(sel){
   wrap.appendChild(sel);
   wrap.appendChild(btn);
   sel.setAttribute('data-ss','1');
+  try{sel.setAttribute('aria-hidden','true');}catch(e){}
   sel.className=(sel.className?sel.className+' ':'')+'ss-native';
   try{sel.setAttribute('tabindex','-1');}catch(e){}
   ssSyncBox(sel);
