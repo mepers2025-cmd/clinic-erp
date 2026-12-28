@@ -2241,9 +2241,37 @@ function parseContact(s){
   if(name===t.trim()&&phone)name='';
   return {name:name,phone:phone};
 }
-/* 품목의 발주 담당 — 직접 지정 → 최근 입고 거래처 → 거래처 contact 순서 */
+/* 담당자명 · 담당자 연락처 → 거래처 contact 문자열("김민수 과장 · 010-2455-0101")로 일관되게 동기화 */
+function vendorContactSync(repName,repPhone,fallback){
+  var rn=String(repName==null?'':repName).trim(),rp=String(repPhone==null?'':repPhone).trim();
+  if(rn||rp)return [rn,rp].filter(function(x){return !!x;}).join(' · ');
+  return String(fallback==null?'':fallback).trim();
+}
+/* 거래처 담당자(repName·repPhone) — 없으면 기존 manager·contact에서 안전하게 보완 */
+function vendorRepOf(v){
+  if(!v)return {name:'',phone:''};
+  var pc=parseContact(v.contact);
+  var name=String(v.repName||'').trim()||String(v.manager||'').trim()||pc.name||'';
+  var phone=String(v.repPhone||'').trim()||pc.phone||'';
+  return {name:name,phone:phone};
+}
+/* 이 거래처를 쓰는 품목 수 — vendorId 직접 연결 + vendorId가 비어 최근 입고 거래처로 잡히는 품목 포함 */
+function vendorMatCount(vid){
+  if(!vid)return 0;
+  var n=0,list=db.materials||[];
+  for(var i=0;i<list.length;i++){
+    var m=list[i];if(!m)continue;
+    var mv=String(m.vendorId||'');
+    if(mv===vid){n++;continue;}
+    if(mv)continue;
+    var rv=matRep(m).vendor;
+    if(rv&&rv.id===vid)n++;
+  }
+  return n;
+}
+/* 품목의 발주 담당 — 개별 지정(repCustom===true)만 품목 담당자, 기본은 연결 거래처(또는 최근 입고 거래처) 담당자 자동 공유 */
 function matRep(m){
-  if(!m)return {vendor:null,repName:'',repPhone:'',source:''};
+  if(!m)return {vendor:null,repName:'',repPhone:'',source:'',repCustom:false};
   var vendor=m.vendorId?vendorOf(m.vendorId):null;
   var src='';
   if(vendor)src='vendor';
@@ -2254,14 +2282,100 @@ function matRep(m){
       if(vt&&vendorOf(vt.vendorId)){vendor=vendorOf(vt.vendorId);src='lot';break;}
     }
   }
-  var name=String(m.repName||'').trim(),phone=String(m.repPhone||'').trim();
-  if(name||phone)src='material';
-  if((!name||!phone)&&vendor){
-    var pc=parseContact(vendor.contact);
-    if(!name)name=pc.name;
-    if(!phone)phone=pc.phone;
+  var custom=(m.repCustom===true||m.repCustom==='true'||m.repCustom===1);
+  if(custom){
+    return {vendor:vendor,repName:String(m.repName||'').trim(),repPhone:String(m.repPhone||'').trim(),source:'material',repCustom:true};
   }
-  return {vendor:vendor,repName:name,repPhone:phone,source:src};
+  if(vendor){
+    var vr=vendorRepOf(vendor);
+    return {vendor:vendor,repName:vr.name,repPhone:vr.phone,source:src||'vendor',repCustom:false};
+  }
+  return {vendor:null,repName:'',repPhone:'',source:'',repCustom:false};
+}
+/* 같은 담당자 쌍인지 — 한쪽이 비어 있으면 상대 값을 공유할 수 있는 같은 담당자로 본다 */
+function repPairSame(mName,mPhone,vName,vPhone){
+  mName=String(mName||'').trim();mPhone=String(mPhone||'').trim();
+  vName=String(vName||'').trim();vPhone=String(vPhone||'').trim();
+  if(mName&&vName&&mName!==vName)return false;
+  if(mPhone&&vPhone&&mPhone!==vPhone)return false;
+  if(mName&&!vName)return false;
+  if(mPhone&&!vPhone)return false;
+  return true;
+}
+function vendorOfIn(vs,id){for(var i=0;i<(vs||[]).length;i++){if(vs[i]&&vs[i].id===id)return vs[i];}return null;}
+/* 기존 데이터 마이그레이션(로드 시 안전한 보정)
+   · 거래처 repName/repPhone이 비어 있으면 그 거래처(vendorId === v.id) 품목의 첫 유효 담당자를 거래처로 승격해
+     같은 거래처 품목들이 즉시 담당자를 공유하도록 한다.
+   · 같은 거래처 안에서 다른 담당자 값을 가진 품목은 repCustom=true로 남겨 정보 손실을 막는다. */
+function migrateVendorReps(vs,mats){
+  if(!Array.isArray(vs)||!Array.isArray(mats))return false;
+  var changed=false,byVid={};
+  mats.forEach(function(m){
+    if(!m)return;
+    var vid=String(m.vendorId||'');
+    if(!vid)return;
+    if(!byVid[vid])byVid[vid]=[];
+    byVid[vid].push(m);
+  });
+  var hasVid={};
+  vs.forEach(function(v){if(v&&v.id)hasVid[String(v.id)]=1;});
+  vs.forEach(function(v){
+    if(!v||!v.id)return;
+    var vr0=vendorRepOf(v);
+    var curName=String(v.repName||'').trim(),curPhone=String(v.repPhone||'').trim();
+    if(vr0.name!==curName||vr0.phone!==curPhone){
+      curName=vr0.name.slice(0,30);curPhone=vr0.phone.slice(0,30);
+      v.repName=curName;v.repPhone=curPhone;changed=true;
+    }
+    var ms=byVid[String(v.id)]||[];if(!ms.length)return;
+    var hasMatRep=false;
+    ms.forEach(function(m){if(String(m.repName||'').trim()||String(m.repPhone||'').trim())hasMatRep=true;});
+    if(!hasMatRep){
+      ms.forEach(function(m){if(m.repCustom===true){m.repCustom=false;changed=true;}});
+      return;
+    }
+    if(!curName||!curPhone){
+      var fName=curName,fPhone=curPhone;
+      if(!fName&&!fPhone){
+        for(var i0=0;i0<ms.length;i0++){
+          var mn0=String(ms[i0].repName||'').trim(),mp0=String(ms[i0].repPhone||'').trim();
+          if(mn0||mp0){fName=mn0;fPhone=mp0;break;}
+        }
+      }
+      for(var i=0;i<ms.length;i++){
+        var mn=String(ms[i].repName||'').trim(),mp=String(ms[i].repPhone||'').trim();
+        if(!mn&&!mp)continue;
+        if(fName&&!fPhone){if((!mn||mn===fName)&&mp)fPhone=mp;}
+        else if(!fName&&fPhone){if((!mp||mp===fPhone)&&mn)fName=mn;}
+        if(fName&&fPhone)break;
+      }
+      if(fName||fPhone){
+        if(fName!==curName||fPhone!==curPhone){
+          curName=fName.slice(0,30);curPhone=fPhone.slice(0,30);
+          v.repName=curName;v.repPhone=curPhone;
+          v.contact=vendorContactSync(curName,curPhone,v.contact);
+          changed=true;
+        }
+      }
+    }
+    ms.forEach(function(m){
+      var mn=String(m.repName||'').trim(),mp=String(m.repPhone||'').trim();
+      var want=false;
+      if(mn||mp)want=!repPairSame(mn,mp,curName,curPhone);
+      if(m.repCustom!==want){m.repCustom=want;changed=true;}
+      /* 공유 품목은 거래처 담당자를 따르므로 예전 품목 담당자 값은 정리 — 나중에 거래처 담당자가 바뀌어도 옛 값이 개별 지정으로 되살아나지 않게 */
+      if(!want&&(mn||mp)){m.repName='';m.repPhone='';changed=true;}
+    });
+  });
+  /* 거래처가 없거나 삭제된 품목에 담당자 값이 있으면 개별 지정으로 남긴다 */
+  mats.forEach(function(m){
+    if(!m)return;
+    var mn=String(m.repName||'').trim(),mp=String(m.repPhone||'').trim();
+    if(!mn&&!mp){if(m.repCustom===true){m.repCustom=false;changed=true;}return;}
+    var v=(String(m.vendorId||'')&&hasVid[String(m.vendorId)])?vendorOfIn(vs,m.vendorId):null;
+    if(!v){if(m.repCustom!==true){m.repCustom=true;changed=true;}}
+  });
+  return changed;
 }
 
 /* =========================================================================
@@ -2573,6 +2687,7 @@ function normalize(k,v){
       m.vendorId=String(m.vendorId||'');
       m.repName=String(m.repName||'');
       m.repPhone=String(m.repPhone||'');
+      m.repCustom=(m.repCustom===true||m.repCustom==='true'||m.repCustom===1);
       /* 3단 단위(매입단위당 낱개수 × 개당 용량) — 예전 저장본에는 없으니 0으로 둔다 */
       m.pieceCount=Math.max(0,Math.round(Number(m.pieceCount)||0));
       m.pieceSize=Math.max(0,round4(Number(m.pieceSize)||0));
@@ -2777,10 +2892,22 @@ function normalize(k,v){
     var vs=v.filter(function(x){return x&&x.id&&String(x.name||'').trim();}).map(function(x){
       var o={id:String(x.id),name:String(x.name).trim(),category:String(x.category||'기타'),
         contact:String(x.contact||''),memo:String(x.memo||'')};
-      if(String(x.manager||'').trim())o.manager=String(x.manager).trim().slice(0,30);
+      var mgr=String(x.manager||'').trim();
+      if(mgr)o.manager=mgr.slice(0,30);
       if(String(x.bizNo||'').trim())o.bizNo=String(x.bizNo).trim().slice(0,30);
       if(x.balanceConfirmed)o.balanceConfirmed=true;
       if(x.balanceUnconfirmed)o.balanceUnconfirmed=true;
+      /* 담당자명·담당자 연락처 — 비어 있으면 기존 contact("이름 · 전화")·manager에서 자동 보완 */
+      var pc=parseContact(o.contact);
+      var rn=String(x.repName||'').trim()||pc.name||mgr;
+      var rp=String(x.repPhone||'').trim()||pc.phone;
+      o.repName=rn.slice(0,30);
+      o.repPhone=rp.slice(0,30);
+      /* contact도 담당자명·연락처와 일관되게 동기화(전화가 들어 있거나 비어 있을 때만 — 별도 메모성 연락처는 보존) */
+      if(rn||rp){
+        var syncC=vendorContactSync(rn,rp);
+        if(!String(o.contact||'').trim()||pc.phone||String(o.contact||'').trim()===syncC)o.contact=syncC;
+      }
       return o;
     });
     return vs;
@@ -2989,6 +3116,10 @@ function loadAll(){
   var pieceMig=false;
   db.materials.forEach(function(m){if(migratePiecePack(m))pieceMig=true;});
   if(pieceMig)saveMany(['lots','materials']);
+  /* 거래처 담당자 공유 마이그레이션 — 기존 품목 담당자를 거래처로 승격(다른 담당자는 개별 지정 유지) */
+  var repMig=false;
+  try{repMig=migrateVendorReps(db.vendors,db.materials);}catch(e){}
+  if(repMig)saveMany(['vendors','materials']);
   reconcileStocks();
   try{NURSE_SETTINGS_BASE=clone(db.settings||{});}catch(e){}
   try{reportRefreshReset();}catch(e){}
@@ -11203,7 +11334,7 @@ function saveNewMat(){
   if(vid&&!vendorOf(vid))vid='';
   var code=nextMatCode();
   var m={code:code,name:name,cat:cat,buy:buy,price:price,cap:cap,unit:unit,stock:0,safe:safe,
-    vendorId:vid,repName:'',repPhone:'',pieceCount:pc,pieceSize:round4(ps),pieceUnit:pu};
+    vendorId:vid,repName:'',repPhone:'',repCustom:false,pieceCount:pc,pieceSize:round4(ps),pieceUnit:pu};
   if(noStock)m.noStock=true;
   if(noCost)m.noCost=true;
   if(f.discontinued)m.discontinued=true;
@@ -12164,32 +12295,56 @@ function matCard(m){
    +'</div>';
   return h;
 }
-/* 발주 담당 패널 — 발주필요 배지를 누르면 카드 아래에 펼쳐짐 (거래처·담당자·전화·바로 입고)
-   [✏️ 수정](matEdit) 중에만 입력칸이 열리고, [완료]로만 저장된다 */
+/* 발주 담당 패널 — 발주필요 배지·👤 담당 버튼을 누르면 카드 아래에 펼쳐짐 (거래처·담당자·전화·바로 입고)
+   · 기본은 거래처 담당자(repName·repPhone) 자동 공유, [개별 담당자 지정]을 켜면 이 품목만 별도 담당자
+   · [✏️ 수정](matEdit) 중에만 입력칸이 열리고, [완료]로만 저장된다 */
 function poPanelHTML(m,rep,ed){
   var d=ed?view.edit.d:null;
   var vId=(d?d.vendorId:(m.vendorId&&vendorOf(m.vendorId)?m.vendorId:(rep&&rep.vendor?rep.vendor.id:'')))||'';
+  var v=vId?vendorOf(vId):null;
+  var custom=ed?!!d.repCustom:!!m.repCustom;
+  var vr=v?vendorRepOf(v):{name:'',phone:''};
+  var curName='',curPhone='';
+  if(ed){
+    if(custom){curName=String(d.repName||'').trim();curPhone=String(d.repPhone||'').trim();}
+    else{curName=vr.name;curPhone=vr.phone;}
+  }else{curName=rep.repName||'';curPhone=rep.repPhone||'';}
+  var rv=ed?v:(rep&&rep.vendor)||null;
   var opts='<option value=""'+(vId?'':' selected')+'>발주처 선택</option>'
-   +db.vendors.map(function(v){
-      return '<option value="'+esc(v.id)+'"'+(v.id===vId?' selected':'')+'>'+esc(v.name)+'</option>';
+   +db.vendors.map(function(x){
+      return '<option value="'+esc(x.id)+'"'+(x.id===vId?' selected':'')+'>'+esc(x.name)+'</option>';
     }).join('');
-  var who=[(rep.vendor?rep.vendor.name:''),(rep.repName||'')].filter(function(x){return !!x;}).join(' · ');
-  var tel=rep.repPhone?telHref(rep.repPhone):'';
+  var who=[(rv?rv.name:''),(curName||'')].filter(function(x){return !!x;}).join(' · ');
+  var tel=curPhone?telHref(curPhone):'';
+  var vmc=v?vendorMatCount(v.id):0;
+  var modeBadge=custom
+    ?'<span class="badge amber" style="border:0">👤 이 품목만 개별 담당자 지정</span>'
+    :'<span class="badge ok" style="border:0">🏢 거래처 담당자 공유 중</span>';
+  var modeNote='';
+  if(ed){
+    if(custom)modeNote='이 품목에만 별도 담당자명·연락처를 저장합니다. 체크를 풀면 거래처 담당자를 다시 따릅니다.';
+    else if(v)modeNote='🏢 '+v.name+' 담당자 공유 중 — 저장 시 같은 거래처 품목 '+(vmc||1)+'종 전체에 반영됩니다. 담당자명·연락처를 고친 뒤 [완료]를 누르세요.';
+    else modeNote='기본 발주처를 고르면 거래처 담당자를 자동으로 공유합니다. 거래처 없이 담당자만 쓰려면 [개별 담당자 지정]을 체크하세요.';
+  }else{
+    modeNote=(rep.source==='material'?'이 품목만 개별 담당자 지정을 사용 중입니다':(rep.source==='vendor'?'거래처에 등록된 담당자를 자동 공유 중입니다':(rep.source==='lot'?'최근 입고한 거래처의 담당자를 자동 공유 중입니다':'')));
+  }
   return '<div class="po">'
-   +'<div class="po-h"><b>발주 담당</b><span class="badge '+(tel?'ok':'warn')+'" style="border:0">'+(tel?'연락 가능':'연락처 없음')+'</span></div>'
+   +'<div class="po-h"><b>발주 담당</b>'+modeBadge+'<span class="badge '+(tel?'ok':'warn')+'" style="border:0">'+(tel?'연락 가능':'연락처 없음')+'</span></div>'
    +'<div class="po-r">'
    +(who?'<span class="po-who">'+esc(who)+'</span>':'<span class="po-who none">아직 발주처·담당자가 없습니다</span>')
-   +(tel?'<a class="telbtn" href="'+esc(tel)+'">📞 '+esc(rep.repPhone)+'</a>':'')
+   +(tel?'<a class="telbtn" href="'+esc(tel)+'">📞 '+esc(curPhone)+'</a>':'')
    +'</div>'
    +(ed
      ?'<div class="grid2 po-g">'
       +'<label class="fld span2"><span>기본 발주처</span><select data-mat="vendorId" data-code="'+esc(m.code)+'">'+opts+'</select></label>'
-      +'<label class="fld"><span>담당자명</span><input type="text" maxlength="20" data-mat="repName" data-code="'+esc(m.code)+'" value="'+esc(d.repName)+'" placeholder="예: 김민수 과장"></label>'
-      +'<label class="fld"><span>담당자 연락처</span><input type="tel" maxlength="20" data-mat="repPhone" data-code="'+esc(m.code)+'" value="'+esc(d.repPhone)+'" placeholder="010-0000-0000"></label>'
+      +'<div class="fld span2 vstock" style="grid-column:1/-1"><label class="switch"><input type="checkbox" data-mat="repCustom" data-code="'+esc(m.code)+'"'+(custom?' checked':'')+'><span>개별 담당자 지정 — 이 품목만 별도 담당자</span><i class="knob"></i></label></div>'
+      +'<label class="fld"><span>담당자명</span><input type="text" maxlength="20" data-mat="repName" data-code="'+esc(m.code)+'" value="'+esc(curName)+'" placeholder="예: 김민수 과장"></label>'
+      +'<label class="fld"><span>담당자 연락처</span><input type="tel" maxlength="20" data-mat="repPhone" data-code="'+esc(m.code)+'" value="'+esc(curPhone)+'" placeholder="010-0000-0000"></label>'
       +'</div>'
      :'')
+   +(modeNote?'<p class="note" style="margin:5px 0 0">'+esc(modeNote)+'</p>':'')
    +'<div class="po-a"><button class="mini plus" type="button" data-act="poIn" data-code="'+esc(m.code)+'">＋ 바로 입고 등록</button>'
-   +'<span class="po-note">'+(rep.source==='material'?'품목에 지정한 담당자입니다':(rep.source==='vendor'?'거래처에 등록된 담당자입니다':(rep.source==='lot'?'최근 입고한 거래처의 담당자입니다':'')))+(ed?'':' · [✏️ 수정]에서 발주처·담당자를 고칠 수 있습니다')+'</span></div>'
+   +'<span class="po-note">'+(rep.source==='material'?'품목에 지정한 담당자입니다':(rep.source==='vendor'?'거래처에 등록된 담당자입니다':(rep.source==='lot'?'최근 입고한 거래처의 담당자입니다':'')))+(ed?'':' · [✏️ 수정]에서 발주처·담당자를 고칠 수 있어요')+'</span></div>'
    +'</div>';
 }
 function lotRow(l,m){
@@ -12223,12 +12378,13 @@ function matEditStart(m){
   if(!m)return;
   var wBase=isSingleStock()?stockUnits(m.code):whUnits(m.code);
   var wP=Number(m.cap)>0?roundQty(wBase/Number(m.cap)):0;
+  var mr=matRep(m),rc=!!mr.repCustom;
   editSet('mat',m.code,{noStock:matNoStock(m),noCost:matNoCost(m),price:String(Math.round(Number(m.price)||0)),
     buy:String(m.buy||'개'),unit:String(m.unit||'개'),
     cap:String(Number(m.cap)||0),stock:String(wP),safe:String(Number(m.safe)||0),
     pieceCount:String(pieceCountOf(m)),pieceUnit:cleanPieceUnit(m.pieceUnit),pieceSize:String(pieceSizeOf(m)||1),
     boxCount:String(aiBoxCountOf(m)||''),
-    vendorId:String(m.vendorId||''),repName:String(m.repName||''),repPhone:String(m.repPhone||''),
+    vendorId:String(m.vendorId||''),repCustom:rc,repName:String(rc?String(m.repName||''):mr.repName||''),repPhone:String(rc?String(m.repPhone||''):mr.repPhone||''),
     openTrack:!!m.openTrack,openDays:String(openTrackDaysOf(m)),discontinued:!!m.discontinued});
   view.costAsk=null;
   render();
@@ -12353,10 +12509,51 @@ function matCommit(code){
     if(Math.abs(stN-curP)>1e-9){applyStock(m,stN,singleM?'nurse':'wh');lotsChanged=true;changed=true;msgs.push(m.name+(singleM?' 현재고 ':' 창고 재고 ')+num(stN,4));}
   }
   var vid=String(d.vendorId||'');
-  if(vid!==String(m.vendorId||'')){m.vendorId=vid;changed=true;}
-  var rn=String(d.repName||'').trim(),rp=String(d.repPhone||'').trim();
-  if(rn!==String(m.repName||'')||rp!==String(m.repPhone||'')){m.repName=rn;m.repPhone=rp;changed=true;}
-  if(changed)saveMany(salesChanged?['lots','materials','sales']:(lotsChanged?['lots','materials']:['materials']));
+  var prevVid=String(m.vendorId||'');
+  var prevRep=matRep(m);
+  if(vid!==prevVid){m.vendorId=vid;changed=true;}
+  var vNow=vid?vendorOf(vid):null;
+  var wantCustom=!!d.repCustom;
+  var rn=String(d.repName||'').trim().slice(0,30),rp=String(d.repPhone||'').trim().slice(0,30);
+  var vendorsChanged=false;
+  if(wantCustom){
+    if(m.repCustom!==true){m.repCustom=true;changed=true;}
+    if(rn!==String(m.repName||'')||rp!==String(m.repPhone||'')){
+      m.repName=rn;m.repPhone=rp;changed=true;
+      msgs.push(m.name+' 개별 담당자 '+(rn||'—')+(rp?' · '+rp:''));
+    }
+  }else{
+    if(String(m.repCustom)==='true'||m.repCustom===1||m.repCustom===true){m.repCustom=false;changed=true;}
+    if(wantCustom===false&&m.repCustom!==false)m.repCustom=false;
+    /* 거래처를 바꿨는데 담당자 칸을 그대로 뒀으면 새 거래처 담당자를 따른다 */
+    if(vNow&&vid!==prevVid&&rn===prevRep.repName&&rp===prevRep.repPhone){
+      var nvr=vendorRepOf(vNow);
+      if(nvr.name!==rn||nvr.phone!==rp){rn=nvr.name;rp=nvr.phone;}
+    }
+    if(String(m.repName||'')!==''||String(m.repPhone||'')!==''){m.repName='';m.repPhone='';}
+    if(vNow){
+      var vrepNow=vendorRepOf(vNow);
+      if(rn!==vrepNow.name||rp!==vrepNow.phone){
+        vNow.repName=rn;vNow.repPhone=rp;
+        if(rn)vNow.manager=rn;else delete vNow.manager;
+        vNow.contact=(rn||rp)?vendorContactSync(rn,rp):String(vNow.contact||'');
+        vendorsChanged=true;changed=true;
+        var vmcNow=vendorMatCount(vNow.id);
+        msgs.push('거래처 '+vNow.name+' 담당자 일괄 변경 → 같은 거래처 품목 '+(vmcNow||1)+'종 전체에 반영');
+      }
+    }else if(rn||rp){
+      /* 거래처 없이 입력한 경우 — 이 품목만의 개별 담당자로 저장 */
+      m.repCustom=true;m.repName=rn;m.repPhone=rp;changed=true;
+      msgs.push(m.name+' 개별 담당자 '+(rn||'—')+(rp?' · '+rp:''));
+    }
+  }
+  if(changed){
+    var saveKeys=['materials'];
+    if(vendorsChanged)saveKeys.push('vendors');
+    if(salesChanged)saveKeys.push('lots','sales');
+    else if(lotsChanged)saveKeys.push('lots');
+    saveMany(saveKeys);
+  }
   if(changed){try{portalCleanupPendingOrders([m.code]);}catch(x){}}
   view.edit=null;view.costAsk=null;render();
   if(!changed){toast('변경된 내용이 없습니다','warn');return;}
@@ -14219,7 +14416,7 @@ function vendFiltered(r){
   var q=vendQuery(),f=view.vendFilter||'all',sort=view.vendSort||'default',out=[];
   (db.vendors||[]).forEach(function(v){
     var bal=vendorBalance(v.id);
-    if(!listQMatch(v.name+' '+(v.category||'')+' '+(v.contact||'')+' '+(v.memo||''),q))return;
+    if(!listQMatch(v.name+' '+(v.category||'')+' '+(v.contact||'')+' '+(v.manager||'')+' '+(v.repName||'')+' '+(v.repPhone||'')+' '+(v.memo||''),q))return;
     if(f==='open'&&!(bal>0))return;
     if(f==='unconf'&&!vendorUnconfirmed(v))return;
     if(f==='hidezero'&&!(bal>0||vendorUnconfirmed(v)))return;
@@ -14295,9 +14492,12 @@ function vcardHTML(v,r){
   var unconf=vendorUnconfirmed(v);
   var balNone=unconf&&bal<=0;
   var hint=vendorSheetHint(v);
+  var vrep=vendorRepOf(v),vmc=vendorMatCount(v.id);
+  var repTxt=[vrep.name,vrep.phone].filter(function(x){return !!x;}).join(' ');
+  var metaTxt=esc(v.category||'기타')+(repTxt?' · 담당 '+esc(repTxt):(v.contact?' · '+esc(v.contact):''))+(vmc>0?' · 품목 '+vmc+'종 공유':'')+(v.bizNo?' · 사업자 '+esc(v.bizNo):'');
   return '<div class="vcard'+(open?' open':'')+(unconf?' unconf':'')+'" id="vcard-'+esc(v.id)+'">'
    +'<button class="vhead" type="button" data-act="vendDetailOpen" data-id="'+esc(v.id)+'">'
-   +'<span><span class="vname">'+esc(v.name)+(unconf?' <span class="badge amber">미확인</span>':'')+'</span><span class="vmeta">'+esc(v.category||'기타')+(v.contact?' · '+esc(v.contact):'')+(v.manager?' · 담당 '+esc(v.manager):'')+(v.bizNo?' · 사업자 '+esc(v.bizNo):'')+'</span></span>'
+   +'<span><span class="vname">'+esc(v.name)+(unconf?' <span class="badge amber">미확인</span>':'')+'</span><span class="vmeta">'+metaTxt+'</span></span>'
    +'<span class="vchev">›</span>'
    +'</button>'
    +'<div class="vnums" role="button" tabindex="0" data-act="vendDetailOpen" data-id="'+esc(v.id)+'" title="상세 거래내역 보기">'
@@ -14841,9 +15041,11 @@ function vendorManageCard(){
   var allV=db.vendors||[],more=!!view.vendMgMore,shown=more?allV:allV.slice(0,8);
   var rows=shown.map(function(v){
     var n=vendorTxnsOf(v.id).length;
+    var vrep=vendorRepOf(v),vmc=vendorMatCount(v.id);
+    var repTxt=(vrep.name||vrep.phone)?(esc(vrep.name||'담당자')+(vrep.phone?' · '+esc(vrep.phone):'')):'담당자 미지정';
     return '<div class="vmg" id="vmg-'+esc(v.id)+'"><div style="min-width:0">'
      +'<div class="n">'+esc(v.name)+' <span class="badge">'+esc(v.category||'기타')+'</span>'+(vendorUnconfirmed(v)?' <span class="badge amber">미확인</span>':'')+'</div>'
-     +'<div class="s">'+(v.contact?esc(v.contact)+' · ':'')+'대금 기록 '+(n?n+'건':'0건')+'</div>'
+     +'<div class="s">🏢 담당 '+repTxt+' · <b>품목 '+vmc+'종 공유</b> · 대금 기록 '+(n?n+'건':'0건')+'</div>'
      +(v.memo?'<div class="s">'+acctTextHTML(v.memo,'vendor',v.id)+'</div>':'')
      +'</div>'
      +'<span style="display:flex;gap:4px;align-items:flex-start"><button class="mini" type="button" data-act="vendEdit" data-id="'+esc(v.id)+'">수정</button>'
@@ -14860,9 +15062,11 @@ function vendorManageCard(){
    +'<div class="grid2" style="margin-top:10px;padding-top:9px;border-top:1px dashed var(--line)">'
    +'<label class="fld span2"><span>거래처명</span><input type="text" id="vName" maxlength="24" placeholder="예: 파마리서치" value=""></label>'
    +'<label class="fld"><span>분류</span><select id="vCat">'+VCATS.map(function(c){return '<option value="'+esc(c)+'">'+esc(c)+'</option>';}).join('')+'</select></label>'
-   +'<label class="fld"><span>연락처 (선택)</span><input type="text" id="vContact" maxlength="30" placeholder="담당자 · 전화" value=""></label>'
+   +'<label class="fld"><span>담당자명 (선택)</span><input type="text" id="vRepName" maxlength="30" placeholder="예: 김민수 과장" value=""></label>'
+   +'<label class="fld span2"><span>담당자 연락처 (선택)</span><input type="tel" id="vRepPhone" maxlength="30" placeholder="010-0000-0000" value=""></label>'
    +'<label class="fld span2"><span>메모 (선택)</span><input type="text" id="vMemo" maxlength="40" placeholder="예: 리쥬란 정기 발주" value=""></label>'
    +'</div>'
+   +'<p class="note" style="margin:6px 0 0">🏢 담당자명·연락처는 이 거래처를 쓰는 모든 품목에 자동 공유됩니다.</p>'
    +'<button class="btn-teal" type="button" data-act="addVendor" style="margin-top:9px;width:100%">거래처 추가</button>'
    +'<p class="err" id="vErr"></p>'
    +'<p class="note">거래처를 지우면 그 거래처의 매입·결제 기록도 함께 지워집니다. 입고와 연결된 기록은 재고 관리 화면에서 입고를 취소할 때 정리됩니다.</p>'
@@ -14904,7 +15108,7 @@ function setVtxType(t){
   render();
 }
 function addVendor(){
-  var nEl=document.getElementById('vName'),cEl=document.getElementById('vCat'),ctEl=document.getElementById('vContact'),mEl=document.getElementById('vMemo'),err=document.getElementById('vErr');
+  var nEl=document.getElementById('vName'),cEl=document.getElementById('vCat'),rnEl=document.getElementById('vRepName'),rpEl=document.getElementById('vRepPhone'),mEl=document.getElementById('vMemo'),err=document.getElementById('vErr');
   function fail(msg){
     if(err)err.textContent=msg;
     if(nEl)nEl.focus();
@@ -14915,8 +15119,12 @@ function addVendor(){
     if(db.vendors[i].name===name){fail('이미 등록된 거래처입니다.');return;}
   }
   var id='VN'+uid().slice(-6).toUpperCase();
-  db.vendors.push({id:id,name:name,category:cEl?cEl.value||'기타':'기타',
-    contact:ctEl?String(ctEl.value||'').trim():'',memo:mEl?String(mEl.value||'').trim():''});
+  var repName=rnEl?String(rnEl.value||'').trim().slice(0,30):'';
+  var repPhone=rpEl?String(rpEl.value||'').trim().slice(0,30):'';
+  var rec={id:id,name:name,category:cEl?cEl.value||'기타':'기타',
+    contact:vendorContactSync(repName,repPhone),memo:mEl?String(mEl.value||'').trim():'',repName:repName,repPhone:repPhone};
+  if(repName)rec.manager=repName;
+  db.vendors.push(rec);
   save('vendors');
   if(!vendorOf(view.form.vtx.vendorId))view.form.vtx.vendorId=id;
   if(!vendorOf(view.form.buy.vendorId))view.form.buy.vendorId=id;
@@ -14931,6 +15139,11 @@ function vendEditHTML(){
   var v=vendorOf(fe.id);
   if(!v){view.vendEdit=null;return '';}
   var bal=vendorBalance(v.id),unconf=vendorUnconfirmed(v),hint=vendorSheetHint(v);
+  var vrep=vendorRepOf(v),vmc=vendorMatCount(v.id);
+  var syncCt=vendorContactSync(vrep.name,vrep.phone),extraCt=String(v.contact||'').trim();
+  var ctField=(extraCt&&extraCt!==syncCt)
+    ?'<label class="fld span2"><span>기타 연락처 (선택)</span><input type="text" id="veContact" maxlength="40" value="'+esc(extraCt)+'" placeholder="대표번호·기타 연락처"></label>'
+    :'<input type="hidden" id="veContact" value="'+esc(syncCt)+'">';
   var vcat=String(v.category||'기타');
   var catOpts=VCATS.map(function(c){return '<option value="'+esc(c)+'"'+(vcat===c?' selected':'')+'>'+esc(c)+'</option>';}).join('');
   if(VCATS.indexOf(vcat)<0)catOpts='<option value="'+esc(vcat)+'" selected>'+esc(vcat)+'</option>'+catOpts;
@@ -14939,8 +15152,10 @@ function vendEditHTML(){
    +'<div class="grid2">'
    +'<label class="fld span2"><span>거래처명</span><input type="text" id="veName" maxlength="24" value="'+esc(v.name)+'"></label>'
    +'<label class="fld"><span>분류</span><select id="veCat">'+catOpts+'</select></label>'
-   +'<label class="fld"><span>연락처 (선택)</span><input type="text" id="veContact" maxlength="40" value="'+esc(v.contact||'')+'" placeholder="전화번호"></label>'
-   +'<label class="fld"><span>담당자 (선택)</span><input type="text" id="veManager" maxlength="30" value="'+esc(v.manager||'')+'" placeholder="예: 김민수 과장"></label>'
+   +'<label class="fld"><span>담당자명 (선택)</span><input type="text" id="veManager" maxlength="30" value="'+esc(vrep.name||'')+'" placeholder="예: 김민수 과장"></label>'
+   +'<label class="fld"><span>담당자 연락처 (선택)</span><input type="tel" id="veRepPhone" maxlength="30" value="'+esc(vrep.phone||'')+'" placeholder="010-0000-0000"></label>'
+   +'<div class="fld span2" style="grid-column:1/-1"><span class="badge ok" style="border:0">🏢 품목 '+vmc+'종 공유</span> <span class="note">이 거래처 담당자는 품목 '+(vmc||0)+'종에 자동 공유됩니다 — 한 번 수정하면 같은 거래처 품목 전체에 반영됩니다.</span></div>'
+   +ctField
    +'<label class="fld span2"><span>사업자번호 (선택)</span><input type="text" id="veBizNo" maxlength="30" value="'+esc(v.bizNo||'')+'" placeholder="예: 123-45-67890"></label>'
    +'<label class="fld span2"><span>메모 (선택)</span><input type="text" id="veMemo" maxlength="120" value="'+esc(v.memo||'')+'" placeholder="예: 리쥬란 정기 발주"></label>'
    +'<label class="fld span2"><span>남은 대금 · 확인된 미지급 잔액 (원)</span><input type="text" inputmode="numeric" id="veBalance" value="'+(bal>0?won(bal):'0')+'" placeholder="0"></label>'
@@ -14982,14 +15197,31 @@ function vendEditSave(){
     var el=id?document.getElementById(id):null;
     if(el&&el.focus){try{el.focus({preventScroll:true});}catch(e){try{el.focus();}catch(e2){}}}
   }
-  var nEl=document.getElementById('veName'),cEl=document.getElementById('veCat'),ctEl=document.getElementById('veContact'),mgEl=document.getElementById('veManager'),bzEl=document.getElementById('veBizNo'),mEl=document.getElementById('veMemo'),bEl=document.getElementById('veBalance'),ckEl=document.getElementById('veConfirm');
+  var nEl=document.getElementById('veName'),cEl=document.getElementById('veCat'),ctEl=document.getElementById('veContact'),mgEl=document.getElementById('veManager'),rpEl=document.getElementById('veRepPhone'),bzEl=document.getElementById('veBizNo'),mEl=document.getElementById('veMemo'),bEl=document.getElementById('veBalance'),ckEl=document.getElementById('veConfirm');
   var name=nEl?String(nEl.value||'').trim():'';
   if(!name){fail('거래처명을 입력해 주세요.','veName');return;}
   for(var i=0;i<db.vendors.length;i++){
     if(db.vendors[i]&&db.vendors[i].id!==v.id&&db.vendors[i].name===name){fail('이미 등록된 거래처명입니다.','veName');return;}
   }
-  var contact=ctEl?String(ctEl.value||'').trim():'';
-  var manager=mgEl?String(mgEl.value||'').trim():'';
+  var rawContact=ctEl?String(ctEl.value||'').trim():'';
+  var prevName=String(v.repName||''),prevPhone=String(v.repPhone||''),prevContact=String(v.contact||'');
+  var rn=mgEl?String(mgEl.value||'').trim().slice(0,30):'';
+  var rp=rpEl?String(rpEl.value||'').trim().slice(0,30):'';
+  var pc=parseContact(rawContact);
+  var repChanged=(rn!==prevName)||(rp!==prevPhone);
+  var contactChanged=(rawContact!==prevContact);
+  if(contactChanged){
+    if(!repChanged){
+      if(!rn&&pc.name)rn=pc.name.slice(0,30);
+      if(pc.phone&&pc.phone!==rp)rp=pc.phone.slice(0,30);
+    }else{
+      if(!rp&&pc.phone)rp=pc.phone.slice(0,30);
+      if(!rn&&pc.name)rn=pc.name.slice(0,30);
+    }
+  }
+  if(repChanged&&!contactChanged&&!rn&&!rp)rawContact='';
+  if(!rn&&!rp&&rawContact){rn=pc.name.slice(0,30);rp=pc.phone.slice(0,30);}
+  var finalContact=(rn||rp)?vendorContactSync(rn,rp):rawContact;
   var bizNo=bzEl?String(bzEl.value||'').trim():'';
   var memo=mEl?String(mEl.value||'').trim():'';
   var cat=(cEl&&cEl.value)?String(cEl.value):(v.category||'기타');
@@ -15017,8 +15249,9 @@ function vendEditSave(){
     }
     if(removed||diff!==0)adjChanged=true;
   }
-  v.name=name;v.category=cat;v.contact=contact;v.memo=memo;
-  if(manager)v.manager=manager.slice(0,30);else delete v.manager;
+  v.name=name;v.category=cat;v.memo=memo;
+  v.repName=rn;v.repPhone=rp;v.contact=finalContact;
+  if(rn)v.manager=rn;else delete v.manager;
   if(bizNo)v.bizNo=bizNo.slice(0,30);else delete v.bizNo;
   if(confirmChk||balChanged){v.balanceConfirmed=true;delete v.balanceUnconfirmed;}
   save('vendors');
@@ -15028,6 +15261,7 @@ function vendEditSave(){
   var after=vendorBalance(v.id);
   var msg='거래처를 수정했습니다 · '+name+' · 남은 대금 '+won(before)+'→'+won(after)+'원';
   if(wasUnconf&&!vendorUnconfirmed(v))msg+=' · 미확인 해제';
+  if(repChanged){var vmcE=vendorMatCount(v.id);if(vmcE>0)msg+=' · 담당자 변경 → 품목 '+vmcE+'종 공유 반영';}
   toast(msg,'ok');
 }
 function saveVtx(){
@@ -17070,7 +17304,7 @@ function portalLowItems(){
     var price=Number(m.price)||0;
     out.push({code:m.code,name:m.name,cat:m.cat||'',stock:roundQty(Number(m.stock)||0),safe:roundQty(Number(m.safe)||0),
       unit:buyShort(m)||'개',vol_unit:String(m.unit||''),cap:Number(m.cap)||0,spec:unitSpecText(m),recommend:rec,price:price,estimate:rec*price,
-      vendor:v?v.name:'거래처 확인 필요',vendorId:v?v.id:'',memo:''});
+      vendor:v?v.name:'거래처 확인 필요',vendorId:v?v.id:'',repName:rep.repName||'',repPhone:rep.repPhone||'',memo:''});
   });
   out.sort(function(x,y){var rx=x.safe>0?x.stock/x.safe:9,ry=y.safe>0?y.stock/y.safe:9;if(rx!==ry)return rx-ry;return y.estimate-x.estimate;});
   return out;
@@ -18327,6 +18561,12 @@ function cloudApplyState(st,updatedAt){
       any=true;
     });
     if(!any)return false;
+    try{
+      if(migrateVendorReps(db.vendors,db.materials)){
+        try{localStorage.setItem(K.vendors,JSON.stringify(db.vendors));}catch(e){}
+        try{localStorage.setItem(K.materials,JSON.stringify(db.materials));}catch(e){}
+      }
+    }catch(e){}
     try{reconcileStocks();}catch(e){}
     try{NURSE_SETTINGS_BASE=clone(db.settings||{});}catch(e){}
     try{reportRefreshReset();}catch(e){}
@@ -21371,15 +21611,21 @@ function aiVendorDupCheck(r){
   if(!v)return null;
   return {src:'vendors',id:v.id,label:'거래처 '+v.id+' · '+v.name};
 }
-/* 명함·리스트로 들어온 담당자·연락처·제품 메모가 기존 거래처에 없는 새 정보인지 판단 */
+/* 명함·리스트로 들어온 담당자명·연락처·제품 메모가 기존 거래처에 없는 새 정보인지 판단
+   → 거래처의 담당자(repName·repPhone)와 비교해 업데이트한다(같은 거래처 품목 전체에 자동 공유) */
 function aiVendorUpdPlan(r){
   var v=aiVendorExistingOf(r);
   if(!v)return null;
-  var plan={vendor:v,manager:'',contact:'',memo:'',bizNo:'',any:false,labels:[]};
-  var mgr=String(r.manager||'').trim();
-  if(mgr&&mgr!==String(v.manager||'').trim()){plan.manager=mgr.slice(0,30);plan.any=true;plan.labels.push('담당자 '+mgr);}
-  var ct=String(r.contact||'').trim();
-  if(ct&&ct!==String(v.contact||'').trim()){plan.contact=ct.slice(0,40);plan.any=true;plan.labels.push('연락처 '+ct);}
+  var plan={vendor:v,repName:'',repPhone:'',manager:'',contact:'',memo:'',bizNo:'',any:false,labels:[]};
+  var vr=vendorRepOf(v);
+  var mgr=String((r.manager!=null&&r.manager!=='')?r.manager:(r.repName||'')).trim().slice(0,30);
+  var ctRaw=String((r.contact!=null&&r.contact!=='')?r.contact:(r.repPhone||'')).trim();
+  var pc=parseContact(ctRaw);
+  var ctName=pc.name||'';
+  var phone=String(pc.phone||ctRaw).slice(0,30);
+  if(mgr&&mgr!==vr.name){plan.repName=mgr;plan.manager=mgr;plan.any=true;plan.labels.push('담당자 '+mgr);}
+  else if(!mgr&&ctName&&ctName!==vr.name){plan.repName=ctName.slice(0,30);plan.any=true;plan.labels.push('담당자 '+ctName);}
+  if(phone&&phone!==vr.phone){plan.repPhone=phone;plan.contact=ctRaw.slice(0,40);plan.any=true;plan.labels.push('연락처 '+(ctRaw||phone));}
   var memo=String(r.memo||'').trim();
   if(memo&&String(v.memo||'').indexOf(memo)<0){plan.memo=memo.slice(0,120);plan.any=true;plan.labels.push('메모');}
   var bz=String(r.bizNo||'').trim();
@@ -21553,11 +21799,23 @@ function aiRecheckDupRow(r){
   else if(m==='procedure'){var d4=aiProcDupCheck(r);r.dup=!!d4;r.dupInfo=d4?d4.label:'';}
   else if(m==='vendor'){
     var d5=aiVendorDupCheck(r);
+    var v5=aiVendorExistingOf(r);
+    var vc5=v5?vendorMatCount(v5.id):0;
     if(d5){
       var p5=aiVendorUpdPlan(r);
-      if(p5&&p5.any){r.dup=false;r.upd=true;r.updInfo=aiVendorUpdLabel(p5);r.dupInfo=d5.label;}
-      else{r.dup=true;r.upd=false;r.updInfo='';r.dupInfo=d5.label;}
-    }else{r.dup=false;r.upd=false;r.updInfo='';r.dupInfo='';}
+      if(p5&&p5.any){
+        r.dup=false;r.upd=true;
+        r.updInfo=aiVendorUpdLabel(p5)+(vc5?' · 품목 '+vc5+'종 자동 공유':'');
+        r.shareNote=vc5?('이 거래처 품목 '+vc5+'종 담당자에 일괄 반영'):'거래처 담당자로 저장';
+        r.dupInfo=d5.label;
+      }else{
+        r.dup=true;r.upd=false;r.updInfo='';r.shareNote='';
+        r.dupInfo=d5.label+(vc5?' · 품목 '+vc5+'종 공유 중':'');
+      }
+    }else{
+      r.dup=false;r.upd=false;r.updInfo='';r.dupInfo='';
+      r.shareNote='등록 후 거래처 담당자로 저장 · 연결 품목 전체에 자동 공유';
+    }
   }
   else {r.dup=false;r.dupInfo='';}
   return r;
@@ -22778,8 +23036,8 @@ function aiSalePayOptions(cur){
 }
 function aiDupCellHTML(r){
   if(r.dup)return '<span class="badge warn">🔁 이미 등록됨</span>'+(r.dupInfo?'<span class="ai-dup-info">'+esc(r.dupInfo)+'</span>':'');
-  if(r.upd)return '<span class="badge ok">🔄 담당자 정보 업데이트</span>'+(r.updInfo?'<span class="ai-dup-info okinfo">'+esc(r.updInfo)+'</span>':'');
-  return '<span class="badge ok">신규</span>';
+  if(r.upd)return '<span class="badge ok">🔄 담당자 정보 업데이트</span>'+(r.updInfo?'<span class="ai-dup-info okinfo">'+esc(r.updInfo)+'</span>':'')+(r.shareNote?'<span class="ai-dup-info okinfo">'+esc(r.shareNote)+'</span>':'');
+  return '<span class="badge ok">신규</span>'+(r.shareNote?'<span class="ai-dup-info okinfo">'+esc(r.shareNote)+'</span>':'');
 }
 function aiSaleProcBadge(r){
   if(r.procCode)return '<span class="badge ok">'+(r.procHow==='exact'?'정확 매칭':'유사 매칭')+' '+esc(r.procCode)+' '+esc(r.procName||'')+'</span>';
@@ -22923,7 +23181,7 @@ function aiVendorPreviewCardHTML(a){
   var rows=a.preview||[];
   var sum=aiPreviewSum(rows);
   var h='<div class="card" id="aiPreviewCard"><div class="card-h"><b>3. 등록 전 미리보기 · 🏢 거래처</b><span class="cnt" id="aiSum">'+aiSumText(sum,'vendor')+'</span></div>'
-   +'<div class="ai-actions" style="margin:0 0 8px"><span class="note" style="flex:1 1 auto">신규 거래처는 새로 등록되고, 기존 거래처라도 담당자·연락처·메모에 새 정보가 있으면 🔄 담당자 정보 업데이트로 체크됩니다(명함 인식). 정보가 완전히 같으면 🔁 이미 등록됨으로 빠집니다. 기초 미납금이 1원 이상이면 기초 잔액으로 기록됩니다.</span></div>'
+   +'<div class="ai-actions" style="margin:0 0 8px"><span class="note" style="flex:1 1 auto">신규 거래처는 새로 등록되고, 기존 거래처라도 담당자·연락처·메모에 새 정보가 있으면 🔄 담당자 정보 업데이트로 체크됩니다(명함 인식). 명함에서 읽은 담당자명·연락처는 거래처 담당자(repName·repPhone)로 저장되어 그 거래처 품목 전체에 자동 공유됩니다. 정보가 완전히 같으면 🔁 이미 등록됨으로 빠집니다. 기초 미납금이 1원 이상이면 기초 잔액으로 기록됩니다.</span></div>'
    +'<div class="wz-scroll"><table class="wz-t ai-t"><thead><tr>'
    +'<th title="전체 선택/해제"><button type="button" class="mini" data-act="aiSelAll" data-v="1" title="전체 선택">✓</button> <button type="button" class="mini" data-act="aiSelAll" data-v="0" title="전체 해제">✕</button></th>'
    +'<th>거래처명</th><th>연락처</th><th>담당자</th><th>사업자번호</th><th>메모</th><th>기초 미납금</th><th>상태</th>'
@@ -23339,7 +23597,7 @@ function aiBuildAutoPrompt(kindLabel){
    +'3) sale — EMR/차트 매출·카드사/단말기 매출표·이체입금 내역. items: date, chartNo, patientName, procName(ERP 시술명 또는 ""), qty, payMethod(국내카드/해외카드/알리페이/위챗페이/현금/계좌이체), amount, note\n'
    +'4) material — 품목·재고 목록. items: name(품목명), spec(규격/단위 예: 100샷/50U/개), category, stock(현재고), safe(안전재고), price(최근매입가 1단위 VAT 포함), vendorName(거래처명)\n'
    +'5) procedure — 시술·수가 목록. items: name(시술명), category(분류), price(정가·수가), noCost(원가 관리안함 true/false), materials(연결 재료 예: "리쥬란힐러 2개, 마취크림 1개")\n'
-   +'6) vendor — 거래처 목록·명함·거래처 소개 캡처. items: name(거래처명), contact(연락처), manager(담당자 이름·직급), bizNo(사업자번호), memo(이메일·부서·취급 제품 등 나머지 정보), unpaid(기초 미납금). 명함 사진 1장은 1건으로 적고 회사명·담당자·연락처를 빠짐없이 적으세요.\n'
+   +'6) vendor — 거래처 목록·명함·거래처 소개 캡처. items: name(거래처명), contact(연락처), manager(담당자 이름·직급), bizNo(사업자번호), memo(이메일·부서·취급 제품 등 나머지 정보), unpaid(기초 미납금). 명함 사진 1장은 1건으로 적고 회사명·담당자명·연락처를 빠짐없이 적으세요. 담당자명(manager)과 연락처(contact)는 거래처 담당자(repName·repPhone)로 저장되어 그 거래처 품목 전체에 자동 공유됩니다.\n'
    +'7) attendance — 근태·OT 기록(세콤 출퇴근표, 수기 OT 표·카톡 캡처, 근무표). items: staffName(직원명), date(근무일 YYYY-MM-DD), inTime(출근 HH:MM 또는 ""), outTime(퇴근 HH:MM 또는 ""), otHours(시간외 시간(h) 숫자, 없으면 0), settleType(수당|휴가 또는 ""), note\n'
    +'규칙: 날짜는 YYYY-MM-DD로 정규화하고 연도가 없으면 오늘('+todayStr()+') 또는 문서 상단의 연도를 근거로 추정하며 미래 날짜가 되면 전년도로 보정하세요. 금액·단가는 양수(원)로 적고 합계·소계 행은 제외하세요. 7종 중 하나만 고르고 items에는 그 종류의 항목만 담으세요.\n\n'
    +aiBuildContextText();
@@ -23378,7 +23636,7 @@ function aiBuildVendorPrompt(kindLabel){
   return '당신은 피부과 병원의 경리 ERP 입력 도우미입니다. 첨부된 '+kindLabel+'에서 거래처 목록을 빠짐없이 JSON으로 추출하세요. 명함 사진·캡처라면 그 명함 1장을 거래처 1건으로 적으세요.\n'
    +'규칙:\n'
    +'1) name은 거래처명(회사·업체명)입니다. 명함이면 로고 옆 회사명을 쓰세요.\n'
-   +'2) contact는 연락처(휴대폰 우선, 없으면 대표번호), manager는 담당자 이름·직급입니다(없으면 "").\n'
+   +'2) contact는 연락처(휴대폰 우선, 없으면 대표번호), manager는 담당자 이름·직급입니다(없으면 ""). 담당자명(manager)·연락처(contact)는 거래처의 담당자(repName·repPhone)로 저장되어 그 거래처 품목 전체에 자동 공유됩니다.\n'
    +'3) bizNo는 사업자등록번호, memo는 이메일·부서·직함·취급 제품(브랜드) 등 명함에 적힌 나머지 정보입니다(없으면 "").\n'
    +'4) unpaid는 기초 미납금(미지급 잔액, 원)이며 없으면 0이에요. 합계·소계 행은 제외하세요.\n'
    +'\n'+aiBuildContextText();
@@ -23511,8 +23769,8 @@ function aiVendorRowsFromGemini(obj,how){
     var name=String(it.name||it.vendorName||'').trim().slice(0,40);
     if(!name)return;
     var unpaid=Math.max(0,Math.round(Number(it.unpaid!=null?it.unpaid:it.amount)||0));
-    var row={sel:true,kind:'vendor',name:name,contact:String(it.contact||'').trim().slice(0,40),
-      manager:String(it.manager||'').trim().slice(0,30),bizNo:String(it.bizNo||'').trim().slice(0,30),
+    var row={sel:true,kind:'vendor',name:name,contact:String(it.contact||it.repPhone||'').trim().slice(0,40),
+      manager:String(it.manager||it.repName||'').trim().slice(0,30),bizNo:String(it.bizNo||'').trim().slice(0,30),
       memo:String(it.memo||it.note||'').trim().slice(0,120),unpaid:unpaid,amount:unpaid,dup:false,dupInfo:''};
     aiApplyDupToRow(row);
     out.push(row);
@@ -23888,7 +24146,7 @@ function aiResolveMaterial(r,vid){
   var hit=aiMatchMaterial(nm,vid);
   if(hit.code&&itemOf(hit.code)){r.matCode=hit.code;r.matHow='manual';r.matScore=1;return itemOf(hit.code);}
   var m={code:aiNewMatCode(),name:nm.slice(0,60),cat:'소모품',buy:'개',unit:'개',cap:1,
-    price:Math.max(0,Math.round(Number(r.unitPrice)||0)),stock:0,safe:0,vendorId:vid||''};
+    price:Math.max(0,Math.round(Number(r.unitPrice)||0)),stock:0,safe:0,vendorId:vid||'',repCustom:false};
   db.materials.push(m);
   r.matCode=m.code;r.matHow='manual';r.matScore=1;
   return m;
@@ -23915,7 +24173,7 @@ function aiApplyMaterialSelected(){
     var safe=Math.max(0,round4(Number(r.safe)||0));
     var vid=(r.vendorId&&vendorOf(r.vendorId))?r.vendorId:'';
     var m={code:nextMatCode(),name:name,cat:String(r.cat||'').trim().slice(0,20)||'기타',buy:'개',price:price,cap:cap,unit:unit,stock:0,safe:safe,
-      vendorId:vid,repName:'',repPhone:'',pieceCount:1,pieceSize:(unit==='개'?1:cap),pieceUnit:'개'};
+      vendorId:vid,repName:'',repPhone:'',repCustom:false,pieceCount:1,pieceSize:(unit==='개'?1:cap),pieceUnit:'개'};
     db.materials.unshift(m);
     if(stock>0){
       var lot=makeLot(m,stock,price,today,'AI 통합 등록 초기 재고',isSingleStock()?'nurse':'wh');
@@ -23992,8 +24250,12 @@ function aiApplyVendorSelected(){
     if(exist){
       var plan=aiVendorUpdPlan({name:name,manager:r.manager,contact:r.contact,memo:r.memo,bizNo:r.bizNo});
       if(plan&&plan.any){
-        if(plan.manager)exist.manager=plan.manager;
-        if(plan.contact)exist.contact=plan.contact;
+        if(plan.repName){exist.repName=plan.repName;exist.manager=plan.repName;}
+        if(plan.repPhone)exist.repPhone=plan.repPhone;
+        if(plan.repName||plan.repPhone){
+          var vrNew=vendorRepOf(exist);
+          exist.contact=vendorContactSync(vrNew.name,vrNew.phone,exist.contact);
+        }
         if(plan.bizNo&&!String(exist.bizNo||'').trim())exist.bizNo=plan.bizNo;
         if(plan.memo){
           var oldMemo=String(exist.memo||'').trim();
@@ -24007,8 +24269,13 @@ function aiApplyVendorSelected(){
       return;
     }
     var id=aiNewVendorId();
-    var v={id:id,name:name,category:'기타',contact:String(r.contact||'').trim().slice(0,40),memo:String(r.memo||'').trim().slice(0,120)};
-    var mgr=String(r.manager||'').trim();if(mgr)v.manager=mgr.slice(0,30);
+    var ctRaw=String(r.contact||r.repPhone||'').trim().slice(0,40);
+    var mgr=String(r.manager||r.repName||'').trim().slice(0,30);
+    var pcV=parseContact(ctRaw);
+    var repName=(mgr||(pcV.phone?pcV.name:'')).slice(0,30);
+    var repPhone=(pcV.phone||ctRaw).slice(0,30);
+    var v={id:id,name:name,category:'기타',contact:vendorContactSync(repName,repPhone),memo:String(r.memo||'').trim().slice(0,120),repName:repName,repPhone:repPhone};
+    if(repName)v.manager=repName;
     var bz=String(r.bizNo||'').trim();if(bz)v.bizNo=bz.slice(0,30);
     db.vendors.push(v);
     var unpaid=Math.max(0,Math.round(Number(r.unpaid)||0));
@@ -25535,6 +25802,26 @@ function onChange(e){
   if(t.hasAttribute&&t.hasAttribute('data-mat')){
     var edm=view.edit,mcode=String(t.getAttribute('data-code')||''),mf=t.getAttribute('data-mat');
     if(!edm||edm.kind!=='mat'||String(edm.id)!==mcode||!edm.d)return;
+    if(mf==='repCustom'){
+      edm.d.repCustom=!!t.checked;
+      if(!edm.d.repCustom){
+        var vRC=vendorOf(String(edm.d.vendorId||''));
+        var vrRC=vRC?vendorRepOf(vRC):{name:'',phone:''};
+        edm.d.repName=vrRC.name;edm.d.repPhone=vrRC.phone;
+      }
+      render();
+      return;
+    }
+    if(mf==='vendorId'){
+      edm.d.vendorId=String(t.value==null?'':t.value);
+      if(!edm.d.repCustom){
+        var vVC=vendorOf(edm.d.vendorId);
+        var vrVC=vVC?vendorRepOf(vVC):{name:'',phone:''};
+        edm.d.repName=vrVC.name;edm.d.repPhone=vrVC.phone;
+      }
+      render();
+      return;
+    }
     if(mf==='noStock'||mf==='noCost'||mf==='openTrack'||mf==='discontinued')edm.d[mf]=!!t.checked;
     else if(mf==='pieceUnit')edm.d.pieceUnit=cleanPieceUnit(t.value);
     else if(mf==='pieceSize'){
@@ -25963,6 +26250,7 @@ function loadDemoState(){
     db[k]=normalize(k,st[k]);
   });
   db.requests=[];
+  try{migrateVendorReps(db.vendors,db.materials);}catch(e){}
   try{reconcileStocks();}catch(e){}
   try{NURSE_SETTINGS_BASE=clone(db.settings||{});}catch(e){}
   try{reportRefreshReset();}catch(e){}
