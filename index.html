@@ -19112,6 +19112,91 @@ function portalStockUsage(r){
   return {from:r.start,to:r.end,itemCount:items.length,recordCount:tot.records,saleCount:tot.sale,pendingCount:tot.pending,
     manualCount:tot.manual,disposeCount:tot.dispose,totalCost:Math.round(tot.cost),disposeCost:Math.round(tot.disposeCost),items:items};
 }
+/* =========================================================================
+   💳 고객별 결제 내역(patientSales) — 기간 내 매출 1건 = 고객 1행 (2026-12-28)
+   · 누가(마스킹 이름·차트) 어떤 시술을 받고 얼마를 어떤 결제수단으로 결제했는지 + 재료원가·커미션·수수료
+   · 환자명 원문은 payload 에 넣지 않는다 — maskName() 마스킹 값만 넣는다.
+   · 일일 합계 마감(kind 'daily')은 patient '일일 합계 마감' · kind 'daily' 로 구분한다.
+   · 정렬: 최신 날짜순 → 같은 날이면 등록(ts) 역순.
+   ========================================================================= */
+function portalSalePayText(s){
+  var sp=s&&s.paySplit;
+  if(sp&&typeof sp==='object'){
+    var parts=[],seen={};
+    SALE_PAYS.forEach(function(p){
+      seen[p]=1;
+      var v=salePayNum(sp[p]);
+      if(v>0)parts.push({k:payKey(p),v:v});
+    });
+    Object.keys(sp).forEach(function(k){
+      var kk=payKey(k);
+      if(seen[kk])return;
+      var v=salePayNum(sp[k]);
+      if(v>0)parts.push({k:kk,v:v});
+    });
+    if(parts.length){
+      parts.sort(function(a,b){return b.v-a.v;});
+      if(parts.length===1)return parts[0].k;
+      return parts.map(function(x){return x.k+' '+won(x.v);}).join(' + ');
+    }
+  }
+  var p0=(s&&s.pay!=null&&s.pay!=='')?String(s.pay):'기타';
+  return payKey(p0)||'기타';
+}
+function portalSaleAgencyText(s){
+  var names=[];
+  (s&&s.agencyList||[]).forEach(function(x){
+    var n=String((x&&(x.name||x.id))||'').trim();
+    if(n&&names.indexOf(n)<0)names.push(n);
+  });
+  if(names.length)return names.join(' · ');
+  var id=String((s&&s.agencyId)||''),nm=String((s&&s.agencyName)||'').trim();
+  if(nm.indexOf('직접')>=0)return '직접 내원';
+  if(id&&id!=='AG0'){var ag=agencyOf(id);if(ag&&ag.name)return ag.name;}
+  if(nm)return nm;
+  return '직접 내원';
+}
+function portalSaleProcsOf(s){
+  var out=[],seen={};
+  (s&&s.lines||[]).forEach(function(l){
+    if(!l)return;
+    var nm=String(l.name||'').trim();
+    if(!nm)return;
+    var t=rankUnitName(nm,Number(l.qty)||1);
+    if(!seen[t]){seen[t]=1;out.push(t);}
+  });
+  return out;
+}
+function portalPatientSales(r){
+  var items=[],tot=0;
+  (db.sales||[]).forEach(function(s,idx){
+    if(!s||!inRange(String(s.date||'').slice(0,10),r))return;
+    var nm=String(s.name||'').trim();
+    var bulk=(s.kind==='daily'||nm==='일일 합계 마감');
+    var patient=bulk?'일일 합계 마감':(maskName(nm)||'(이름 없음)');
+    var total=Math.round(Number(s.total)||0);
+    tot+=total;
+    items.push({date:String(s.date||'').slice(0,10),
+      patient:patient,
+      chart:String(s.chart==null?'':s.chart),
+      total:total,
+      pay:portalSalePayText(s),
+      agency:portalSaleAgencyText(s),
+      procs:portalSaleProcsOf(s),
+      kind:bulk?'daily':'sale',
+      cost:Math.max(0,Math.round(Number(s.cost)||0)),
+      commission:Math.max(0,Math.round(saleCommOf(s))),
+      fee:Math.max(0,Math.round(Number(s.fee)||0)),
+      _ts:Number(s.ts)||0,_ord:idx});
+  });
+  items.sort(function(a,b){
+    if(a.date!==b.date)return a.date<b.date?1:-1;
+    if(b._ts!==a._ts)return b._ts-a._ts;
+    return b._ord-a._ord;
+  });
+  items.forEach(function(x){delete x._ts;delete x._ord;});
+  return {from:r.start,to:r.end,count:items.length,total:Math.round(tot),items:items};
+}
 function buildPortalPayload(type,per){
   var r=per.r,a=agg(r),mix=payMix(r),rank=rankData(r);
   var pay={};SALE_PAYS.forEach(function(p){pay[p]=Number(mix.o[p])||0;});
@@ -19203,6 +19288,7 @@ function buildPortalPayload(type,per){
   var hrMonth=hrPeriodSummary(rangeFor('month'));
   /* 📦 주요 품목 현재고 · 💉 사용한 재고(환자별) 내역 — 기간 사용 내역을 먼저 만든 뒤 현재고에 품목별 기간 사용량을 붙인다 */
   var stockUsage=portalStockUsage(r);
+  var patientSales=portalPatientSales(r);
   var usageByCode={};stockUsage.items.forEach(function(x){usageByCode[x.code]={units:x.totalUnits,cost:x.totalCost};});
   var stock=portalStockSnapshot(usageByCode);
   return {v:1,report_type:type,period_key:per.periodKey,title:per.title,clinic_code:portalCode(),clinic_name:db.settings.hospital||'우리 클리닉',
@@ -19215,7 +19301,7 @@ function buildPortalPayload(type,per){
     hr:{headline:'근태·식대 요약 ('+db.staff.length+'명) · 연차·OT 대상 '+hrIn.length+'명',rows:hrRows,staff:hrStaff,staffDetail:hrDetail,month:hrMonth,totalMin:hrMin,mealTotal:hrMeal,mealRate:db.settings.mealRate,otUnsettled:otUnsettledSummary()},
     approvals:{pending:pend.length,pendingAmount:pTot,done:apprList('done').length},
     orders:{count:low.length,items:low},
-    stock:stock,stockUsage:stockUsage,
+    stock:stock,stockUsage:stockUsage,patientSales:patientSales,
     fixedDue:fxd,
     nextRange:nextRange,nextFixed:nextFixed,comment:comment};
 }

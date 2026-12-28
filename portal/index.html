@@ -458,6 +458,25 @@ button.st-row{width:100%;text-align:left;align-items:baseline}
 .st-det-more{display:block;width:100%;min-height:42px;margin-top:8px;border-radius:12px;background:var(--fill);font-size:13.5px;font-weight:700;color:var(--text);transition:transform .12s ease-out}
 .st-det-more:active{transform:scale(.98)}
 .st-det-empty{margin:4px 2px 2px;font-size:12.5px;color:var(--quiet)}
+/* ---------- 💳 고객별 결제 내역 (patientSales · 2026-12-28) ---------- */
+.ps-row{display:flex;align-items:flex-start;justify-content:space-between;gap:6px 12px;flex-wrap:wrap;padding:10px 0;border-top:1px solid var(--fill)}
+.ps-row:first-child{border-top:0;padding-top:2px}
+.ps-main{flex:1 1 170px;min-width:0}
+.ps-head{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.ps-name{font-size:14px;font-weight:800;letter-spacing:-.01em}
+.ps-chart{font-size:11.5px;font-weight:700;color:var(--quiet)}
+.ps-sub{display:block;margin-top:2px;font-size:12px;color:var(--quiet)}
+.ps-procs{display:flex;flex-wrap:wrap;gap:4px;margin-top:5px}
+.ps-proc{display:inline-flex;max-width:100%;padding:2px 7px;border-radius:999px;background:var(--fill);font-size:11.5px;font-weight:600;line-height:1.5;color:var(--text);word-break:break-word}
+.ps-side{flex:0 1 auto;display:flex;flex-wrap:wrap;align-items:baseline;justify-content:flex-end;gap:3px 8px;margin-left:auto;text-align:right;max-width:100%}
+.ps-amt{font-size:15px;font-weight:800;white-space:nowrap}
+.ps-pay{display:inline-flex;align-items:center;min-height:22px;padding:2px 8px;border-radius:999px;background:var(--fill);font-size:11.5px;font-weight:700;line-height:1.4;color:var(--text);white-space:normal;word-break:keep-all}
+.ps-cost-comm{font-size:11.5px;font-weight:600;color:var(--quiet);white-space:nowrap}
+@media (max-width:640px){
+  .ps-cost-comm{display:none}
+  .ps-main{flex-basis:150px}
+  .ps-amt{font-size:14.5px}
+}
 
 /* ---------- 🤖 AI 경영 비서 ---------- */
 .aiq{background:var(--card);border-radius:20px;padding:14px 16px 12px;margin:2px 0 2px}
@@ -1776,7 +1795,10 @@ var state = {
   stockDetailFrom: '',
   stockDetailTo: '',
   stockDetailQuick: 'all',
-  stockDetailLimit: 10
+  stockDetailLimit: 10,
+  /* 💳 고객별 결제 내역 — 검색어 · 더보기 */
+  patSalesQ: '',
+  patSalesMore: false
 };
 
 /* ---------- fragments ---------- */
@@ -2188,6 +2210,28 @@ function normStockUsage(us){
     manualCount: Number(us.manualCount) || 0, disposeCount: Number(us.disposeCount) || 0,
     totalCost: Number(us.totalCost) || 0, disposeCost: Number(us.disposeCost) || 0, items: items};
 }
+function normPatientSales(ps){
+  if (!ps || typeof ps !== 'object' || !Array.isArray(ps.items)) return null;
+  var items = [], i, j;
+  for (i = 0; i < ps.items.length; i++) {
+    var x = ps.items[i] || {};
+    var procs = [];
+    if (Array.isArray(x.procs)) {
+      for (j = 0; j < x.procs.length; j++) { var pn = String(x.procs[j] == null ? '' : x.procs[j]).trim(); if (pn) procs.push(pn); }
+    } else if (x.procs) { var ps1 = String(x.procs).trim(); if (ps1) procs.push(ps1); }
+    items.push({
+      date: String(x.date || '').slice(0, 10), patient: String(x.patient || '(이름 없음)'),
+      chart: String(x.chart == null ? '' : x.chart), total: Number(x.total) || 0,
+      pay: String(x.pay || ''), agency: String(x.agency || '직접 내원'), procs: procs,
+      kind: (x.kind === 'daily' ? 'daily' : 'sale'),
+      cost: Number(x.cost) || 0, commission: Number(x.commission) || 0, fee: Number(x.fee) || 0
+    });
+  }
+  var tot = 0;
+  for (i = 0; i < items.length; i++) tot += items[i].total;
+  return {from: ps.from || '', to: ps.to || '', count: items.length,
+    total: (ps.total != null && isFinite(Number(ps.total)) ? Number(ps.total) : tot), items: items};
+}
 function stockStatusTag(st){
   if (st === 'zero') return tagHTML('b-red', '재고 0');
   if (st === 'low') return tagHTML('b-amber', '발주 필요');
@@ -2558,6 +2602,76 @@ function stockUsageCardHTML(us){
   h += '</section>';
   return h;
 }
+/* ---------- 💳 고객별 결제 내역 카드 (payload.patientSales) ----------
+   · 새 필드가 없는 과거 발행 리포트(null)는 안내 카드로 폴백
+   · 검색: 고객명 · 차트 · 시술 · 에이전시 · 결제수단
+   · 기본 일간/소수(15건 이하)는 전체 표시, 많으면 10건 + 더보기 */
+var PATIENT_SALES_LIST_LIMIT = 10, PATIENT_SALES_SHOW_ALL_UP_TO = 15;
+function patientSalesFiltered(ps){
+  var q = String(state.patSalesQ || '').trim().toLowerCase();
+  if (!q) return ps.items.slice();
+  return ps.items.filter(function(x){
+    var hay = [x.patient, x.chart, x.date, x.agency, x.pay, (x.procs || []).join(' ')].join(' ').toLowerCase();
+    return hay.indexOf(q) >= 0;
+  });
+}
+function patientSalesRowHTML(x){
+  var h = '<div class="ps-row">';
+  h += '<div class="ps-main"><div class="ps-head"><span class="ps-name">' + esc(x.patient || '(이름 없음)') + '</span>' +
+       (x.chart ? '<span class="ps-chart">차트 ' + esc(x.chart) + '</span>' : '') +
+       (x.kind === 'daily' ? ' ' + tagHTML('b-quiet', '일일 합계 마감') : '') + '</div>';
+  h += '<span class="ps-sub">' + esc(x.date) + ' · ' + esc(x.agency || '직접 내원') + '</span>';
+  if (x.procs && x.procs.length) {
+    h += '<div class="ps-procs">';
+    for (var i = 0; i < x.procs.length; i++) h += '<span class="ps-proc">' + esc(x.procs[i]) + '</span>';
+    h += '</div>';
+  }
+  h += '</div>';
+  var cc = [];
+  if (x.cost > 0) cc.push('원가 ' + won(x.cost));
+  if (x.commission > 0) cc.push('커미션 ' + won(x.commission));
+  if (x.fee > 0) cc.push('수수료 ' + won(x.fee));
+  h += '<div class="ps-side"><span class="ps-amt">' + won(x.total) + '</span>' +
+       '<span class="ps-pay">' + esc(x.pay || '-') + '</span>' +
+       (cc.length ? '<span class="ps-cost-comm">' + esc(cc.join(' · ')) + '</span>' : '') +
+       '</div>';
+  h += '</div>';
+  return h;
+}
+function patientSalesListHTML(ps){
+  ps = ps || {items: []};
+  var list = patientSalesFiltered(ps);
+  if (!list.length) return '<p class="empty-line">' + (String(state.patSalesQ || '').trim() ? '검색어에 맞는 고객·결제 내역이 없습니다.' : '이 기간에 표시할 고객별 결제 내역이 없습니다.') + '</p>';
+  var more = !!state.patSalesMore;
+  var all = list.length <= PATIENT_SALES_SHOW_ALL_UP_TO;
+  var limit = all ? list.length : (more ? list.length : PATIENT_SALES_LIST_LIMIT);
+  var show = list.slice(0, limit), h = '', i;
+  for (i = 0; i < show.length; i++) h += patientSalesRowHTML(show[i]);
+  if (!all && list.length > PATIENT_SALES_LIST_LIMIT) {
+    h += '<button class="ug-more" type="button" data-act="patSalesMore">' +
+         (more ? '접기 ▴' : ('전체 ' + list.length + '건 보기 (+' + (list.length - PATIENT_SALES_LIST_LIMIT) + '건) ▾')) + '</button>';
+  }
+  return h;
+}
+function patientSalesCardHTML(ps){
+  if (!ps) {
+    return '<section class="card" id="sec-patient-sales"><div class="card-h"><h2>💳 고객별 결제 내역</h2><span class="cnt">이전 발행본</span></div>' +
+      '<p class="empty-line">고객별 결제 내역은 새로 발행된 리포트부터 표시됩니다.</p></section>';
+  }
+  state._patSalesCur = ps;
+  var h = '<section class="card" id="sec-patient-sales">';
+  h += '<div class="card-h"><h2>💳 고객별 결제 내역</h2><span class="cnt">' + fmt(ps.count) + '건 · ' + won(ps.total) + '</span></div>';
+  if (!ps.items.length) {
+    h += '<p class="empty-line">이 기간에 기록된 고객별 결제 내역이 없습니다.</p>';
+    h += '<p class="card-note">환자별로 등록된 매출(건별·차트 입력, 일일 합계 마감)의 결제 금액·결제수단·시술을 표시합니다.</p></section>';
+    return h;
+  }
+  h += '<div class="srch"><span class="srch-ic">🔍</span><input type="search" id="patSalesQ" data-pat-q="1" value="' + esc(state.patSalesQ || '') + '" placeholder="고객명 · 차트 · 시술 · 에이전시 검색" aria-label="고객별 결제 내역 검색"></div>';
+  h += '<div id="patientSalesList">' + patientSalesListHTML(ps) + '</div>';
+  h += '<p class="card-note">최신 매출 순입니다. 고객명은 마스킹 표시됩니다. 결제금액은 실수납액이며, 결제수단이 여러 개(복합결제)이면 결제수단별 금액을 함께 표시합니다. 재료원가·커미션·수수료는 가로 공간이 넓은 화면에서만 표시됩니다.</p>';
+  h += '</section>';
+  return h;
+}
 function dailyViewHTML(){
   var date = state.dailyDate || latestDailyDate();
   var d = findDailyExact(date);
@@ -2621,6 +2735,9 @@ function dailyViewHTML(){
     }
   }
   h += '</section>';
+
+  // 💳 고객별 결제 내역 — 매출 요약 바로 아래
+  h += patientSalesCardHTML(d.patientSales);
 
   // 💉 사용한 재고(환자별) 내역 — 📦 주요 품목 현재고는 [주요품목 현재고] 전용 탭으로 분리
   h += stockUsageCardHTML(d.stockUsage);
@@ -2759,6 +2876,9 @@ function weeklyViewHTML(){
   // 주간 지출 상세 내역
   h += expenseDetailCardHTML(w.expenses, '주간 지출 상세 내역', w.range + ' 누적 지출');
 
+  // 💳 고객별 결제 내역 — 💉 사용한 재고 바로 위
+  h += patientSalesCardHTML(w.patientSales);
+
   // 💉 사용한 재고(환자별) 내역 — 📦 주요 품목 현재고는 [주요품목 현재고] 전용 탭으로 분리
   h += stockUsageCardHTML(w.stockUsage);
 
@@ -2878,6 +2998,9 @@ function monthlyViewHTML(){
 
   // 월간 지출 상세 내역 (카테고리 합계 + 개별 내역 테이블)
   h += expenseDetailCardHTML(m.expenses, '월간 지출 상세 내역', m.range + ' 누적 지출');
+
+  // 💳 고객별 결제 내역 — 💉 사용한 재고 바로 위
+  h += patientSalesCardHTML(m.patientSales);
 
   // 💉 사용한 재고(환자별) 내역 — 📦 주요 품목 현재고는 [주요품목 현재고] 전용 탭으로 분리
   h += stockUsageCardHTML(m.stockUsage);
@@ -3638,6 +3761,7 @@ function handleAct(act, el){
     renderAll(); return;
   }
   if (act === 'usageMore') { state.usageMore = !state.usageMore; renderAll(); return; }
+  if (act === 'patSalesMore') { state.patSalesMore = !state.patSalesMore; renderAll(); return; }
   if (act === 'saveOrderComment') {
     var ta2 = document.getElementById('ocmt-' + code);
     var text2 = ta2 ? ta2.value : (state.drafts['o:' + code] || '');
@@ -3666,6 +3790,12 @@ function onInput(e){
     state.usageQ = String(el.value || '');
     var ub = document.getElementById('usageList');
     if (ub && state._usageCur) ub.innerHTML = usageListHTML(state._usageCur);
+    return;
+  }
+  if (el.getAttribute('data-pat-q')) {
+    state.patSalesQ = String(el.value || '');
+    var pb = document.getElementById('patientSalesList');
+    if (pb && state._patSalesCur) pb.innerHTML = patientSalesListHTML(state._patSalesCur);
     return;
   }
   var k = el.getAttribute('data-draft');
@@ -3764,6 +3894,17 @@ function aiqPayText(pay){
   }
   return out.join(' · ');
 }
+/* 💳 고객별 결제 내역 요약 — 마스킹된 이름만 넘긴다(리포트 payload 자체에 실명 없음) */
+function aiqPatSalesText(ps, n){
+  if (!ps || !ps.items || !ps.items.length) return '';
+  var arr = ps.items.slice(0, n).map(function(x){
+    return x.patient + (x.chart ? '(차트 ' + x.chart + ')' : '') + ' ' + x.date + ' ' + x.pay + ' ' + aiqWon(x.total) +
+      (x.agency && x.agency !== '직접 내원' ? ' · ' + x.agency : '') +
+      (x.procs && x.procs.length ? ' · ' + x.procs.slice(0, 3).join(', ') : '') +
+      (x.cost ? ' · 원가 ' + aiqWon(x.cost) : '') + (x.commission ? ' · 커미션 ' + aiqWon(x.commission) : '');
+  }).join(' | ');
+  return '총 ' + fmt(ps.count) + '건 ' + aiqWon(ps.total) + (arr ? ' — ' + arr : '') + (ps.items.length > n ? ' 외 ' + (ps.items.length - n) + '건' : '');
+}
 function aiqContext(){
   var L = [];
   L.push('[기준] 오늘 ' + todayISO() + ' · 발행 리포트 ' + DATA.daily.length + '일간 / ' + DATA.weekly.length + '주간 / ' + DATA.monthly.length + '월간');
@@ -3777,6 +3918,7 @@ function aiqContext(){
     L.push('- 지출 ' + aiqWon(d.expenseTotal) + ' · 고정지출 ' + aiqWon(d.fixed) + ' · 순이익 ' + aiqWon(d.net) + ' · 순이익률 ' + num1(d.rate) + '%');
     if (d.topProcedures && d.topProcedures.length) L.push('- 주요 시술: ' + d.topProcedures.slice(0, 8).map(function(x){ return x.name + ' ' + fmt(x.cnt) + '건 ' + aiqWon(x.amt); }).join(' / '));
     if (d.agencies && d.agencies.length) L.push('- 에이전시: ' + d.agencies.slice(0, 6).map(function(x){ return x.name + ' ' + fmt(x.cnt) + '건 ' + aiqWon(x.amt); }).join(' / '));
+    if (d.patientSales && d.patientSales.items && d.patientSales.items.length) L.push('- 고객별 결제 내역(마스킹 이름): ' + aiqPatSalesText(d.patientSales, 12));
     if (DATA.daily.length > 1) {
       var recent = DATA.daily.slice(-7);
       L.push('- 최근 일간 추이: ' + recent.map(function(x){ return x.date + ' 매출 ' + aiqWon(x.total) + ' ' + fmt(x.count) + '건 순이익 ' + aiqWon(x.net); }).join(' | '));
@@ -3791,6 +3933,7 @@ function aiqContext(){
     if (w.procTop && w.procTop.length) L.push('- 시술 상위(건수): ' + w.procTop.slice(0, 10).map(function(x){ return x.name + ' ' + fmt(x.cnt) + '건 ' + aiqWon(x.rev); }).join(' / '));
     if (w.marginTop && w.marginTop.length) L.push('- 시술별 마진 상위: ' + w.marginTop.slice(0, 6).map(function(x){ return x.name + ' 마진 ' + aiqWon(x.margin) + ' (' + num1(x.rate) + '%)'; }).join(' / '));
     if (w.nextFixed && w.nextFixed.items && w.nextFixed.items.length) L.push('- 다음 주 고정지출: ' + w.nextFixed.items.slice(0, 8).map(function(x){ return x.date + ' ' + x.title + ' ' + aiqWon(x.amount); }).join(' / '));
+    if (w.patientSales && w.patientSales.items && w.patientSales.items.length) L.push('- 고객별 결제 내역(마스킹 이름): ' + aiqPatSalesText(w.patientSales, 6));
   }
   if (DATA.monthly.length) {
     var m = DATA.monthly[0], p = m.pnl || {};
@@ -3801,6 +3944,7 @@ function aiqContext(){
     if (m.procTop && m.procTop.length) L.push('- 시술 상위: ' + m.procTop.slice(0, 10).map(function(x){ return x.name + ' ' + fmt(x.cnt) + '건 ' + aiqWon(x.rev); }).join(' / '));
     if (m.marginTop && m.marginTop.length) L.push('- 시술별 마진 상위: ' + m.marginTop.slice(0, 6).map(function(x){ return x.name + ' 마진 ' + aiqWon(x.margin) + ' (' + num1(x.rate) + '%)'; }).join(' / '));
     if (m.agencies && m.agencies.length) L.push('- 에이전시: ' + m.agencies.slice(0, 6).map(function(x){ return x.name + ' ' + fmt(x.cnt) + '건 ' + aiqWon(x.rev) + ' 커미션 ' + aiqWon(x.commission); }).join(' / '));
+    if (m.patientSales && m.patientSales.items && m.patientSales.items.length) L.push('- 고객별 결제 내역(마스킹 이름): ' + aiqPatSalesText(m.patientSales, 6));
     if (m.payables && m.payables.total) L.push('- 거래처 미지급금: ' + aiqWon(m.payables.total));
   }
   var snap = latestStockSnapshot();
@@ -4384,7 +4528,7 @@ function mapReportToDaily(rep){
     expenseTotal: Number((p.expenses || {}).total) || 0, expenses: normExpenses(p.expenses), estCost: Number(s.mat) || 0,
     fixed: Number(s.fixed) || 0, net: Number(s.net) || 0, rate: Number(s.rate) || 0,
     fixedDue: mapFixedDue(p.fixedDue), reqs: (p.requests || []).map(normReq),
-    stock: normStock(p.stock), stockUsage: normStockUsage(p.stockUsage),
+    stock: normStock(p.stock), stockUsage: normStockUsage(p.stockUsage), patientSales: normPatientSales(p.patientSales),
     comment: p.comment || rep.title || '', commentAt: shortStamp(rep.published_at || p.generated_at || ''),
     transfers: [], hasPending: false, _live: true
   };
@@ -4416,7 +4560,7 @@ function mapReportToWeekly(rep){
     range: mdText(start) + ' ~ ' + mdText(end), status: end >= todayISO() ? '진행 중' : '확정',
     totals: { rev: Number(s.rev) || 0, exp: Number(s.exp) || 0, cnt: Number(s.cnt) || 0, fee: Number(s.fee) || 0, commission: Number(s.comm) || 0, estCost: Number(s.mat) || 0, margin: (Number(s.rev) || 0) - (Number(s.mat) || 0) },
     days: days, procTop: procTop, marginTop: marginTop, hrPeriod: p.hrPeriod || null, expenses: normExpenses(p.expenses),
-    stock: normStock(p.stock), stockUsage: normStockUsage(p.stockUsage),
+    stock: normStock(p.stock), stockUsage: normStockUsage(p.stockUsage), patientSales: normPatientSales(p.patientSales),
     reqs: (p.requests || []).map(normReq), reqsPending: (p.requestsPending || []).map(normReq),
     comment: p.comment || '', nextRange: p.nextRange || '',
     nextFixed: { total: Number(nf.total) || 0, shown: Number(nf.shown) || items.length, allCount: Number(nf.allCount) || items.length, items: items },
@@ -4447,7 +4591,7 @@ function mapReportToMonthly(rep){
     dataThrough: p.dataThrough || '', inProgress: !!p.inProgress,
     pnl: { rev: Number(s.rev) || 0, mat: Number(s.mat) || 0, fee: Number(s.fee) || 0, commission: Number(s.comm) || 0, exp: Number(s.exp) || 0, fixed: Number(s.fixed) || 0, net: Number(s.net) || 0, rate: Number(s.rate) || 0 },
     expCats: expCats, agencies: agencies, procTop: procTop, marginTop: marginTop, hrPeriod: p.hrPeriod || null, expenses: normExpenses(p.expenses),
-    stock: normStock(p.stock), stockUsage: normStockUsage(p.stockUsage),
+    stock: normStock(p.stock), stockUsage: normStockUsage(p.stockUsage), patientSales: normPatientSales(p.patientSales),
     reqs: (p.requests || []).map(normReq), reqsPending: (p.requestsPending || []).map(normReq), comment: p.comment || '',
     hr: { headline: hr.headline || '', rows: hr.rows || [] },
     payables: { total: Number(vd.openTotal) || 0, count: vItems.length, items: vItems },
@@ -4842,13 +4986,32 @@ function demoPortalData(){
       recordCount:tot.records,saleCount:tot.sale,pendingCount:tot.pending,manualCount:tot.manual,disposeCount:tot.dispose,
       totalCost:Math.round(tot.cost),disposeCost:Math.round(tot.disposeCost),items:items};
   }
+  /* 💳 데모 고객별 결제 내역 — d.sales(cost=proc.c·cnt, comm=ag 커미션) 에서 patientSales 를 만든다 */
+  function demoPatientSales(dates){
+    var items=[],tot=0,seq=0;
+    (dates||[]).forEach(function(dt){
+      var d=days[dt]; if(!d)return;
+      d.sales.forEach(function(s){
+        var cnt=Number(s.cnt)||1;
+        items.push({date:dt,patient:demoMaskName(s.name||'')||'(이름 없음)',chart:String(s.chart||''),
+          total:Math.round(Number(s.total)||0),pay:String(s.pay||'-'),
+          agency:(s.ag&&s.ag.name)?s.ag.name:'직접 내원',procs:[String((s.proc&&s.proc.n)||'')].filter(function(x){return !!x;}),
+          kind:'sale',cost:Math.max(0,Math.round((Number(s.proc&&s.proc.c)||0)*cnt)),
+          commission:Math.max(0,Math.round(Number(s.comm)||0)),fee:Math.max(0,Math.round(Number(s.fee)||0)),_o:seq++});
+      });
+    });
+    items.sort(function(a,b){ if(a.date!==b.date) return a.date<b.date?1:-1; return b._o-a._o; });
+    items.forEach(function(x){ delete x._o; tot+=x.total; });
+    return {from:(dates&&dates.length?dates[0]:today),to:(dates&&dates.length?dates[dates.length-1]:today),
+      count:items.length,total:Math.round(tot),items:items};
+  }
   function dailyPayload(date){
     var a=agg([date]), ex=expensesFor([date]), n=netOf(a,ex), dt=parseISO(date);
     return {report_type:'daily',period_key:date,clinic_code:CL,clinic_name:HOSP,title:date+' ('+WEEKDAY_KO[dt.getDay()]+') 일간 리포트',
       range:{start:date,end:date,days:1,fixed:0},
       summary:{rev:a.rev,cnt:a.cnt,avg:a.cnt>0?Math.round(a.rev/a.cnt):0,mat:a.mat,fee:a.fee,comm:a.comm,exp:ex.total,expCnt:ex.count,fixed:0,varcost:a.mat+a.fee+a.comm,net:n.net,rate:n.rate},
       pay:payMap(a.pay),payTotal:a.rev,expenses:ex,agencies:a.agencies,topProcedures:a.procList.slice(0,6),
-      orders:{count:0,items:[]},stock:demoStockSnap(),stockUsage:demoUsageFor([date]),fixedDue:fixedDueFor(date),
+      orders:{count:0,items:[]},stock:demoStockSnap(),stockUsage:demoUsageFor([date]),patientSales:demoPatientSales([date]),fixedDue:fixedDueFor(date),
       comment:'가상 일간 리포트입니다. 매출 '+won(a.rev)+' · 재료원가 '+won(a.mat)+' · 지출 '+won(ex.total)+' · 예상 순이익 '+won(n.net)+' (마진 '+pct(n.rate)+').',
       nextFixed:{items:[],shown:0,total:0,allCount:0},nextRange:''};
   }
@@ -4871,7 +5034,7 @@ function demoPortalData(){
         otUnsettled:{mode:'all',hasSettle:false,settledCount:0,label:'정산 이력 없음 · 전체 누적',basisNote:'가상 데이터입니다.',dataStart:demoPortalISO(-40),periodStart:demoPortalISO(-40),rangeLabel:demoPortalISO(-40)+' ~ '+today,asOf:today,
           staff:HR_STAFF.filter(function(x){return !x.excludeLeaveOt;}).map(function(x){return {staffId:x.id,name:x.name,role:x.role,otMin:x.otMin,otDays:x.otDays,otHours:Math.round(x.otMin/60*100)/100,accrued:x.compAccrued,used:x.compUsed,left:x.compLeft};}),
           total:{otMin:330,otDays:6,otHours:5.5,accrued:9,used:4,left:5,staffCnt:4}}},
-      orders:{count:0,items:[]},stock:demoStockSnap(),stockUsage:demoUsageFor(wkDates),requests:[],requestsPending:[],
+      orders:{count:0,items:[]},stock:demoStockSnap(),stockUsage:demoUsageFor(wkDates),patientSales:demoPatientSales(wkDates),requests:[],requestsPending:[],
       nextFixed:{items:[],shown:0,total:0,allCount:0},nextRange:'',
       comment:'가상 주간 리포트입니다. 매출 '+won(wkA.rev)+' · 변동원가 '+won(wkA.mat+wkA.fee+wkA.comm)+' · 지출 '+won(wkEx.total)+' · 예상 순이익 '+won(wkN.net)+' (마진 '+pct(wkN.rate)+').'};
     addReport('weekly',pk,title,payload,0);
@@ -4890,7 +5053,7 @@ function demoPortalData(){
       hr:{headline:'근태·식대 요약 (5명)',rows:HR_ROWS.slice(0,5),staff:HR_STAFF},
       hrPeriod:hrPeriodFor(mStart,mEnd),
       vendors:{items:vdItems,openTotal:vdItems.reduce(function(s,x){return s+x.balance;},0),unconfirmed:0},
-      orders:{count:0,items:[]},stock:demoStockSnap(),stockUsage:demoUsageFor(mDates),requests:[],requestsPending:[],
+      orders:{count:0,items:[]},stock:demoStockSnap(),stockUsage:demoUsageFor(mDates),patientSales:demoPatientSales(mDates),requests:[],requestsPending:[],
       nextFixed:{items:[],shown:0,total:0,allCount:0},nextRange:'',
       comment:'가상 월간 리포트입니다. 매출 '+won(mA.rev)+' · 변동원가 '+won(mA.mat+mA.fee+mA.comm)+' · 지출 '+won(mEx.total)+' · 예상 순이익 '+won(mN.net)+' (마진 '+pct(mN.rate)+').'};
     addReport('monthly',ym,title,payload,0);
@@ -5022,6 +5185,11 @@ function boot(){
     stockDetailRows: stockDetailRows,
     stockDetailFiltered: stockDetailFiltered,
     stockDetailHTML: stockDetailHTML,
+    normPatientSales: normPatientSales,
+    patientSalesFiltered: patientSalesFiltered,
+    patientSalesRowHTML: patientSalesRowHTML,
+    patientSalesListHTML: patientSalesListHTML,
+    patientSalesCardHTML: patientSalesCardHTML,
     transferCopyText: transferCopyText,
     ordersTabHTML: ordersTabHTML,
     togglePanel: togglePanel,
