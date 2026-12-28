@@ -3041,6 +3041,7 @@ function normalize(k,v){
       if(x.poId)o.poId=String(x.poId);
       if(x.lotId)o.lotId=String(x.lotId);
       if(x.auditId)o.auditId=String(x.auditId);
+      if(x.dir!=null&&(Number(x.dir)===-1||Number(x.dir)===1))o.dir=Number(x.dir);
       if(x.reason)o.reason=String(x.reason).slice(0,30);
       if(Array.isArray(x.lots)&&x.lots.length){
         var xl=x.lots.filter(function(t){return t&&t.lotId&&(Number(t.units)||0)>0;}).map(function(t){return {lotId:String(t.lotId),units:round4(Number(t.units)||0)};});
@@ -3784,6 +3785,7 @@ function stockMovePush(o){
   if(o.poId)rec.poId=String(o.poId);
   if(o.lotId)rec.lotId=String(o.lotId);
   if(o.auditId)rec.auditId=String(o.auditId);
+  if(o.dir!=null)rec.dir=(Number(o.dir)<0?-1:1);
   if(Array.isArray(o.lots)&&o.lots.length)rec.lots=o.lots.filter(function(x){return x&&x.lotId&&(Number(x.units)||0)>0;}).map(function(x){return {lotId:String(x.lotId),units:round4(Number(x.units)||0)};});
   db.stockMoves.push(rec);
   if(db.stockMoves.length>2000)db.stockMoves=db.stockMoves.slice(-2000);
@@ -8923,7 +8925,7 @@ function nurseHistRowHTML(x){
     else if(t==='return')desc='🏥 간호팀 → 🏬 창고 · '+esc(useQtyShort(m,xm.units));
     else if(t==='use')desc=(single?'수동 출고 · '+(esc(useQtyShort(m,xm.units))):(locName(xm.from)+'에서 수동 출고 · '+esc(useQtyShort(m,xm.units))));
     else if(t==='count')desc='이론(매출반영) '+esc(qtyVolShort(m,xm.theoUnits))+' vs 실사 '+esc(qtyVolShort(m,xm.units))+' · 차이 '+esc(signedUnitsText(m,xm.diffUnits))+(xm.applied?' · 보정 완료':'');
-    else if(t==='adjust')desc=(single?(xm.auditId?'월말 재고실사 보정':'실사 차이 보정')+' · '+esc(signedUnitsText(m,xm.units)):(locName(xm.from)+(xm.auditId?' 월말 재고실사 보정 · ':' 실사 차이 보정 · ')+esc(signedUnitsText(m,xm.units))));
+    else if(t==='adjust')desc=(single?(xm.auditId?'월말 재고실사 보정':'실사 차이 보정')+' · '+esc(signedUnitsText(m,(xm.auditId&&Number(xm.dir)<0)?-xm.units:xm.units)):(locName(xm.from)+(xm.auditId?' 월말 재고실사 보정 · ':' 실사 차이 보정 · ')+esc(signedUnitsText(m,(xm.auditId&&Number(xm.dir)<0)?-xm.units:xm.units))));
     else if(t==='dispose')desc=(single?'폐기·파손 · 사유 '+(xm.reason?'['+esc(xm.reason)+']':'')+' · '+esc(useQtyShort(m,xm.units))+(xm.note?' · '+esc(xm.note):''):(locName(xm.from)+'에서 폐기·파손 · 사유 '+(xm.reason?'['+esc(xm.reason)+']':'')+' · '+esc(useQtyShort(m,xm.units))+(xm.note?' · '+esc(xm.note):'')));
     else desc=esc(useQtyShort(m,xm.units));
     var nUndo=(t==='dispose'&&Array.isArray(xm.lots)&&xm.lots.length)?'<div class="r"><button class="mini" type="button" data-act="disposeUndo" data-id="'+esc(xm.id)+'">↩ 되돌리기</button></div>':'';
@@ -11708,7 +11710,7 @@ function auditApply(){
       res.taken.forEach(function(x){cost+=(Number(x.units)||0)*(Number(x.unitCost)||0);});
       amt=matNoCost(m)?0:-Math.round(cost);
       shortLocs++;
-      stockMovePush({type:'adjust',materialId:m.code,from:loc,to:loc,units:need,packs:roundQty(need/cap),date:date,note:'월말 재고실사 부족(−) 보정'+(rec.memo?' · '+rec.memo.slice(0,30):''),auditId:auditId});
+      stockMovePush({type:'adjust',materialId:m.code,from:loc,to:loc,units:need,packs:roundQty(need/cap),date:date,note:'월말 재고실사 부족(−) 보정'+(rec.memo?' · '+rec.memo.slice(0,30):''),auditId:auditId,dir:-1});
     }else{
       /* 초과(과잉): 최근 매입 단가 기준 실사 보정 로트 추가 — 재고만 증가, 지출 미기장 */
       var perPack=Math.round(uc*cap);
@@ -11717,7 +11719,7 @@ function auditApply(){
       db.lots.push(lot);
       amt=matNoCost(m)?0:Math.round(p.diff*uc);
       overLocs++;
-      stockMovePush({type:'adjust',materialId:m.code,from:loc,to:loc,units:round4(p.diff),packs:roundQty(p.diff/cap),date:date,note:'월말 재고실사 초과(+) 보정'+(rec.memo?' · '+rec.memo.slice(0,30):''),auditId:auditId});
+      stockMovePush({type:'adjust',materialId:m.code,from:loc,to:loc,units:round4(p.diff),packs:roundQty(p.diff/cap),date:date,note:'월말 재고실사 초과(+) 보정'+(rec.memo?' · '+rec.memo.slice(0,30):''),auditId:auditId,dir:1});
     }
     rec.items.push({materialId:m.code,name:String(m.name||'').slice(0,60),loc:loc,sysUnits:round4(p.sys),realUnits:round4(p.real),diffUnits:round4(p.diff),unitCost:round4(uc),amount:amt});
     touched[m.code]=1;
@@ -11929,7 +11931,7 @@ function stockHistRowHTML(x){
     else if(t==='return')desc='🏥 간호팀 → 🏬 창고 · '+esc(useQtyShort(mm,xm.units));
     else if(t==='use')desc=(single?'수동 출고 · '+esc(useQtyShort(mm,xm.units)):(locName(xm.from)+'에서 수동 출고 · '+esc(useQtyShort(mm,xm.units))))+(cv&&xm.amount?' · 원가 '+won(xm.amount)+'원':'');
     else if(t==='count')desc='이론(매출반영) '+esc(qtyVolShort(mm,xm.theoUnits))+' vs 실사 '+esc(qtyVolShort(mm,xm.units))+' · 차이 '+esc(signedUnitsText(mm,xm.diffUnits))+(xm.applied?' · 보정 완료':'');
-    else if(t==='adjust')desc=(single?(xm.auditId?'월말 재고실사 보정':'실사 차이 보정')+' · '+esc(signedUnitsText(mm,xm.units)):(locName(xm.from)+(xm.auditId?' 월말 재고실사 보정 · ':' 실사 차이 보정 · ')+esc(signedUnitsText(mm,xm.units))));
+    else if(t==='adjust')desc=(single?(xm.auditId?'월말 재고실사 보정':'실사 차이 보정')+' · '+esc(signedUnitsText(mm,(xm.auditId&&Number(xm.dir)<0)?-xm.units:xm.units)):(locName(xm.from)+(xm.auditId?' 월말 재고실사 보정 · ':' 실사 차이 보정 · ')+esc(signedUnitsText(mm,(xm.auditId&&Number(xm.dir)<0)?-xm.units:xm.units))));
     else if(t==='refund')desc=(single?'거래처 '+esc(xm.vendorId?vendorName(xm.vendorId):'미지정')+' 반품·환불 · '+esc(useQtyShort(mm,xm.units)):(locName(xm.from)+' → 거래처 '+esc(xm.vendorId?vendorName(xm.vendorId):'미지정')+' · '+esc(useQtyShort(mm,xm.units))))+(cv?' · 환불 '+won(x.amount)+'원':'');
     else if(t==='dispose')desc=(single?'폐기·파손 · 사유 '+(xm.reason?'['+esc(xm.reason)+']':'')+' · '+esc(useQtyShort(mm,xm.units)):(locName(xm.from)+'에서 폐기·파손 · 사유 '+(xm.reason?'['+esc(xm.reason)+']':'')+' · '+esc(useQtyShort(mm,xm.units))))+(cv?' · 손실 원가 '+won(x.amount)+'원':'');
     else if(t==='in')desc=(single?'거래처 입고 · '+esc(qtyVolShort(mm,xm.units))+(xm.vendorId?' · '+esc(vendorName(xm.vendorId)):'')+(xm.poId?' · '+esc(xm.poId):''):'거래처 → '+esc(locName(xm.to||'wh'))+' 입고 · '+esc(qtyVolShort(mm,xm.units))+(xm.vendorId?' · '+esc(vendorName(xm.vendorId)):'')+(xm.poId?' · '+esc(xm.poId):''));
