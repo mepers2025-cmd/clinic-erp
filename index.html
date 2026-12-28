@@ -6167,7 +6167,6 @@ function cardVisit(f){
    +'<label class="fld"><span>차트번호</span><input type="text" id="saleChart" maxlength="16" list="chartList" value="'+esc(f.chart)+'" placeholder=""><datalist id="chartList">'+charts+'</datalist>'+chartHintHTML('sale',f.chart)+'</label>'
    +'<div class="fld span2"><span>방문경로</span><div class="rowline"><select id="saleAgency" aria-label="방문경로">'+agOpts+'</select>'
    +(isDesk()?'':'<button class="mini" type="button" data-act="openAgencies">관리</button>')+'</div></div>'
-   +birthDecadeChipsHTML('sale',f.birthDecade)
    +(canViewCost()?('<div class="fld span2"><span id="saleCommLbl">커미션율 (%)'+(fov?' · 기본값과 다름':'')+'</span>'
    +'<div class="commr"><input type="number" id="saleCommRate" min="0" max="30" step="0.5" inputmode="decimal" value="'+esc(frate)+'" class="'+(fov?'ov':'')+'" aria-label="커미션율 (%)"><b class="pct">%</b>'
    +'<button class="mini" type="button" data-act="saleCommReset">기본값 '+esc(num(agDef,1))+'%</button></div>'
@@ -7613,7 +7612,6 @@ function saleEditHTML(s){
   h+='<label class="fld"><span>날짜</span><input type="date" id="saleEDate" data-se="date" max="'+esc(todayStr())+'" value="'+esc(d.date)+'"></label>';
   h+='<label class="fld"><span>고객명</span><input type="text" id="saleEName" data-se="name" maxlength="20" value="'+esc(d.name)+'" placeholder="예: 김서연"></label>';
   h+='<label class="fld"><span>차트번호</span><input type="text" id="saleEChart" data-se="chart" maxlength="16" value="'+esc(d.chart)+'" placeholder=""></label>';
-  h+=birthDecadeChipsHTML('saleEdit',d.birthDecade);
   if(isDaily||d.split){
     h+='<div class="fld span2"><span>결제수단'+(isDaily?' · 일일 마감 결제수단별':' · 복합 결제 (분할)')+'</span>'
      +saleSplitFieldsHTML('saleEdit',d.paySplit)
@@ -8097,7 +8095,6 @@ function panePendingConfirm(){
    +'<div class="cols"><div class="col"><div class="card"><div class="card-h"><b>방문경로 · 결제</b><span class="cnt">데스크 확인</span></div>'
    +'<div class="grid2">'
    +'<label class="fld span2"><span>방문경로 (에이전시)</span><select id="pAgency" data-pf="agency">'+agOpts+'</select></label>'
-   +birthDecadeChipsHTML('pconfirm',f.birthDecade)
    +(canViewCost()?('<div class="fld span2"><span id="pRateLbl">커미션율 (%)'+(fov?' · 기본값과 다름':'')+'</span><div class="commr"><input type="number" id="pRate" data-pf="rate" min="0" max="30" step="0.5" inputmode="decimal" value="'+esc(rate)+'" class="'+(fov?'ov':'')+'" aria-label="커미션율 (%)"><b class="pct">%</b>'
    +'<button class="mini" type="button" data-act="pConfirmRateReset">기본값 '+esc(num(defRate,1))+'%</button></div>'
    +'<p class="cnote">예약금·상담비 시술(시술명·분류에 예약금·상담 포함)은 커미션 대상에서 자동 제외됩니다.</p></div>'):'')
@@ -8379,7 +8376,6 @@ function nurseChartHTML(){
    +'<label class="fld"><span>환자명</span><input type="text" id="nName" data-nf="name" maxlength="20" value="'+esc(n.name)+'" placeholder="예: 김서연"></label>'
    +'<label class="fld"><span>차트번호</span><input type="text" id="nChart" data-nf="chart" maxlength="16" value="'+esc(n.chart)+'" placeholder="">'+chartHintHTML('nurse',n.chart)+'</label>'
    +'<label class="fld span2"><span>시술 날짜</span><input type="date" id="nDate" data-nf="date" max="'+esc(todayStr())+'" value="'+esc(ndate)+'"></label>'
-   +birthDecadeChipsHTML('nurse',n.birthDecade)
    +'</div></div>'
    +'<div class="card"><div class="card-h"><b>오늘 시행한 시술</b><span class="cnt" id="nCartCnt">'+(n.cart.length?('담김 '+n.cart.length+'종'):'눌러서 담기')+'</span></div>'
    +'<div class="psearch"><input type="text" id="nProcQ" data-nf="procQ" value="'+esc(n.procQ||'')+'" placeholder="시술명·분류·코드 검색 (예: 울쎄라, 레이저, P001)" autocomplete="off" aria-label="시술명 검색"><button class="x" type="button" id="nProcQClear" data-act="nProcQClear" aria-label="검색어 지우기"'+(n.procQ?'':' hidden')+'>✕</button></div>'
