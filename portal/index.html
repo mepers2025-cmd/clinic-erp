@@ -1326,7 +1326,7 @@ function hrPeriodCardHTML(hp, title, rangeText){
        '<div class="kv"><span>보상휴가 사용</span><b>' + num1(t.used) + '시간</b></div></div>';
   h += '</div>';
   var st = keptStaff.filter(function(x){
-    return x && ((Number(x.otMin) || 0) > 0 || (Number(x.accrued) || 0) > 0 || (Number(x.used) || 0) > 0 ||
+    return x && ((Number(x.otMin) || 0) !== 0 || (Number(x.accrued) || 0) !== 0 || (Number(x.used) || 0) > 0 ||
       (Number(x.leaveAnnual) || 0) > 0 || (Number(x.leaveHalf) || 0) > 0 || (Number(x.leaveCompH) || 0) > 0 || (Number(x.leaveUnpaid) || 0) > 0);
   });
   if (st.length) {
@@ -1357,7 +1357,7 @@ function hrPeriodCardHTML(hp, title, rangeText){
       var a = att[k] || {};
       h += '<div class="lrow"><div class="lr-main"><span class="lr-name">' + esc(a.name || '') + ' · ' + esc(a.date || '') + '</span>' +
            '<span class="lr-sub">' + ((a.in || a.out) ? esc(a.in || '') + '~' + esc(a.out || '') : '-') + ' · ' + (Number(a.otMin) || 0) + '분' + (a.mode ? ' · ' + esc(a.mode) : '') + '</span></div>' +
-           '<div class="lr-side"><span class="lr-amt">' + num1(a.otHours) + 'h</span>' + (Number(a.accruedHours) > 0 ? '<span class="lr-mini">적립 ' + num1(a.accruedHours) + 'h</span>' : '') + '</div></div>';
+           '<div class="lr-side"><span class="lr-amt">' + num1(a.otHours) + 'h</span>' + (Number(a.accruedHours) > 0 ? '<span class="lr-mini">적립 ' + num1(a.accruedHours) + 'h</span>' : (Number(a.accruedHours) < 0 ? '<span class="lr-mini">차감 ' + num1(a.accruedHours) + 'h</span>' : '')) + '</div></div>';
     }
     h += '</div>';
   }
@@ -1486,7 +1486,7 @@ function hrViewHTML(){
     h += '<section class="card" id="sec-hrot"><div class="card-h"><h2>직원별 미정산 OT(보상휴가) 현황</h2><span class="cnt">' + esc(ots.label || '') + (ots.rangeLabel ? (' · ' + esc(ots.rangeLabel)) : '') + '</span></div>';
     h += '<p class="card-note" style="margin-top:2px">' + (ots.asOf ? ('<b>최종 데이터 기준: ' + esc(ots.asOf) + '</b> · ') : '') + esc(ots.basisNote || ('기준 기간 ' + otRange + '의 미정산 OT 적립·사용입니다.')) + '</p>';
     h += '<div class="cols two" style="margin-top:8px"><div>' +
-         '<div class="kv"><span>총 적립</span><b>+' + num2(otTot.accrued) + 'h</b></div>' +
+         '<div class="kv"><span>총 적립</span><b>' + (Number(otTot.accrued) < 0 ? '−' : '+') + num2(Math.abs(Number(otTot.accrued) || 0)) + 'h</b></div>' +
          '<div class="kv"><span>총 사용</span><b>−' + num2(otTot.used) + 'h</b></div>' +
          '</div><div>' +
          '<div class="kv"><span>미정산 잔여 (적립−사용)</span><b>' + (otLeft < 0 ? '−' : '+') + num2(Math.abs(otLeft)) + 'h</b></div>' +
@@ -1550,7 +1550,7 @@ function hrViewHTML(){
       var a = att[i] || {};
       h += '<div class="lrow"><div class="lr-main"><span class="lr-name">' + esc(a.name || '') + ' · ' + esc(a.date || '') + '</span>' +
            '<span class="lr-sub">' + ((a.in || a.out) ? esc(a.in || '') + '~' + esc(a.out || '') : '-') + ' · ' + (Number(a.otMin) || 0) + '분' + (a.mode ? ' · ' + esc(a.mode) : '') + '</span></div>' +
-           '<div class="lr-side"><span class="lr-amt">' + num1(a.otHours) + 'h</span>' + (Number(a.accruedHours) > 0 ? '<span class="lr-mini">적립 ' + num1(a.accruedHours) + 'h</span>' : '') + '</div></div>';
+           '<div class="lr-side"><span class="lr-amt">' + num1(a.otHours) + 'h</span>' + (Number(a.accruedHours) > 0 ? '<span class="lr-mini">적립 ' + num1(a.accruedHours) + 'h</span>' : (Number(a.accruedHours) < 0 ? '<span class="lr-mini">차감 ' + num1(a.accruedHours) + 'h</span>' : '')) + '</div></div>';
     }
     h += '</div>';
   }
