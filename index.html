@@ -7147,11 +7147,15 @@ function updateSaleEditPay(){
   var err=document.getElementById('saleEditErr');
   if(err)err.textContent='';
 }
-function updatePConfirmPay(){
+function updatePConfirmPay(skipTotalSync){
   var f=view.pconfirm;if(!f)return;
   var sum=saleSplitTotal(f.paySplit);
   var el=document.getElementById('pPaySum');
   if(el)el.innerHTML=saleSplitNoteAt(sum,Number(digits(f.total))||0);
+  /* 복합 결제 금액을 입력하면 최종 결제금액(#pTotal)도 합계 금액으로 즉시 동기화한다.
+     최종 결제금액을 직접 입력(data-pf="total") 중일 때는 입력값을 덮어쓰지 않는다. */
+  var pt=document.getElementById('pTotal');
+  if(pt&&f.split&&!skipTotalSync&&document.activeElement!==pt)pt.value=sum>0?won(sum):'0';
   var err=document.getElementById('pConfirmErr');
   if(err)err.textContent='';
 }
@@ -24339,14 +24343,14 @@ function onInput(e){
       if(sed){if(!sed.paySplit)sed.paySplit=salePayBlank();sed.paySplit[spM]=spV;updateSaleEditPay();}
     }else if(spScope==='pconfirm'){
       var spc=view.pconfirm;
-      if(spc){if(!spc.paySplit)spc.paySplit=salePayBlank();spc.paySplit[spM]=spV;updatePConfirmPay();}
+      if(spc){if(!spc.paySplit)spc.paySplit=salePayBlank();spc.paySplit[spM]=spV;spc.total=String(saleSplitTotal(spc.paySplit));updatePConfirmPay();}
     }
     return;
   }
   if(t.hasAttribute&&t.hasAttribute('data-pf')){
     var pff=t.getAttribute('data-pf'),pfc=view.pconfirm;
     if(pfc){
-      if(pff==='total'){var pfd=String(t.value||'').replace(/[^0-9]/g,'');pfc.total=pfd?String(parseInt(pfd,10)):'';t.value=pfd?won(parseInt(pfd,10)):'';updatePConfirmPay();}
+      if(pff==='total'){var pfd=String(t.value||'').replace(/[^0-9]/g,'');pfc.total=pfd?String(parseInt(pfd,10)):'';t.value=pfd?won(parseInt(pfd,10)):'';updatePConfirmPay(true);}
       else if(pff==='rate'){pfc.commRate=String(t.value==null?'':t.value);}
     }
     return;
