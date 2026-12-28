@@ -1298,14 +1298,14 @@ function hrPeriodCardHTML(hp, title, rangeText){
   var attList = (hp.attendance || []).filter(function(a){ return !a || !excludedIds[a.staffId]; });
   var t = {};
   if (allStaff.length) {
-    var sm = {otMin: 0, otDays: 0, accrued: 0, used: 0, leaveAnnual: 0, leaveHalf: 0, leaveCompH: 0};
+    var sm = {otMin: 0, otDays: 0, accrued: 0, used: 0, leaveAnnual: 0, leaveHalf: 0, leaveCompH: 0, leaveUnpaid: 0};
     keptStaff.forEach(function(x){ x = x || {};
       sm.otMin += Number(x.otMin) || 0; sm.otDays += Number(x.otDays) || 0; sm.accrued += Number(x.accrued) || 0; sm.used += Number(x.used) || 0;
-      sm.leaveAnnual += Number(x.leaveAnnual) || 0; sm.leaveHalf += Number(x.leaveHalf) || 0; sm.leaveCompH += Number(x.leaveCompH) || 0; });
+      sm.leaveAnnual += Number(x.leaveAnnual) || 0; sm.leaveHalf += Number(x.leaveHalf) || 0; sm.leaveCompH += Number(x.leaveCompH) || 0; sm.leaveUnpaid += Number(x.leaveUnpaid) || 0; });
     t = {otMin: sm.otMin, otHours: Math.round(sm.otMin / 60 * 100) / 100, otDays: sm.otDays, accrued: Math.round(sm.accrued * 100) / 100,
-      used: Math.round(sm.used * 100) / 100, leaveAnnual: sm.leaveAnnual, leaveHalf: sm.leaveHalf, leaveCompH: Math.round(sm.leaveCompH * 100) / 100};
+      used: Math.round(sm.used * 100) / 100, leaveAnnual: sm.leaveAnnual, leaveHalf: sm.leaveHalf, leaveCompH: Math.round(sm.leaveCompH * 100) / 100, leaveUnpaid: sm.leaveUnpaid};
   } else { t = hp.total || {}; }
-  var any = (Number(t.leaveAnnual) || 0) || (Number(t.leaveHalf) || 0) || (Number(t.leaveCompH) || 0) || (Number(t.otMin) || 0) || (Number(t.accrued) || 0) || (Number(t.used) || 0);
+  var any = (Number(t.leaveAnnual) || 0) || (Number(t.leaveHalf) || 0) || (Number(t.leaveCompH) || 0) || (Number(t.leaveUnpaid) || 0) || (Number(t.otMin) || 0) || (Number(t.accrued) || 0) || (Number(t.used) || 0);
   if (!any && !leavesList.length && !attList.length) {
     h += '<p class="empty-line">이 기간의 연차·OT 기록이 없습니다.</p></section>';
     return h;
@@ -1317,7 +1317,8 @@ function hrPeriodCardHTML(hp, title, rangeText){
   h += '<div><div class="sub-h">연차 · 휴가</div>' +
        '<div class="kv"><span>연차 사용</span><b>' + num1(t.leaveAnnual) + '일</b></div>' +
        '<div class="kv"><span>반차 사용</span><b>' + num1(t.leaveHalf) + '일</b></div>' +
-       '<div class="kv"><span>보상휴가 사용</span><b>' + num1(t.leaveCompH) + '시간</b></div></div>';
+       '<div class="kv"><span>보상휴가 사용</span><b>' + num1(t.leaveCompH) + '시간</b></div>' +
+       ((Number(t.leaveUnpaid) || 0) > 0 ? '<div class="kv"><span>무급휴가</span><b>' + num1(t.leaveUnpaid) + '일</b></div>' : '') + '</div>';
   h += '<div><div class="sub-h">OT (추가근무)</div>' +
        '<div class="kv"><span>OT 시간</span><b>' + num1(t.otHours) + '시간</b></div>' +
        '<div class="kv"><span>OT 일수</span><b>' + (Number(t.otDays) || 0) + '일</b></div>' +
@@ -1326,14 +1327,14 @@ function hrPeriodCardHTML(hp, title, rangeText){
   h += '</div>';
   var st = keptStaff.filter(function(x){
     return x && ((Number(x.otMin) || 0) > 0 || (Number(x.accrued) || 0) > 0 || (Number(x.used) || 0) > 0 ||
-      (Number(x.leaveAnnual) || 0) > 0 || (Number(x.leaveHalf) || 0) > 0 || (Number(x.leaveCompH) || 0) > 0);
+      (Number(x.leaveAnnual) || 0) > 0 || (Number(x.leaveHalf) || 0) > 0 || (Number(x.leaveCompH) || 0) > 0 || (Number(x.leaveUnpaid) || 0) > 0);
   });
   if (st.length) {
     h += '<div class="sub-h">직원별</div><div class="list">';
     for (var i = 0; i < st.length; i++) {
       var x = st[i];
       h += '<div class="lrow"><div class="lr-main"><span class="lr-name">' + esc(x.name || '') + '</span>' +
-           '<span class="lr-sub">' + (x.role ? esc(x.role) + ' · ' : '') + '연차 ' + (Number(x.leaveAnnual) || 0) + '일 · 반차 ' + (Number(x.leaveHalf) || 0) + '일 · 보상 사용 ' + (Number(x.leaveCompH) || 0) + 'h</span></div>' +
+           '<span class="lr-sub">' + (x.role ? esc(x.role) + ' · ' : '') + '연차 ' + (Number(x.leaveAnnual) || 0) + '일 · 반차 ' + (Number(x.leaveHalf) || 0) + '일 · 보상 사용 ' + (Number(x.leaveCompH) || 0) + 'h' + ((Number(x.leaveUnpaid) || 0) > 0 ? ' · 무급 ' + (Number(x.leaveUnpaid) || 0) + '일' : '') + '</span></div>' +
            '<div class="lr-side"><span class="lr-amt">OT ' + num1(x.otHours) + 'h</span><span class="lr-mini">' + (Number(x.otDays) || 0) + '일 · 적립 ' + num1(x.accrued) + 'h</span></div></div>';
     }
     h += '</div>';
@@ -4154,14 +4155,14 @@ function demoPortalData(){
     ['DS02','DS03','DS04','DS05'].forEach(function(id){
       var s=HR_STAFF.filter(function(x){return x.id===id;})[0];
       var lv=hrLeaves.filter(function(l){return l.staffId===id&&l.date>=start&&l.date<=end;});
-      var leaveAnnual=0,leaveHalf=0,leaveCompH=0;
-      lv.forEach(function(l){ if(l.type==='연차')leaveAnnual+=1; else if(l.type==='반차')leaveHalf+=0.5; else if(l.type==='보상휴가')leaveCompH+=Number(l.hours)||0; });
-      st.push({staffId:id,name:s.name,role:s.role,leaveAnnual:leaveAnnual,leaveHalf:leaveHalf,leaveCompH:leaveCompH,leaveOther:0,
+      var leaveAnnual=0,leaveHalf=0,leaveCompH=0,leaveUnpaid=0;
+      lv.forEach(function(l){ if(l.type==='연차')leaveAnnual+=1; else if(l.type==='반차')leaveHalf+=0.5; else if(l.type==='보상휴가')leaveCompH+=Number(l.hours)||0; else if(l.type==='무급휴가')leaveUnpaid+=1; });
+      st.push({staffId:id,name:s.name,role:s.role,leaveAnnual:leaveAnnual,leaveHalf:leaveHalf,leaveCompH:leaveCompH,leaveUnpaid:leaveUnpaid,leaveOther:0,
         otMin:Math.max(0,Number(s.otMin)||0),otDays:Number(s.otDays)||0,otHours:Math.round((Number(s.otMin)||0)/60*100)/100,
         accrued:Math.round((Number(s.otMin)||0)/60*0.5*100)/100,used:0});
     });
-    var tot={leaveAnnual:0,leaveHalf:0,leaveCompH:0,otMin:0,otDays:0,otHours:0,accrued:0,used:0};
-    st.forEach(function(x){ tot.leaveAnnual+=x.leaveAnnual; tot.leaveHalf+=x.leaveHalf; tot.leaveCompH+=x.leaveCompH; tot.otMin+=x.otMin; tot.otDays+=x.otDays; tot.otHours+=x.otHours; tot.accrued+=x.accrued; tot.used+=x.used; });
+    var tot={leaveAnnual:0,leaveHalf:0,leaveCompH:0,leaveUnpaid:0,otMin:0,otDays:0,otHours:0,accrued:0,used:0};
+    st.forEach(function(x){ tot.leaveAnnual+=x.leaveAnnual; tot.leaveHalf+=x.leaveHalf; tot.leaveCompH+=x.leaveCompH; tot.leaveUnpaid+=x.leaveUnpaid; tot.otMin+=x.otMin; tot.otDays+=x.otDays; tot.otHours+=x.otHours; tot.accrued+=x.accrued; tot.used+=x.used; });
     var lvList=hrLeaves.filter(function(l){return l.date>=start&&l.date<=end;}).map(function(l){return {id:l.id,staffId:l.staffId,name:l.name,type:l.type,date:l.date,half:l.half,hours:l.hours,memo:l.memo};});
     var atList=hrAtt.filter(function(a){return a.date>=start&&a.date<=end;}).map(function(a){return {id:a.id,staffId:a.staffId,name:a.name,date:a.date,in:a.in,out:a.out,mode:a.mode,otMin:a.otMin,otHours:a.otHours,accruedHours:Math.round(a.otMin/60*0.5*100)/100,note:a.note};});
     return {start:start,end:end,staff:st,total:tot,leaves:lvList,attendance:atList,leavesCount:lvList.length,attendanceCount:atList.length};

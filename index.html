@@ -1383,6 +1383,57 @@ body[data-role="viewer"] .ai-top-btn,body[data-role="director"] .ai-top-btn{disp
 .vialpick.on{border-color:var(--teal);box-shadow:inset 0 0 0 1px var(--teal)}
 .vialpick b{color:var(--teal-ink)}
 .vial-uses{margin-top:5px;padding-top:4px;border-top:1px dashed var(--line)}
+/* ---------- 🔎 검색+드롭다운 (searchable select) — 모든 <select> 공통 ---------- */
+.ss-wrap{position:relative;display:block;min-width:0;max-width:100%}
+.ss-wrap>select.ss-native{position:absolute!important;left:0;top:0;width:100%!important;height:100%!important;min-width:0!important;max-width:none!important;padding:0!important;margin:0!important;border:0!important;opacity:0!important;pointer-events:none!important;overflow:hidden!important;font-size:16px!important}
+.ss-btn{display:flex;align-items:center;justify-content:space-between;gap:6px;width:100%;min-width:0;padding:9px 10px;border:1px solid var(--line);border-radius:10px;background:var(--field);color:var(--ink);font-size:16px;line-height:1.3;font-family:inherit;font-weight:400;text-align:left;cursor:pointer;-webkit-appearance:none;appearance:none}
+.ss-btn .ss-val{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ss-btn .ss-caret{flex:0 0 auto;font-size:10px;color:var(--sub);line-height:1;opacity:.85}
+.ss-btn:focus{outline:none}
+.ss-btn:focus-visible{outline:2px solid var(--teal);outline-offset:1px;border-color:transparent}
+.ss-btn[aria-expanded="true"]{border-color:var(--teal);box-shadow:0 0 0 2px var(--teal-soft)}
+.ss-btn:disabled{opacity:.5;cursor:not-allowed}
+.dag .ss-wrap{width:100%;min-width:0}
+.dag .ss-btn{width:100%;min-width:0;padding:8px 6px;border-radius:9px;font-size:13px}
+.mvc .ss-btn{padding:7px 8px;font-size:14px}
+.rowline .ss-wrap{flex:1 1 auto;min-width:0}
+.sale-e .ss-btn{padding:7px 8px;font-size:14px}
+.sale-el .ss-wrap{min-width:0;width:100%}
+.sale-el .ss-btn{min-width:0;width:100%;padding:6px 7px;font-size:12px;border-radius:8px;background:var(--card)}
+.sale-agrow .ss-wrap{min-width:0;width:100%}
+.sale-agrow .ss-btn{min-width:0;width:100%;padding:6px 7px;font-size:12.5px;border-radius:8px;background:var(--card)}
+.po-g .ss-btn{padding:7px 8px;font-size:14px}
+.wz-f .ss-wrap{width:100%;min-width:0}
+.wz-f .ss-btn{width:100%;min-width:0;padding:7px 7px;border-radius:8px;font-size:11px}
+.prm-row .ss-wrap{width:100%;min-width:0}
+.prm-row .ss-btn{width:100%;min-width:0;padding:7px 8px;font-size:12px}
+.dsp-card .fld>.ss-wrap>.ss-btn{padding:8px 9px;font-size:13.5px}
+.lfilter .ss-wrap{flex:1 1 110px;min-width:0}
+.lfilter .ss-btn{min-width:0;padding:7px 8px;border-radius:9px;font-size:11.5px}
+.ai-t .ss-wrap{display:inline-block;width:100%;min-width:104px;max-width:180px;vertical-align:middle}
+.ai-t .ss-btn{padding:5px 6px;font-size:10.5px;border-radius:7px;min-width:104px;max-width:180px}
+.ai-t.ai-att .ss-wrap{min-width:0;max-width:none;width:100%}
+.ai-t.ai-att .ss-btn{min-width:0;max-width:none;width:100%;padding:2px 3px;font-size:9.2px;border-radius:5px;gap:2px}
+.ai-t.ai-att .ss-btn .ss-caret{font-size:7px}
+.ss-pop{position:fixed;z-index:9999;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:14px;box-shadow:0 14px 40px rgba(15,30,48,.24);display:flex;flex-direction:column;overflow:hidden;max-width:calc(100vw - 16px)}
+.ss-pop-h{display:flex;align-items:center;gap:6px;padding:8px 8px 8px 10px;border-bottom:1px solid var(--line);background:var(--card);flex:0 0 auto}
+.ss-qico{font-size:12px;flex:0 0 auto;opacity:.7}
+.ss-q{flex:1 1 auto;min-width:0;width:100%;padding:8px 8px;border:1px solid var(--line);border-radius:9px;background:var(--field);color:var(--ink);font-size:16px;font-family:inherit;line-height:1.3}
+.ss-q:focus{outline:2px solid var(--teal);outline-offset:1px;border-color:transparent}
+.ss-x{flex:0 0 auto;width:34px;height:34px;border:1px solid var(--line);border-radius:9px;background:var(--chip);color:var(--sub);font-size:13px;cursor:pointer}
+.ss-list{overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:5px;min-height:0;flex:1 1 auto}
+.ss-opt{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;padding:10px 10px;border:0;border-radius:9px;background:none;color:var(--ink);font-size:14px;line-height:1.35;text-align:left;cursor:pointer;font-family:inherit}
+.ss-opt .ss-opt-t{flex:1 1 auto;min-width:0;word-break:break-word}
+.ss-opt mark{background:rgba(13,148,136,.18);color:inherit;font-weight:800;border-radius:3px;padding:0 1px}
+.ss-opt.on,.ss-opt:hover{background:var(--teal-soft)}
+.ss-opt[aria-selected="true"]{font-weight:800;color:var(--teal-ink)}
+.ss-opt:disabled,.ss-opt[aria-disabled="true"]{opacity:.4;cursor:not-allowed}
+.ss-chk{flex:0 0 auto;font-size:11px;color:var(--teal-ink)}
+.ss-empty{padding:16px 12px;text-align:center;font-size:12px;color:var(--sub);flex:0 0 auto}
+.ss-pop.ss-sheet{border-radius:16px 16px 14px 14px}
+@media (max-width:639px){
+  .ss-opt{padding:12px 10px;font-size:15px}
+}
 </style>
 </head>
 <body class="auth-locked">
@@ -1548,7 +1599,7 @@ function feeRateHintText(ps,pay,split){
 function salePayCanon(p){var k=payKey(p);return SALE_PAYS.indexOf(k)>=0?k:'카드';}
 var PAY_MIX_COLORS={'카드':'var(--navy)','해외카드':'#6366F1','현금':'var(--teal)','계좌이체':'var(--amber)','알리페이':'#1677FF','위챗페이':'#07C160','기타':'var(--sub)'};
 var DAILY_PAY_IDS={'카드':'dailyPayCard','해외카드':'dailyPayOverseas','현금':'dailyPayCash','계좌이체':'dailyPayTransfer','알리페이':'dailyPayAlipay','위챗페이':'dailyPayWechat'};
-var LVT=['연차','반차','보상휴가'];
+var LVT=['연차','반차','보상휴가','무급휴가'];
 var TABS=['sales','expenses','report','stock','procs','vendors','hr','approvals'];
 var APPR_CATS=['마케팅·광고','거래처 대금','소모품','고정지출','외주·용역','비품·수선','식대·복리후생','세무','기타'];
 var VCATS=['의료기기','약제·필러','소모품','기타'];
@@ -2237,7 +2288,7 @@ var view={
   form:{
     sale:{date:'',name:'',chart:'',birthDecade:'',pay:'카드',split:false,paySplit:null,agencyId:'',commRate:'',totalMode:'manual',total:0,totalEdited:false},
     exp:{date:'',cat:'소모품',memo:'',amount:0,pay:'카드',bank:'',acct:'',holder:''},
-    leave:{staffId:'',date:'',type:'연차',half:'오후',hours:'4',bonus:'',memo:''},
+    leave:{staffId:'',date:'',type:'연차',half:'오후',hours:'4',bonus:'',endDate:'',memo:''},
     newStaff:{name:'',role:'',start:'09:30',end:'18:30',joinDate:'',compBase:'0',carryoverLeave:'0',annualExempt:false},
     buy:{materialId:'',date:'',packs:'1',cost:0,note:'',vendorId:'',settle:'외상',buyPay:'계좌이체',loc:'wh'},
     vtx:{vendorId:'',type:'payment',date:'',amount:0,method:'계좌이체',settle:'외상',note:'',stock:false,materialId:'',packs:'1',cost:0},
@@ -4233,7 +4284,8 @@ function leavesFor(staffId,date){
 }
 function hasFullLeave(staffId,date){
   var ls=leavesFor(staffId,date);
-  for(var i=0;i<ls.length;i++){if(ls[i].type==='연차'||ls[i].type==='경조휴가')return true;}
+  /* 무급휴가도 종일 휴가일 — 세콤 기록이 겹쳐도 OT·식대가 산정되지 않는다 */
+  for(var i=0;i<ls.length;i++){if(ls[i].type==='연차'||ls[i].type==='경조휴가'||ls[i].type==='무급휴가')return true;}
   return false;
 }
 /* 반차 구분 정규화 — '오후반차' | '오전반차' | '' (정상·미지정) */
@@ -4455,6 +4507,7 @@ function annualUsedIn(staffId,per){
   var used=0;
   db.leaves.forEach(function(l){
     if(l.staffId!==staffId)return;
+    /* 연차 잔여 차감은 연차(1일)·반차(0.5일)만 — 무급휴가·보상휴가·대체근무는 차감하지 않는다 */
     if(l.type!=='연차'&&l.type!=='반차')return;
     if(per&&!inAnnualPeriod(l,per))return;
     var d=Number(l.days);
@@ -4700,6 +4753,18 @@ function hrSummary(base){
     var cplan=annualCarryPlan(s,base),annualCarry=cplan.total,annualCarryBase=cplan.manual,annualCarryAuto=cplan.auto;
     var annualCredit=s.annualExempt?0:annualCreditOf(s.id,base);
     var annualLeft=s.annualExempt?0:round3(grant+annualCarry+annualCredit-annualUsed);
+    /* 무급휴가 일수 — 연차·보상휴가 잔여에서 차감하지 않고 현 연차기간의 사용일수만 집계(요약 표시용) */
+    var unpaidDays=0;
+    if(!s.annualExempt){
+      var uper=annualPeriodOf(s,base);
+      db.leaves.forEach(function(l){
+        if(!l||l.staffId!==s.id||l.type!=='무급휴가')return;
+        if(uper&&!inAnnualPeriod(l,uper))return;
+        var ud=Number(l.days);
+        unpaidDays+=(ud>0?ud:1);
+      });
+    }
+    unpaidDays=round3(unpaidDays);
     compAccrued=Math.round(compAccrued*100)/100;vacaAccrued=Math.round(vacaAccrued*100)/100;
     compUsed=Math.round(compUsed*100)/100;compUsedMonth=Math.round(compUsedMonth*100)/100;
     compUsedAuto=Math.round(compUsedAuto*100)/100;compAdj=Math.round(compAdj*100)/100;compAdjMonth=Math.round(compAdjMonth*100)/100;
@@ -4707,7 +4772,7 @@ function hrSummary(base){
     out.push({s:s,min:min,vacaMin:Math.round(vacaAccrued*60),accruedMin:Math.round(compAccrued*60),cnt:cnt,
       accrued:compAccrued,vacaAccrued:vacaAccrued,
       annualGrant:grant,annualCarry:annualCarry,annualCarryBase:annualCarryBase,annualCarryAuto:annualCarryAuto,annualCredit:annualCredit,
-      annualUsed:annualUsed,annualAdj:annualAdj,annualLeft:annualLeft,
+      annualUsed:annualUsed,annualAdj:annualAdj,annualLeft:annualLeft,unpaidDays:unpaidDays,
       compInitial:compInitial,compAccrued:compAccrued,compUsed:compUsed,compUsedAuto:compUsedAuto,compAdj:compAdj,compAdjMonth:compAdjMonth,compUsedMonth:compUsedMonth,
       compLeft:Math.round((compInitial+compAccrued-compUsed)*100)/100,
       mealDays:md,mealPay:mealPay,mealManual:!!mlRec,mealAutoDays:autoMd,mealAutoPay:Math.round(autoMd*db.settings.mealRate)});
@@ -4751,6 +4816,7 @@ function render(){
   if(__cw0&&__cw0.scrollTop)__chipScroll=__cw0.scrollTop;
   var __pageY=pageScrollY();
   el.innerHTML=html;
+  try{ssEnhance(el);}catch(e){}
   /* [✏️ 수정] 열기·완료·취소로 화면을 다시 그려도 보던 자리(window.scrollY)를 그대로 유지 */
   if(__pageY>0){try{if(typeof window.scrollTo==='function')window.scrollTo(0,__pageY);}catch(e){}}
   if(__chipScroll){var __cw1=document.getElementById('nProcChips');if(__cw1)__cw1.scrollTop=__chipScroll;}
@@ -12404,7 +12470,7 @@ function paneHr(){
    +hrPanelHTML('policy', mealLedgerCard()+mealCard(sum)+compCard())
    +(view.att.adj?attAdjModalHTML(view.att.adj):'')
    +(view.hrvDetail?hrvDetailHTML(view.hrvDetail):'')
-   +'<p class="note" style="margin-top:12px">시간외 = 실제 퇴근 − 기준 퇴근(반차·보상휴가 사용일은 사용시간만큼 기준 퇴근이 앞당겨짐)을 '+otRuleSentence()+'. 세콤 건별로 <b>수당 정산</b>이면 이번 달 시간외 시간으로만 집계되고, <b>보상휴가 적립</b>이면 초과시간 ÷ 60 × '+num(compMultiplier(),1)+'배가 잔여 보상휴가에 쌓입니다. 연차는 입사일 기준 자동 발생(1년 미만 만 개월 × 1일 · 1~3년 15일 · 3년 이상 15일+가산, 최대 25일)에 <b>이월·조정 연차</b>와 현재 연차기간의 <b>대체근무</b>를 더하고, 기간 안의 연차 1.0일 · 반차 0.5일만 차감합니다(잔여 = 발생 + 이월·조정 + 대체 − 사용). 엑셀에서 가져온 4분기 근태는 원본의 <b>발생(적립)</b>·<b>소진(사용)</b> 시간을 그대로 보관해 잔여 보상휴가 = 기초 보상휴가 + 적립 − 사용으로 맞춥니다. 식대는 출근 기록이 있는 날을 기준으로 자동 계산하며 연차·경조휴가·<b>반차일은 지급하지 않습니다</b>. 출퇴근 기록이 없는 직원·원장님 식대는 <b>🍱 식대·지급 기준</b> 탭의 <b>월별 식대 지급대장</b>에서 월별로 수동 입력할 수 있습니다(수동 입력값이 있으면 그 달 자동 계산보다 우선). 근속 1년 이상 직원은 입사 주년이 지나면 직전 연차 잔여(+)가 자동 이월됩니다(1년 미만 월차 기간은 자동 이월 제외).</p>'
+   +'<p class="note" style="margin-top:12px">시간외 = 실제 퇴근 − 기준 퇴근(반차·보상휴가 사용일은 사용시간만큼 기준 퇴근이 앞당겨짐)을 '+otRuleSentence()+'. 세콤 건별로 <b>수당 정산</b>이면 이번 달 시간외 시간으로만 집계되고, <b>보상휴가 적립</b>이면 초과시간 ÷ 60 × '+num(compMultiplier(),1)+'배가 잔여 보상휴가에 쌓입니다. 연차는 입사일 기준 자동 발생(1년 미만 만 개월 × 1일 · 1~3년 15일 · 3년 이상 15일+가산, 최대 25일)에 <b>이월·조정 연차</b>와 현재 연차기간의 <b>대체근무</b>를 더하고, 기간 안의 연차 1.0일 · 반차 0.5일만 차감합니다(무급휴가는 잔여 연차·보상휴가에서 차감하지 않습니다)(잔여 = 발생 + 이월·조정 + 대체 − 사용). 엑셀에서 가져온 4분기 근태는 원본의 <b>발생(적립)</b>·<b>소진(사용)</b> 시간을 그대로 보관해 잔여 보상휴가 = 기초 보상휴가 + 적립 − 사용으로 맞춥니다. 식대는 출근 기록이 있는 날을 기준으로 자동 계산하며 연차·경조휴가·무급휴가·<b>반차일은 지급하지 않습니다</b>. 출퇴근 기록이 없는 직원·원장님 식대는 <b>🍱 식대·지급 기준</b> 탭의 <b>월별 식대 지급대장</b>에서 월별로 수동 입력할 수 있습니다(수동 입력값이 있으면 그 달 자동 계산보다 우선). 근속 1년 이상 직원은 입사 주년이 지나면 직전 연차 잔여(+)가 자동 이월됩니다(1년 미만 월차 기간은 자동 이월 제외).</p>'
    +'</section>';
 }
 /* ---------- 근태·연차 하위 섹션 전환 (근태 기록 / 연차·휴가 / 직원 관리 / 지급 기준) ---------- */
@@ -12569,7 +12635,7 @@ function mealCard(sum){
   var ed=editIs('hrmeal',''),d=ed?view.edit.d:{mealMode:(s.mealMode==='급여포함'?'급여포함':'근무일'),mealRate:String(s.mealRate)};
   var pick=(d.mealMode==='급여포함')?'급여포함':'근무일';
   var head='<div class="card-h"><b>식대 지급 기준</b><span class="cnt">이번 달 '+days+'일 · '+won(pay)+'원</span></div>';
-  var note='<p class="note">출근 기록과 연차·반차 등록을 기준으로 직원별 식대 인정일과 금액을 자동 계산합니다. <b>연차·경조휴가·반차를 쓴 날은 식대를 지급하지 않습니다</b>(반차는 지급 기준과 관계없이 제외). 정책이나 단가를 바꾸려면 [✏️ 수정]을 누른 뒤 [완료]를 눌러야 저장됩니다.</p></div>';
+  var note='<p class="note">출근 기록과 연차·반차 등록을 기준으로 직원별 식대 인정일과 금액을 자동 계산합니다. <b>연차·경조휴가·무급휴가·반차를 쓴 날은 식대를 지급하지 않습니다</b>(반차는 지급 기준과 관계없이 제외). 정책이나 단가를 바꾸려면 [✏️ 수정]을 누른 뒤 [완료]를 눌러야 저장됩니다.</p></div>';
   if(ed){
     return '<div class="card">'+head
      +'<div class="mealopts" style="grid-template-columns:1fr 1fr">'+opts.map(function(o){
@@ -12829,8 +12895,8 @@ function leaveEditCommit(id){
     var prevType=l.type,prevDays=Number(l.days)||0;
     days=type==='반차'?0.5:1;
     if(type===prevType&&type!=='반차'&&prevDays>0)days=prevDays; /* 경조·대체 등 기존 일수 보존 */
-    if(s&&isLeaveOtExempt(s)&&type!=='대체근무'){fail('대표원장·원장은 연차·OT 집계에서 제외됩니다.');return;}
-    if(s&&s.annualExempt&&type!=='대체근무'){fail('연차 미적용 직원입니다. 연차 적용을 먼저 바꿔 주세요.');return;}
+    if(s&&isLeaveOtExempt(s)&&type!=='대체근무'&&type!=='무급휴가'){fail('대표원장·원장은 연차·OT 집계에서 제외됩니다.');return;}
+    if(s&&s.annualExempt&&type!=='대체근무'&&type!=='무급휴가'){fail('연차 미적용 직원입니다. 연차 적용을 먼저 바꿔 주세요.');return;}
   }
   var half=type==='반차'?(d.half==='오전'?'오전':'오후'):'';
   var msgs='휴가 기록을 수정했습니다 · '+(s?s.name:'')+' '+date+' '+(type==='반차'?(half+' 반차'):(type==='보상휴가'?(bon>0?useBonusTxt(raw,bon)+' 보상휴가':hours+'시간 보상휴가'):type+' '+num(days,1)+'일'));
@@ -12849,6 +12915,18 @@ function leaveNegAskHTML(){
    +'<button class="mini" type="button" data-act="leaveNegNo">취소</button>'
    +'<span class="err" id="lvNegErr" style="width:100%;color:var(--red);font-size:10.5px"></span></div>';
 }
+/* 무급휴가 기간(시작일~종료일) 안내 문구 — 비우거나 시작일과 같으면 1일 */
+function leavePeriodPreviewHTML(){
+  var f=view.form.leave||{};
+  var a=String(f.date||''),b=String(f.endDate||'').trim();
+  if(!a||!validISODate(a))return '시작일을 선택하면 등록 일수를 알려 드립니다. 연차·보상휴가 잔여는 차감하지 않습니다.';
+  if(!b||b===a)return '총 <b>1일</b> 등록 · 연차 차감 없음. 종료일을 넣으면 시작일~종료일을 날짜별로 일괄 등록합니다.';
+  if(!validISODate(b))return '종료일을 확인해 주세요.';
+  if(b<a)return '<span style="color:var(--red);font-weight:700">⚠️ 종료일은 시작일과 같거나 뒤여야 합니다.</span>';
+  var days=Math.round((parseISO(b).getTime()-parseISO(a).getTime())/86400000)+1;
+  if(days>60)return '<span style="color:var(--red);font-weight:700">⚠️ 한 번에 최대 60일까지 등록할 수 있습니다 (현재 '+days+'일).</span>';
+  return esc(a)+' ~ '+esc(b)+' · 총 <b>'+days+'일</b> ('+days+'건 일괄 등록) · 연차 차감 없음';
+}
 function leaveCard(){
   var f=view.form.leave;
   var opts='<option value="">직원 선택</option>'+db.staff.map(function(s){
@@ -12865,6 +12943,10 @@ function leaveCard(){
       +'<label class="fld"><span>보너스 시간(h)</span><input type="number" id="lvBonus" step="0.5" min="0" max="12" value="'+esc(f.bonus||'')+'" placeholder="예: 1 (선택)"></label>'
       +'<p class="note span2" id="lvBonusPrev" style="margin:0">보너스 시간을 넣으면 <b>실제 차감 = 사용 시간 − 보너스 시간</b>으로 계산됩니다. 예: 사용 3h · 보너스 1h → 실제 −2h</p>';
   }
+  if(f.type==='무급휴가'){
+    extra='<label class="fld"><span>종료일 (기간 등록 · 비우면 1일)</span><input type="date" id="lvEndDate" min="'+esc(f.date||'')+'" value="'+esc(f.endDate||'')+'"></label>'
+      +'<p class="note span2" id="lvPeriodPrev" style="margin:0">'+leavePeriodPreviewHTML()+'</p>';
+  }
   var all=db.leaves.slice().sort(function(a,b){return a.date<b.date?1:(a.date>b.date?-1:0);});
   var more=!!view.leaveHistMore,list=more?all:all.slice(0,HIST_LIMIT);
   var rows=list.map(function(l){
@@ -12873,7 +12955,8 @@ function leaveCard(){
       :(l.type==='보상휴가'?(leaveUseBonus(l)>0?(useBonusTxt(leaveUseRaw(l),leaveUseBonus(l))+' 보상휴가'):(num(l.hours,1)+'시간 보상휴가'))
       :(l.type==='대체근무'?'대체근무 '+num(Number(l.days)>0?Number(l.days):1,1)+'일'
       :(l.type==='경조휴가'?'경조휴가 '+num(Number(l.days)>0?Number(l.days):1,1)+'일'
-      :'연차 '+num(Number(l.days)>0?Number(l.days):1,1)+'일')));
+      :(l.type==='무급휴가'?'무급휴가 '+num(Number(l.days)>0?Number(l.days):1,1)+'일'
+      :'연차 '+num(Number(l.days)>0?Number(l.days):1,1)+'일'))));
     var led=editIs('leave',l.id);
     return '<div class="lv'+(led?' rec-editing':'')+'"><div class="lv-l"><b>'+esc(s?s.name:'(직원 없음)')+'</b><span>'+esc(label)+(l.memo?' · '+esc(l.memo):'')+'</span></div>'
      +'<div style="display:flex;align-items:center;gap:4px"><span class="badge">'+esc(labelMD(parseISO(l.date)))+'</span>'
@@ -12881,9 +12964,9 @@ function leaveCard(){
      +'<button class="x" type="button" data-act="del" data-kind="leave" data-id="'+esc(l.id)+'" aria-label="휴가 삭제">✕</button></div>'
      +askHTML('leave',l.id,'이 휴가 기록을 삭제할까요?')+(led?leaveEditHTML(l):'')+'</div>';
   }).join('');
-  if(!rows)rows='<div class="empty" style="margin-top:8px"><b>등록된 연차·휴가가 없습니다</b><span>연차·반차·보상휴가를 등록하면 잔여가 자동 차감됩니다.</span></div>';
+  if(!rows)rows='<div class="empty" style="margin-top:8px"><b>등록된 연차·휴가가 없습니다</b><span>연차·반차·보상휴가는 등록하면 잔여가 자동 차감되고, 무급휴가는 기간으로 일괄 등록해도 차감되지 않습니다.</span></div>';
   var moreHtml=histMoreHTML('leave',all.length,list.length,more);
-  return '<div class="card"><div class="card-h"><b>연차·휴가 등록</b><span class="cnt">잔여 자동 차감</span></div>'
+  return '<div class="card"><div class="card-h"><b>연차·휴가 등록</b><span class="cnt">연차 잔여 자동 차감 · 무급휴가 차감 없음</span></div>'
    +'<div class="grid2">'
    +'<label class="fld span2"><span>직원</span><select id="lvStaff">'+opts+'</select></label>'
    +(staffOf(f.staffId)?'<div class="span2">'+leaveLineHTML(staffOf(f.staffId))+'</div>':'')
@@ -12952,7 +13035,7 @@ function mealLedgerCard(){
    +'<div class="vkpi"><span>자동 계산(근태)</span><b>'+won(sum.autoTotal)+'</b><small>'+won(sum.rate)+'원/일 · 반차일 제외</small></div>'
    +'<div class="vkpi"><span>수동 입력 우선</span><b>'+won(sum.manualTotal)+'</b><small>'+sum.manualCnt+'명 · 수동값이 자동보다 우선</small></div>'
    +'</div>'
-   +'<p class="note" style="margin-top:8px">출근 기록이 있는 날 × 1일 식대('+won(sum.rate)+'원)로 자동 계산하며 <b>연차·경조휴가·반차일은 지급하지 않습니다</b>. 출퇴근을 찍지 않은 직원·원장님은 각 줄의 <b>수동 입력</b>으로 지급일수·금액·비고를 넣으면 그 값이 해당 월 자동 계산보다 <b>우선</b>합니다(수동값을 지우면 자동 계산으로 복귀).</p>';
+   +'<p class="note" style="margin-top:8px">출근 기록이 있는 날 × 1일 식대('+won(sum.rate)+'원)로 자동 계산하며 <b>연차·경조휴가·무급휴가·반차일은 지급하지 않습니다</b>. 출퇴근을 찍지 않은 직원·원장님은 각 줄의 <b>수동 입력</b>으로 지급일수·금액·비고를 넣으면 그 값이 해당 월 자동 계산보다 <b>우선</b>합니다(수동값을 지우면 자동 계산으로 복귀).</p>';
   if(!sum.rows.length){
     return h+'<div class="empty" style="margin-top:8px"><b>등록된 직원이 없습니다</b><span>직원 관리에서 직원을 먼저 등록해 주세요.</span></div></div>';
   }
@@ -13364,6 +13447,10 @@ function staffLedgerItems(staffId){
     }else if(l.type==='연차'||l.type==='반차'||l.type==='경조휴가'){
       var dd=Number(l.days)>0?Number(l.days):(l.type==='반차'?0.5:1);
       out.push({date:l.date,grp:'use',scope:'연차',cat:(l.type==='반차'&&l.half?l.half+' 반차':l.type),qty:-dd,txt:'−'+num(dd,3)+'일',memo:l.memo||'',ts:0});
+    }else if(l.type==='무급휴가'){
+      /* 무급휴가 — 연차·보상휴가 잔여와 무관한 기록(차감 없음)으로 구분 표시 */
+      var udd=Number(l.days)>0?Number(l.days):1;
+      out.push({date:l.date,grp:'unpaid',scope:'무급',cat:'무급휴가',qty:udd,txt:num(udd,1)+'일',memo:l.memo||'',ts:0});
     }
   });
   (db.attendance||[]).forEach(function(a){
@@ -13408,8 +13495,8 @@ function hrvDetailHTML(staffId){
     return '<div class="lv"><div class="lv-l"><b>'+esc(it.cat)+'</b><span>'+esc(it.date)+(it.memo?' · '+esc(it.memo):'')+'</span></div>'
      +'<div style="display:flex;align-items:center;gap:4px">'
      +'<span class="badge">'+esc(it.scope)+'</span>'
-     +'<span class="badge '+(it.grp==='use'?'warn':'ok')+'">'+(it.grp==='use'?'사용':'적립')+'</span>'
-     +'<b class="num" style="font-size:11px;color:'+(it.grp==='use'?'var(--red)':'var(--teal-ink)')+'">'+esc(it.txt)+'</b>'
+     +'<span class="badge '+(it.grp==='use'?'warn':(it.grp==='unpaid'?'':'ok'))+'">'+(it.grp==='use'?'사용':(it.grp==='unpaid'?'무급':'적립'))+'</span>'
+     +'<b class="num" style="font-size:11px;color:'+(it.grp==='use'?'var(--red)':(it.grp==='unpaid'?'var(--sub)':'var(--teal-ink)'))+'">'+esc(it.txt)+'</b>'
      +(it.manual&&it.adjId?(view.attAdjDelAsk===it.adjId
        ?'<span class="ask-inline"><span>삭제?</span><button class="mini danger" type="button" data-act="attAdjDelYes" data-staff="'+esc(s.id)+'" data-id="'+esc(it.adjId)+'">삭제</button><button class="mini" type="button" data-act="attAdjDelNo">취소</button></span>'
        :'<button class="x" type="button" data-act="attAdjDelAsk" data-id="'+esc(it.adjId)+'" aria-label="수동 반영 삭제">✕</button>'):'')
@@ -13417,7 +13504,7 @@ function hrvDetailHTML(staffId){
   }).join('');
   if(!rows)rows='<div class="empty" style="margin-top:8px"><b>사용·적립 내역이 없습니다</b><span>휴가·근태 기록을 등록하면 여기에 표시됩니다.</span></div>';
   var sumLine=x
-    ? ('연차: 발생 <b>'+num(x.annualGrant,3)+'일</b> · 이월·조정 <b>'+num(x.annualCarry,3)+'일</b> · 대체 <b>'+num(x.annualCredit,3)+'일</b> · 사용 <b>'+num(x.annualUsed,3)+'일</b> · 잔여 <b>'+num(x.annualLeft,3)+'일</b>')
+    ? ('연차: 발생 <b>'+num(x.annualGrant,3)+'일</b> · 이월·조정 <b>'+num(x.annualCarry,3)+'일</b> · 대체 <b>'+num(x.annualCredit,3)+'일</b> · 사용 <b>'+num(x.annualUsed,3)+'일</b> · 잔여 <b>'+num(x.annualLeft,3)+'일</b>'+(x.unpaidDays?(' · 무급휴가 <b>'+num(x.unpaidDays,1)+'일</b>'):''))
     : ((s.joinDate?'입사 '+esc(s.joinDate):''));
   return '<div class="hrvmodal" role="dialog" aria-modal="true" aria-label="직원 연차·보상휴가 상세">'
    +'<div class="bell-back" data-act="hrvDetailClose" style="position:absolute;inset:0;background:transparent"></div>'
@@ -16885,7 +16972,7 @@ function hrAccumulatedSummary(baseDate){
 /* 기간(주간 월~일 / 월간) 의 연차·OT(추가근무) 현황 — payload.hrPeriod */
 function hrPeriodSummary(r){
   var by={},staffs=[],leaves=[],atts=[];
-  (db.staff||[]).forEach(function(s){if(isLeaveOtExempt(s))return;by[s.id]={staffId:s.id,name:s.name,role:s.role||'',otMin:0,otDays:0,accrued:0,used:0,leaveAnnual:0,leaveHalf:0,leaveCompH:0,leaveOther:0};});
+  (db.staff||[]).forEach(function(s){if(isLeaveOtExempt(s))return;by[s.id]={staffId:s.id,name:s.name,role:s.role||'',otMin:0,otDays:0,accrued:0,used:0,leaveAnnual:0,leaveHalf:0,leaveCompH:0,leaveUnpaid:0,leaveOther:0};});
   (db.leaves||[]).forEach(function(l){
     if(!l||!l.date||l.date<r.start||l.date>r.end)return;
     var _pl=staffOf(l.staffId);if(_pl&&isLeaveOtExempt(_pl))return;
@@ -16893,7 +16980,7 @@ function hrPeriodSummary(r){
     var x={id:l.id||'',date:l.date,staffId:l.staffId||'',name:s.name||'',type:l.type||'',half:l.half||'',hours:Number(l.hours)||0,memo:l.memo||''};
     leaves.push(x);
     var b=by[l.staffId];
-    if(b){if(l.type==='연차')b.leaveAnnual+=1;else if(l.type==='반차')b.leaveHalf+=0.5;else if(l.type==='보상휴가')b.leaveCompH+=Number(l.hours)||0;else b.leaveOther+=1;}
+    if(b){if(l.type==='연차')b.leaveAnnual+=1;else if(l.type==='반차')b.leaveHalf+=0.5;else if(l.type==='보상휴가')b.leaveCompH+=Number(l.hours)||0;else if(l.type==='무급휴가')b.leaveUnpaid+=1;else b.leaveOther+=1;}
   });
   (db.attendance||[]).forEach(function(a){
     if(!a||!a.date||a.date<r.start||a.date>r.end)return;
@@ -16907,12 +16994,12 @@ function hrPeriodSummary(r){
   });
   leaves.sort(function(a,b){return a.date<b.date?1:a.date>b.date?-1:0;});
   atts.sort(function(a,b){return a.date<b.date?1:a.date>b.date?-1:0;});
-  var tot={otMin:0,otDays:0,accrued:0,used:0,leaveAnnual:0,leaveHalf:0,leaveCompH:0};
+  var tot={otMin:0,otDays:0,accrued:0,used:0,leaveAnnual:0,leaveHalf:0,leaveCompH:0,leaveUnpaid:0};
   (db.staff||[]).forEach(function(s){
     var b=by[s.id];if(!b)return;
     b.otHours=Math.round(b.otMin/60*100)/100;b.accrued=Math.round(b.accrued*100)/100;b.used=Math.round(b.used*100)/100;
     tot.otMin+=b.otMin;tot.otDays+=b.otDays;tot.accrued+=b.accrued;tot.used+=b.used;
-    tot.leaveAnnual+=b.leaveAnnual;tot.leaveHalf+=b.leaveHalf;tot.leaveCompH+=b.leaveCompH;
+    tot.leaveAnnual+=b.leaveAnnual;tot.leaveHalf+=b.leaveHalf;tot.leaveCompH+=b.leaveCompH;tot.leaveUnpaid+=b.leaveUnpaid;
     staffs.push(b);
   });
   /* 기간 내 기록이 있으면 그 마지막 날짜, 없으면 기간 말일(r.end)이 아니라 전체 최종 데이터일(hrLastDataDate('', r.end))을 asOf 로 쓰고
@@ -16926,7 +17013,7 @@ function hrPeriodSummary(r){
     :(hpGlobal?('최종 데이터 기준: '+hpGlobal+' (이 기간 입력 기록 없음 · 마지막 데이터 기준)'):'최종 데이터 기준: (근태·연차 기록 없음)');
   return {start:r.start,end:r.end,lastDataDate:hpLast,asOf:hpAsOf,hasDataInPeriod:hpHas,asOfNote:hpAsOfNote,staff:staffs,leaves:leaves.slice(0,80),attendance:atts.slice(0,120),
     leavesCount:leaves.length,attendanceCount:atts.length,
-    total:{otMin:tot.otMin,otHours:Math.round(tot.otMin/60*100)/100,otDays:tot.otDays,accrued:Math.round(tot.accrued*100)/100,used:Math.round(tot.used*100)/100,leaveAnnual:tot.leaveAnnual,leaveHalf:tot.leaveHalf,leaveCompH:Math.round(tot.leaveCompH*100)/100}};
+    total:{otMin:tot.otMin,otHours:Math.round(tot.otMin/60*100)/100,otDays:tot.otDays,accrued:Math.round(tot.accrued*100)/100,used:Math.round(tot.used*100)/100,leaveAnnual:tot.leaveAnnual,leaveHalf:tot.leaveHalf,leaveCompH:Math.round(tot.leaveCompH*100)/100,leaveUnpaid:tot.leaveUnpaid}};
 }
 /* =========================================================================
    원장님 포털: 주요 품목 현재고 · 기간 사용(환자별) 내역 (2026-12-24 추가)
@@ -18411,6 +18498,33 @@ function saveLeave(){
       render();
       return;
     }
+  }else if(f.type==='무급휴가'){
+    /* 무급휴가 — 시작일~종료일 각 날짜별로 days:1 레코드를 일괄 등록 · 연차·보상휴가 잔여 차감 없음 */
+    var uStart=String(f.date||'').trim(),uEnd=String(f.endDate||'').trim()||uStart;
+    if(!validISODate(uStart)){fail('시작일을 선택해 주세요.','lvDate');return;}
+    if(!validISODate(uEnd)){fail('종료일을 선택해 주세요.','lvEndDate');return;}
+    if(uEnd<uStart){fail('종료일은 시작일과 같거나 뒤여야 합니다.','lvEndDate');return;}
+    var uDays=Math.round((parseISO(uEnd).getTime()-parseISO(uStart).getTime())/86400000)+1;
+    if(!(uDays>=1)){fail('기간을 확인해 주세요.','lvEndDate');return;}
+    if(uDays>60){fail('무급휴가는 한 번에 최대 60일까지 등록할 수 있습니다 (현재 '+uDays+'일).','lvEndDate');return;}
+    var uHas={};
+    db.leaves.forEach(function(l){if(l&&l.staffId===f.staffId&&l.type==='무급휴가'&&l.date)uHas[l.date]=1;});
+    var uMemo=String(f.memo||'').trim(),uAdded=0,uSkip=0,uP=parseISO(uStart);
+    for(var ui=0;ui<uDays;ui++){
+      var uds=iso(new Date(uP.getFullYear(),uP.getMonth(),uP.getDate()+ui));
+      if(uHas[uds]){uSkip++;continue;}
+      db.leaves.push({id:uid(),staffId:f.staffId,date:uds,type:'무급휴가',half:'',hours:0,days:1,memo:uMemo});
+      uAdded++;
+    }
+    if(!uAdded){fail('선택한 기간에 이미 무급휴가가 모두 등록되어 있습니다.','lvEndDate');return;}
+    save('leaves');
+    f.memo='';f.endDate='';
+    render();
+    var umsg='무급휴가 '+uDays+'일'+(uDays>1?' ('+uStart+' ~ '+uEnd+')':' ('+uStart+')')+' 일괄 등록';
+    if(uSkip)umsg+=' · 이미 등록된 '+uSkip+'일 제외';
+    umsg+=' · 연차 차감 없음';
+    toast(umsg,'ok');
+    return;
   }else{
     useDays=f.type==='반차'?0.5:1;
     var left=s?annualLeftOf(s):0;
@@ -19210,7 +19324,7 @@ function clearAll(){
   view.form.paste='';
   view.form.sale.name='';view.form.sale.chart='';view.form.sale.birthDecade='';
   view.form.exp.memo='';view.form.exp.amount=0;
-  view.form.leave.memo='';view.form.leave.staffId='';
+  view.form.leave.memo='';view.form.leave.staffId='';view.form.leave.endDate='';
   view.form.sale.agencyId=defaultAgencyId();
   view.form.buy={materialId:'',date:iso(today()),packs:'1',cost:0,note:'',vendorId:'',settle:'외상',buyPay:'계좌이체'};
   view.form.vtx={vendorId:'',type:'payment',date:iso(today()),amount:0,method:'계좌이체',settle:'외상',note:'',stock:false,materialId:'',itemQ:'',packs:'1',cost:0};
@@ -19269,6 +19383,7 @@ function doReset(){
   view.form.sale.name='';view.form.sale.chart='';view.form.sale.birthDecade='';
   view.form.exp.memo='';view.form.exp.amount=0;
   view.form.leave.memo='';
+  view.form.leave.endDate='';
   view.form.leave.staffId=db.staff.length?db.staff[0].id:'';
   view.form.sale.agencyId=defaultAgencyId();
   view.form.buy={materialId:db.materials.length?db.materials[0].code:'',date:iso(today()),packs:'1',cost:db.materials.length?db.materials[0].price:0,note:'',vendorId:'',settle:'외상',buyPay:'계좌이체'};
@@ -24059,7 +24174,7 @@ function onClick(e){
     case 'mealLedCancel': mealLedCancel(); break;
     case 'mealLedSave': mealLedSave(id); break;
     case 'mealLedDelAsk': view.mealDelAsk=id; render(); break;
-    case 'lvType': view.form.leave.type=el.getAttribute('data-v'); view.leaveNegAsk=null; view.leaveNegReason=''; render(); break;
+    case 'lvType': view.form.leave.type=el.getAttribute('data-v'); if(view.form.leave.type!=='무급휴가')view.form.leave.endDate=''; view.leaveNegAsk=null; view.leaveNegReason=''; render(); break;
     case 'lvHalf': view.form.leave.half=el.getAttribute('data-v'); render(); break;
     case 'saveLeave': saveLeave(); break;
     case 'leaveNegYes': leaveNegConfirm(); break;
@@ -24561,6 +24676,7 @@ function onInput(e){
     return;
   }
   if(id==='lvMemo'){view.form.leave.memo=t.value;return;}
+  if(id==='lvEndDate'){view.form.leave.endDate=t.value||'';var __lpe=document.getElementById('lvPeriodPrev');if(__lpe)__lpe.innerHTML=leavePeriodPreviewHTML();return;}
   if(id==='lvHours'){view.form.leave.hours=t.value;lvBonusPrevUpd();return;}
   if(id==='secomPaste'){view.form.paste=t.value;return;}
   if(id==='setFixed'){
@@ -24906,6 +25022,7 @@ function onChange(e){
   if(id==='saleDate'){view.form.sale.date=t.value;saleRepriceCart(t.value);render();return;}
   if(id==='expDate'){view.form.exp.date=t.value;render();return;}
   if(id==='lvDate'){view.form.leave.date=t.value;view.leaveNegAsk=null;view.leaveNegReason='';render();return;}
+  if(id==='lvEndDate'){view.form.leave.endDate=t.value||'';var __lpc=document.getElementById('lvPeriodPrev');if(__lpc)__lpc.innerHTML=leavePeriodPreviewHTML();return;}
   if(id==='lvStaff'){view.form.leave.staffId=t.value;view.leaveNegAsk=null;view.leaveNegReason='';render();return;}
   if(id==='lvHours'){view.form.leave.hours=t.value;return;}
   if(id==='vtxStock'){view.form.vtx.stock=!!t.checked;render();return;}
@@ -25590,6 +25707,343 @@ function bootApp(){
     rz=setTimeout(function(){if(view.tab==='report')drawChart();},120);
   });
 }
+/* =========================================================================
+   🔎 검색 가능한 드롭다운 (모든 <select>를 검색+드롭다운으로)
+   · 원래 <select>는 DOM에 그대로 두고(값·id·change 이벤트·권한 검사 100% 호환)
+     그 자리에 .ss-wrap > [select.ss-native + button.ss-btn] 래퍼를 만든다.
+   · 버튼을 누르면 검색창 + 옵션 목록(#ssPop)이 열리고 한글 부분문자열·초성
+     (예: ㄱㅅㅇ → 김서연)으로 실시간 필터링한다. 고르면 원본 select.selectedIndex를
+     바꾸고 change 이벤트를 발생시켜 기존 로직이 그대로 동작한다.
+   · 모바일(640px 미만)은 화면 아래 시트로 열어 키보드에 가리지 않는다.
+   ========================================================================= */
+var SS={pop:null,q:null,listEl:null,emptyEl:null,sel:null,btn:null,items:[],view:[],active:-1,obs:null,syncT:0,open:false};
+var SS_CHO='ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ';
+function ssCho(str){
+  var out='';
+  for(var i=0;i<str.length;i++){
+    var c=str.charCodeAt(i);
+    if(c>=0xAC00&&c<=0xD7A3)out+=SS_CHO.charAt(Math.floor((c-0xAC00)/588));
+  }
+  return out;
+}
+function ssEscRe(s){return String(s).replace(/[.*+?^${}()|[\]\\]/g,'\\$&');}
+function ssLabelOf(sel){
+  var i=sel.selectedIndex,o=(i>=0&&sel.options&&sel.options[i])?sel.options[i]:null;
+  return o?String(o.textContent||o.text||'').replace(/\s+/g,' ').trim():'';
+}
+function ssMatch(label,q){
+  q=String(q==null?'':q).trim().toLowerCase();
+  if(!q)return true;
+  var hay=String(label==null?'':label).toLowerCase(),hayNo=hay.replace(/\s+/g,'');
+  var toks=q.split(/\s+/),cho=null;
+  for(var i=0;i<toks.length;i++){
+    var tk=toks[i];if(!tk)continue;
+    var ok=hay.indexOf(tk)>=0||hayNo.indexOf(tk)>=0;
+    if(!ok&&/^[ㄱ-ㅎ]+$/.test(tk)){if(cho===null)cho=ssCho(hayNo);ok=cho.indexOf(tk)>=0;}
+    if(!ok)return false;
+  }
+  return true;
+}
+function ssHighlight(label,q){
+  var s=String(label==null?'':label),qq=String(q==null?'':q).trim();
+  if(!qq)return esc(s);
+  var toks=qq.split(/\s+/).filter(function(x){return x&&!/^[ㄱ-ㅎ]+$/.test(x);});
+  if(!toks.length)return esc(s);
+  var re;
+  try{re=new RegExp('('+toks.map(ssEscRe).join('|')+')','gi');}catch(e){return esc(s);}
+  var out='',last=0,m;
+  while((m=re.exec(s))!==null){
+    if(m.index===re.lastIndex)re.lastIndex++;
+    out+=esc(s.slice(last,m.index))+'<mark>'+esc(m[0])+'</mark>';
+    last=m.index+m[0].length;
+  }
+  out+=esc(s.slice(last));
+  return out;
+}
+function ssEnhance(root){
+  if(!root||typeof root.querySelectorAll!=='function')return;
+  var list;
+  try{list=root.querySelectorAll('select:not([data-ss])');}catch(e){return;}
+  for(var i=0;i<list.length;i++){try{ssWrap(list[i]);}catch(e){}}
+}
+function ssWrap(sel){
+  if(!sel||sel.getAttribute('data-ss')||!sel.parentNode||sel.multiple)return;
+  var doc=sel.ownerDocument||document;
+  var wrap=doc.createElement('span');
+  wrap.className='ss-wrap';
+  var btn=doc.createElement('button');
+  btn.type='button';
+  btn.className='ss-btn';
+  btn.setAttribute('aria-haspopup','listbox');
+  btn.setAttribute('aria-expanded','false');
+  btn.innerHTML='<span class="ss-val"></span><span class="ss-caret" aria-hidden="true">▾</span>';
+  var par=sel.parentNode;
+  par.insertBefore(wrap,sel);
+  wrap.appendChild(sel);
+  wrap.appendChild(btn);
+  sel.setAttribute('data-ss','1');
+  sel.className=(sel.className?sel.className+' ':'')+'ss-native';
+  try{sel.setAttribute('tabindex','-1');}catch(e){}
+  ssSyncBox(sel);
+  sel.addEventListener('click',function(e){if(e&&e.preventDefault)e.preventDefault();ssOpenFromSelect(sel);});
+  sel.addEventListener('focus',function(){try{btn.focus({preventScroll:true});}catch(e){}});
+}
+function ssSyncBox(sel){
+  if(!sel||!sel.getAttribute||!sel.getAttribute('data-ss'))return;
+  var wrap=sel.parentNode,btn=(wrap&&wrap.querySelector)?wrap.querySelector('.ss-btn'):null;
+  if(!btn)return;
+  var txt=ssLabelOf(sel)||'선택';
+  var val=btn.querySelector('.ss-val');
+  if(val&&val.textContent!==txt)val.textContent=txt;
+  var dis=!!sel.disabled;
+  if(btn.disabled!==dis)btn.disabled=dis;
+  var exp=(SS.open&&SS.sel===sel)?'true':'false';
+  if(btn.getAttribute('aria-expanded')!==exp)btn.setAttribute('aria-expanded',exp);
+}
+function ssSyncAll(){
+  if(!document.body||typeof document.body.querySelectorAll!=='function')return;
+  var list=document.body.querySelectorAll('select[data-ss]');
+  for(var i=0;i<list.length;i++){try{ssSyncBox(list[i]);}catch(e){}}
+}
+function ssSyncSoon(){
+  if(SS.syncT)return;
+  var run=function(){SS.syncT=0;try{ssSyncAll();}catch(e){}};
+  SS.syncT=1;
+  if(typeof requestAnimationFrame==='function')requestAnimationFrame(run);else setTimeout(run,16);
+}
+function ssEnsurePop(){
+  if(SS.pop)return SS.pop;
+  var pop=document.createElement('div');
+  pop.id='ssPop';pop.className='ss-pop';pop.hidden=true;
+  pop.setAttribute('role','dialog');pop.setAttribute('aria-label','검색해서 선택');
+  pop.innerHTML='<div class="ss-pop-h"><span class="ss-qico" aria-hidden="true">🔎</span>'
+   +'<input id="ssQ" class="ss-q" type="search" inputmode="search" enterkeyhint="done" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="검색 (이름·초성)" aria-label="옵션 검색">'
+   +'<button type="button" id="ssClose" class="ss-x" aria-label="닫기">✕</button></div>'
+   +'<div id="ssList" class="ss-list" role="listbox"></div>'
+   +'<div id="ssEmpty" class="ss-empty" hidden>검색 결과가 없습니다</div>';
+  document.body.appendChild(pop);
+  SS.pop=pop;SS.q=pop.querySelector('#ssQ');SS.listEl=pop.querySelector('#ssList');SS.emptyEl=pop.querySelector('#ssEmpty');
+  SS.q.addEventListener('input',function(){try{ssFilter(SS.q.value);}catch(e){}});
+  SS.q.addEventListener('keydown',ssQKey);
+  pop.querySelector('#ssClose').addEventListener('click',function(){ssClose(true);});
+  SS.listEl.addEventListener('click',function(e){
+    var b=(e.target&&e.target.closest)?e.target.closest('.ss-opt'):null;
+    if(!b||b.getAttribute('aria-disabled')==='true')return;
+    if(e.preventDefault)e.preventDefault();
+    var idx=Number(b.getAttribute('data-i'));
+    if(isFinite(idx))ssPick(idx);
+  });
+  return pop;
+}
+function ssOpenFromSelect(sel){
+  if(!sel||sel.disabled)return;
+  var wrap=sel.parentNode,btn=(wrap&&wrap.querySelector)?wrap.querySelector('.ss-btn'):null;
+  if(!btn)return;
+  ssOpen(sel,btn);
+}
+function ssOpen(sel,btn){
+  var pop=ssEnsurePop();
+  ssClose(false);
+  ssFillItems(sel);
+  SS.sel=sel;SS.btn=btn;SS.open=true;SS.active=-1;
+  SS.q.value='';
+  ssFilter('');
+  btn.setAttribute('aria-expanded','true');
+  pop.hidden=false;
+  ssPlace();
+  if(SS.q&&SS.q.focus){try{SS.q.focus({preventScroll:true});}catch(e){try{SS.q.focus();}catch(e2){}}}
+}
+function ssClose(restoreFocus){
+  if(!SS.open)return;
+  SS.open=false;
+  var sel=SS.sel,btn=SS.btn;
+  if(sel){var w=sel.parentNode;var b=(w&&w.querySelector)?w.querySelector('.ss-btn'):null;if(b)b.setAttribute('aria-expanded','false');}
+  if(btn&&btn.setAttribute)btn.setAttribute('aria-expanded','false');
+  if(SS.pop)SS.pop.hidden=true;
+  SS.sel=null;SS.btn=null;SS.items=[];SS.view=[];SS.active=-1;
+  if(restoreFocus&&btn&&document.body&&document.body.contains&&document.body.contains(btn)){try{btn.focus({preventScroll:true});}catch(e){}}
+}
+function ssFillItems(sel){
+  SS.items=[];
+  var opts=sel.options||[];
+  for(var i=0;i<opts.length;i++){
+    var o=opts[i];
+    SS.items.push({i:i,value:String(o.value==null?'':o.value),label:String(o.textContent||o.text||'').replace(/\s+/g,' ').trim(),disabled:!!o.disabled,sel:i===sel.selectedIndex});
+  }
+}
+function ssFilter(q){
+  var view=[];
+  for(var k=0;k<SS.items.length;k++){
+    var it=SS.items[k];
+    if(!ssMatch(it.label,q)&&!ssMatch(it.value,q))continue;
+    view.push(k);
+  }
+  SS.view=view;
+  ssRenderList(q||'');
+  var curIdx=-1;
+  for(var v=0;v<view.length;v++){if(SS.items[view[v]].sel){curIdx=v;break;}}
+  SS.active=curIdx>=0?curIdx:(view.length?0:-1);
+  ssPaintActive(true);
+}
+function ssRenderList(q){
+  if(!SS.listEl)return;
+  var h='';
+  for(var v=0;v<SS.view.length;v++){
+    var it=SS.items[SS.view[v]];
+    h+='<button type="button" class="ss-opt" role="option" data-i="'+it.i+'" aria-selected="'+(it.sel?'true':'false')+'"'+(it.disabled?' aria-disabled="true" disabled':'')+'>'
+     +'<span class="ss-opt-t">'+ssHighlight(it.label,q)+'</span>'+(it.sel?'<span class="ss-chk" aria-hidden="true">✓</span>':'')+'</button>';
+  }
+  SS.listEl.innerHTML=h;
+  if(SS.emptyEl)SS.emptyEl.hidden=!!SS.view.length;
+}
+function ssPaintActive(scroll){
+  if(!SS.listEl)return;
+  var els=SS.listEl.children||[];
+  for(var i=0;i<els.length;i++){
+    var on=i===SS.active;
+    els[i].className='ss-opt'+(on?' on':'');
+    if(on&&scroll&&els[i].scrollIntoView){try{els[i].scrollIntoView({block:'nearest'});}catch(e){}}
+  }
+}
+function ssMove(dir){
+  if(!SS.view.length)return;
+  var n=SS.view.length,i=SS.active;
+  if(i<0||i>=n)i=dir>0?-1:0;
+  for(var step=0;step<n;step++){
+    i=(i+dir+n)%n;
+    if(!SS.items[SS.view[i]].disabled){SS.active=i;break;}
+  }
+  ssPaintActive(true);
+}
+function ssEnter(){
+  if(!SS.view.length)return;
+  var i=SS.active;
+  if(i<0||i>=SS.view.length)i=0;
+  var it=SS.items[SS.view[i]];
+  if(!it||it.disabled)return;
+  ssPick(it.i);
+}
+function ssQKey(e){
+  if(!e)return;
+  if(e.isComposing||e.keyCode===229)return;
+  var k=e.key||e.keyCode;
+  if(k==='ArrowDown'||k===40){if(e.preventDefault)e.preventDefault();ssMove(1);return;}
+  if(k==='ArrowUp'||k===38){if(e.preventDefault)e.preventDefault();ssMove(-1);return;}
+  if(k==='Enter'||k===13||k==='NumpadEnter'){if(e.preventDefault)e.preventDefault();ssEnter();return;}
+  if(k==='Escape'||k===27||k==='Esc'){if(e.preventDefault)e.preventDefault();if(e.stopPropagation)e.stopPropagation();ssClose(true);return;}
+  if(k==='Tab'||k===9){ssClose(false);return;}
+}
+function ssPick(optIdx){
+  var sel=SS.sel;
+  if(!sel){ssClose(false);return;}
+  var opt=(sel.options)?sel.options[optIdx]:null;
+  if(!opt||opt.disabled)return;
+  var changed=sel.selectedIndex!==optIdx;
+  try{sel.selectedIndex=optIdx;}catch(e){}
+  ssClose(false);
+  if(!(document.body&&document.body.contains&&document.body.contains(sel))){return;}
+  ssSyncBox(sel);
+  if(changed){
+    var ev;
+    try{ev=new Event('change',{bubbles:true});}
+    catch(e){ev=document.createEvent('Event');ev.initEvent('change',true,false);}
+    try{sel.dispatchEvent(ev);}catch(e){}
+  }
+  ssSyncSoon();
+}
+function ssPlace(){
+  var pop=SS.pop,btn=SS.btn;
+  if(!pop||!btn||!SS.open)return;
+  var vw=window.innerWidth||(document.documentElement&&document.documentElement.clientWidth)||360;
+  var vh=window.innerHeight||(document.documentElement&&document.documentElement.clientHeight)||640;
+  var vv=window.visualViewport||null;
+  var visH=(vv&&vv.height)?vv.height:vh;
+  if(vw<640){
+    var offBottom=Math.max(0,vh-((vv&&vv.height)?(vv.offsetTop+vv.height):vh));
+    pop.className='ss-pop ss-sheet';
+    pop.style.left='8px';pop.style.right='8px';pop.style.width='auto';
+    pop.style.top='auto';pop.style.bottom=(offBottom+8)+'px';
+    pop.style.maxHeight=Math.max(180,Math.min(visH*0.62,460))+'px';
+  }else{
+    var r=btn.getBoundingClientRect();
+    var w=Math.max(260,Math.min(Math.max(r.width,260),vw-16));
+    var left=Math.max(8,Math.min(r.left,vw-w-8));
+    var below=vh-r.bottom-10,above=r.top-10;
+    var useBelow=(below>=220)||(below>=above);
+    var maxH=Math.min(380,Math.max(160,useBelow?below:above));
+    pop.className='ss-pop';
+    pop.style.left=left+'px';pop.style.right='auto';pop.style.width=w+'px';
+    pop.style.maxHeight=maxH+'px';
+    if(useBelow){pop.style.top=(r.bottom+4)+'px';pop.style.bottom='auto';}
+    else{pop.style.top='auto';pop.style.bottom=(vh-r.top+4)+'px';}
+  }
+}
+function ssDocClick(e){
+  var t=e&&e.target;
+  if(!t||!t.closest)return;
+  if(SS.pop&&SS.pop.contains&&SS.pop.contains(t))return;
+  var btn=t.closest('.ss-btn');
+  if(btn){
+    var wrap=btn.parentNode;
+    var sel=(wrap&&wrap.querySelector)?wrap.querySelector('select.ss-native'):null;
+    if(sel){
+      if(e.preventDefault)e.preventDefault();
+      if(e.stopPropagation)e.stopPropagation();
+      if(SS.open&&SS.btn===btn){ssClose(false);return;}
+      ssOpen(sel,btn);
+      return;
+    }
+  }
+  if(SS.open)ssClose(false);
+}
+function ssDocKey(e){
+  if(!SS.open)return;
+  if(e.key==='Escape'||e.keyCode===27){ssClose(true);}
+}
+function ssOnScroll(e){
+  if(!SS.open)return;
+  var t=e&&e.target;
+  if(t&&SS.pop&&SS.pop.contains&&SS.pop.contains(t))return;
+  ssClose(false);
+}
+function ssInit(){
+  if(typeof window==='undefined'||typeof document==='undefined')return;
+  if(!document.body||typeof document.body.querySelectorAll!=='function')return;
+  if(window.__ssReady)return;window.__ssReady=true;
+  try{ssEnhance(document.body);}catch(e){}
+  document.addEventListener('click',ssDocClick,true);
+  document.addEventListener('keydown',ssDocKey,true);
+  window.addEventListener('scroll',ssOnScroll,true);
+  window.addEventListener('resize',function(){if(SS.open)ssPlace();},false);
+  if(window.visualViewport&&window.visualViewport.addEventListener){
+    window.visualViewport.addEventListener('resize',function(){if(SS.open)ssPlace();});
+    window.visualViewport.addEventListener('scroll',function(){if(SS.open)ssPlace();});
+  }
+  document.addEventListener('input',function(){ssSyncSoon();},true);
+  document.addEventListener('change',function(){ssSyncSoon();},true);
+  if(typeof MutationObserver==='function'){
+    try{
+      SS.obs=new MutationObserver(function(muts){
+        var need=false;
+        for(var i=0;i<muts.length;i++){
+          var m=muts[i];
+          if(m.type==='childList'){
+            for(var j=0;j<m.addedNodes.length;j++){
+              var n=m.addedNodes[j];
+              if(!n||n.nodeType!==1)continue;
+              if(n.tagName==='SELECT'){if(n.parentNode)ssEnhance(n.parentNode);}
+              else if(n.querySelector&&n.querySelector('select:not([data-ss])')){ssEnhance(n);}
+            }
+            need=true;
+          }else if(m.type==='attributes'||m.type==='characterData'){need=true;}
+        }
+        if(need)ssSyncSoon();
+      });
+      SS.obs.observe(document.body,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['disabled','selected','hidden']});
+    }catch(e){}
+  }
+}
+try{ssInit();}catch(e){}
 authStart();
 })();
 </script>
