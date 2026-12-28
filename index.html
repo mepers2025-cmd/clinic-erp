@@ -1483,6 +1483,17 @@ body[data-role="viewer"] .ai-top-btn,body[data-role="director"] .ai-top-btn{disp
 .vialpick.on{border-color:var(--teal);box-shadow:inset 0 0 0 1px var(--teal)}
 .vialpick b{color:var(--teal-ink)}
 .vial-uses{margin-top:5px;padding-top:4px;border-top:1px dashed var(--line)}
+.vial-use{margin:5px 0 4px}
+.vial-use-h{display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 6px;font-size:11px;line-height:1.25}
+.vial-use-h>span{font-size:9.5px;font-weight:700;color:var(--sub);letter-spacing:.02em}
+.vial-use-h>b{font-size:14px;font-weight:800;color:var(--teal-ink);letter-spacing:-.01em}
+.vial-use-h>small{font-size:10px;font-weight:700;color:var(--sub)}
+.vial-use.over .vial-use-h>b,.vial-use.over .vial-use-h>small{color:var(--red)}
+.vial-bar{height:6px;margin-top:4px;border-radius:99px;background:var(--line);overflow:hidden}
+.vial-bar>i{display:block;height:100%;border-radius:99px;background:var(--teal)}
+.vial-use.over .vial-bar>i{background:var(--red)}
+.vial-use-u{font-size:10.5px;font-weight:800;color:var(--teal-ink);white-space:nowrap}
+.vialpick.over{border-color:var(--red)}
 /* ---------- 🔎 검색+드롭다운 (searchable select) — 모든 <select> 공통 ---------- */
 .ss-wrap{position:relative;display:block;min-width:0;max-width:100%}
 .ss-wrap>select.ss-native{position:absolute!important;left:0;top:0;width:100%!important;height:100%!important;min-width:0!important;max-width:none!important;padding:0!important;margin:0!important;border:0!important;opacity:0!important;pointer-events:none!important;overflow:hidden!important;font-size:16px!important}
@@ -3227,10 +3238,15 @@ function normalize(k,v){
         openedBy:String(x.openedBy||'').slice(0,40),openedByUid:String(x.openedByUid||'').slice(0,60),
         disposedAt:Number(x.disposedAt)||0,disposedDate:String(x.disposedDate||'').slice(0,10),disposedBy:String(x.disposedBy||'').slice(0,40)};
       if(x.openedPendingId)o.openedPendingId=String(x.openedPendingId);
+      if(x.autoDisposedByPendingId)o.autoDisposedByPendingId=String(x.autoDisposedByPendingId);
+      if(Number(x.cap)>0)o.cap=roundQty(Number(x.cap));
+      if(x.unit)o.unit=String(x.unit).slice(0,10);
       o.uses=(Array.isArray(x.uses)?x.uses:[]).filter(function(u){return u&&(u.date||u.name||u.chart);}).map(function(u){
         var ud=String(u.date||'').slice(0,10);if(!validISODate(ud))ud=od;
         var ur={date:ud,name:String(u.name||'').slice(0,40),chart:String(u.chart||'').slice(0,24),ts:Number(u.ts)||0};
         if(u.pendingId)ur.pendingId=String(u.pendingId);
+        var uu=roundQty(Number(u.units)||0);
+        if(uu>0)ur.units=uu;
         return ur;
       }).slice(-500);
       if(o.status==='disposed'&&!o.disposedDate&&o.disposedAt)o.disposedDate=iso(new Date(o.disposedAt));
@@ -7931,8 +7947,11 @@ function saleEditSave(){
   }
   s.lotConsumptions=newLots;
   s.stockDone=trackStock;
+  /* 🧪 개봉 바이알(openVials) 동기화 — 수납 대기에서 확정된 매출이면 수정된 줄 기준으로 사용량 갱신·제거·정리 */
+  var __vialSync=openVialSaleSync(s,newLines,s.date);
   if(trackStock)saveMany(['lots','materials']);
   save('sales');
+  if(__vialSync)save('openVials');
   view.saleEdit=null;
   render();
   var msg=!canViewCost()?('매출을 수정했습니다 · '+won(total)+'원 · '+payLabel(pay)+' · 수정 이력 기록'):('매출을 수정했습니다 · '+won(total)+'원 · 재료원가 '+won(cost)+'원'+(fee?' · 결제수수료 '+won(fee):'')+(comm?' · 커미션 '+won(comm):'')+' · 순이익 '+won(total-cost-fee-comm)+'원');
@@ -8936,10 +8955,14 @@ function pendingEditOpen(id){
   (db.openVials||[]).forEach(function(v){
     if(!v||!Array.isArray(v.uses))return;
     if((v.status||'open')!=='open')return;
-    if(v.openedPendingId&&String(v.openedPendingId)===String(p.id||''))return;
-    var hit=false;v.uses.forEach(function(u){if(u&&u.pendingId&&String(u.pendingId)===String(p.id||''))hit=true;});
     var vm=itemOf(v.materialId);
-    if(hit&&vm&&vm.openTrack)n.vialChoice[v.materialId]={mode:'open',vialId:v.id};
+    if(v.openedPendingId&&String(v.openedPendingId)===String(p.id||'')){
+      /* 이 대기 건이 새로 개봉한 바이알 — 수정 저장 때 롤백 후 다시 개봉하므로 명시적으로 '새 바이알 개봉' 선택 유지 */
+      if(vm&&vm.openTrack)n.vialChoice[v.materialId]={mode:'new',vialId:'',manualNew:true};
+      return;
+    }
+    var hit=false;v.uses.forEach(function(u){if(u&&u.pendingId&&String(u.pendingId)===String(p.id||''))hit=true;});
+    if(hit&&vm&&vm.openTrack)n.vialChoice[v.materialId]={mode:'open',vialId:v.id,manualNew:false};
   });
   n.sub='chart';
   view.nurse=n;view.pcancelAsk='';
@@ -9059,7 +9082,7 @@ function nurseApplyOpenVials(plan,rec,dstr){
   if(!Array.isArray(db.openVials))db.openVials=[];
   otMats.forEach(function(x){
     var m=x.m,oc=otChoice[m.code];if(!oc)return;
-    var use={date:dstr,name:rec.name,chart:rec.chart,ts:Date.now(),pendingId:rec.id};
+    var use={date:dstr,name:rec.name,chart:rec.chart,ts:Date.now(),pendingId:rec.id,units:roundQty(Number(x.units)||0)};
     if(oc.mode==='open'){
       var v=openVialById(oc.vialId);
       if(v&&(v.status||'open')==='open'){
@@ -9068,8 +9091,21 @@ function nurseApplyOpenVials(plan,rec,dstr){
       }
     }else{
       var vdays=openTrackDaysOf(m);
+      /* 🆕 새 바이알 개봉 → 같은 품목의 기존 개봉 바이알은 자동 폐기 (이 수납 대기 취소·수정 시 원복할 수 있게 autoDisposedByPendingId 기록) */
+      db.openVials.forEach(function(old){
+        if(!old||old.materialId!==m.code)return;
+        if((old.status||'open')!=='open')return;
+        if(old.openedPendingId&&String(old.openedPendingId)===String(rec.id))return;
+        old.status='disposed';
+        old.disposedAt=Date.now();
+        old.disposedDate=dstr||todayStr();
+        old.disposedBy='자동 폐기(새 바이알 개봉)';
+        old.autoDisposedByPendingId=String(rec.id||'');
+        otChanged=true;
+      });
       var nv={id:'OV'+uid(),ts:Date.now(),materialId:m.code,materialName:m.name,openDate:dstr,
         expiryDate:iso(shift(parseISO(dstr),vdays)),days:vdays,status:'open',uses:[use],
+        cap:Number(m.cap)||0,unit:String(m.unit||''),
         openedBy:String(myName()||''),openedByUid:String(myUid()||''),openedPendingId:rec.id,
         disposedAt:0,disposedDate:'',disposedBy:''};
       db.openVials.push(nv);otChanged=true;
@@ -9361,6 +9397,49 @@ function openVialTimeText(ts){
   return iso(d)+' '+pad2(d.getHours())+':'+pad2(d.getMinutes());
 }
 function openVialUseName(u){return maskName(String((u&&u.name)||''));}
+/* 🧪 개봉 바이알 사용량 / 총용량 — 총용량은 품목 마스터 cap(없으면 바이알에 저장된 cap) */
+function openVialCap(v){
+  var m=v?itemOf(v.materialId):null;
+  return (m&&Number(m.cap)>0)?Number(m.cap):(Number(v&&v.cap)||0);
+}
+function openVialUnit(v){
+  var m=v?itemOf(v.materialId):null;
+  return String((m&&m.unit)||(v&&v.unit)||'');
+}
+/* 사용 이력 1건의 사용량 — 새 기록은 u.units. 과거 기록(u.units 없음)은 pendingId 의 수납 대기/매출 줄에서
+   같은 품목 사용량을 역산한다(품목 직접 줄 matCode·useUnits, 시술 줄은 procLineMatUnits 로 계산). */
+function openVialUseUnits(u, matCode){
+  if(!u||!matCode)return 0;
+  var un=Number(u.units)||0;
+  if(un>0)return roundQty(un);
+  var pid=u.pendingId?String(u.pendingId):'';
+  if(!pid)return 0;
+  var rec=null,i;
+  var ps=db.pendingSales||[];
+  for(i=0;i<ps.length;i++){if(ps[i]&&String(ps[i].id)===pid){rec=ps[i];break;}}
+  if(!rec){
+    var ss=db.sales||[];
+    for(i=0;i<ss.length;i++){if(ss[i]&&(String(ss[i].fromPendingId||'')===pid||String(ss[i].pendingId||'')===pid)){rec=ss[i];break;}}
+  }
+  if(!rec||!Array.isArray(rec.lines))return 0;
+  var tot=0;
+  rec.lines.forEach(function(l){
+    if(!l)return;
+    if(l.matCode){
+      if(String(l.matCode)===String(matCode))tot+=(Number(l.useUnits)||0)*(Number(l.qty)||1);
+    }else if(l.code){
+      var p=procOf(l.code);if(!p)return;
+      var qty=Number(l.qty)||1,vol=procHasVol(p)?lineVolOf(l,p):0;
+      procLineMatUnits(p,qty,vol,false).forEach(function(ux){if(String(ux.item)===String(matCode))tot+=Number(ux.units)||0;});
+    }
+  });
+  return roundQty(tot);
+}
+function openVialUsedTotal(v){
+  var tot=0,uses=Array.isArray(v&&v.uses)?v.uses:[];
+  uses.forEach(function(u){tot+=openVialUseUnits(u,v.materialId);});
+  return roundQty(tot);
+}
 function openVialsManageHTML(){
   var opens=openVialsOpenList();
   var dueN=opens.filter(function(v){return openVialDaysLeft(v)<0;}).length;
@@ -9377,8 +9456,15 @@ function openVialsManageHTML(){
     var m=itemOf(v.materialId),nm=m?m.name:(v.materialName||v.materialId),dd=openVialDday(v);
     var uses=Array.isArray(v.uses)?v.uses:[];
     var uo=!!vu[v.id];
+    var vcap=openVialCap(v),vused=openVialUsedTotal(v),vunit=openVialUnit(v),vrem=roundQty(vcap-vused);
+    var vratio=vcap>0?(vused/vcap*100):0,vover=vcap>0&&vused>=vcap-0.0001;
+    var vremTxt=vover?(vrem<0?('총용량 초과 +'+esc(num(-vrem,2))+esc(vunit)):'잔여 0'+esc(vunit)):('잔여 '+esc(num(Math.max(0,vrem),2))+esc(vunit));
     return '<div class="mat vial-item'+(dd.days<0?' due':'')+'" data-vial-id="'+esc(v.id)+'" id="vial-'+esc(v.id)+'">'
      +'<div class="mat-h"><div class="mat-n">🧪 '+esc(nm)+'</div><span class="badge '+dd.cls+'" data-vial-dday="'+esc(v.id)+'">'+esc(dd.label)+'</span></div>'
+     +'<div class="vial-use'+(vover?' over':'')+'" data-vial-use="'+esc(v.id)+'" data-vial-used="'+esc(String(vused))+'" data-vial-cap="'+esc(String(vcap))+'">'
+     +'<div class="vial-use-h"><span>사용</span><b class="num">'+esc(num(vused,2))+esc(vunit)+(vcap>0?' / '+esc(num(vcap,2))+esc(vunit):'')+'</b><small>('+vremTxt+')</small></div>'
+     +(vcap>0?'<div class="vial-bar" role="progressbar" aria-label="'+esc(nm)+' 사용량" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+esc(String(Math.round(Math.max(0,Math.min(100,vratio)))))+'"><i style="width:'+Math.max(0,Math.min(100,vratio)).toFixed(1)+'%"></i></div>':'')
+     +'</div>'
      +'<div class="stocknow"><span>개봉일</span><b class="num">'+esc(v.openDate)+'</b><small>→ 폐기예정 '+esc(v.expiryDate)+' ('+esc(String(openTrackDaysOf({openDays:v.days})))+'일)</small></div>'
      +(dd.days<0?'<div class="warn-note" role="note">⚠️ <b>폐기 예정일 경과 ('+esc(dd.label)+')</b> — 이 바이알은 폐기 대상입니다.</div>':'')
      +'<div class="mat-f"><span class="left">개봉 '+esc(openVialTimeText(v.ts)||v.openDate)+(v.openedBy?' · '+esc(v.openedBy):'')+'</span><span class="acts">'
@@ -9386,7 +9472,8 @@ function openVialsManageHTML(){
      +'<button class="mini danger" type="button" data-act="vialDispose" data-id="'+esc(v.id)+'">🗑️ 폐기 완료</button>'
      +'</span></div>'
      +(uo?('<div class="vial-uses" id="vialUses-'+esc(v.id)+'">'+(uses.length?uses.slice().reverse().map(function(u){
-         return '<div class="brow"><div class="l"><b>'+esc(openVialUseName(u))+'</b><span>'+esc(u.date)+(u.chart?' · '+esc(u.chart):'')+(u.pendingId?' · 수납 대기':'')+'</span></div></div>';
+         var uu=openVialUseUnits(u,v.materialId);
+         return '<div class="brow"><div class="l"><b>'+esc(openVialUseName(u))+'</b><span>'+esc(u.date)+(u.chart?' · '+esc(u.chart):'')+(u.pendingId?' · 수납 대기':'')+'</span></div>'+(uu>0?'<div class="r"><span class="vial-use-u num">'+esc(num(uu,2))+esc(vunit)+'</span></div>':'')+'</div>';
        }).join(''):'<p class="note" style="margin:2px 0">사용 이력이 없습니다.</p>')+'</div>'):'')
      +'</div>';
   }).join('')+'</div>';
@@ -9394,7 +9481,9 @@ function openVialsManageHTML(){
   if(view.vialHistOpen){
     h+='<div class="vial-hist" id="vialHistList">'+(disposed.length?disposed.slice(0,20).map(function(v){
       var m=itemOf(v.materialId),nm=m?m.name:(v.materialName||v.materialId);
-      return '<div class="brow"><div class="l"><b><span class="badge">폐기 완료</span> '+esc(nm)+'</b><span>개봉 '+esc(v.openDate)+' → 폐기 '+esc(v.disposedDate||openVialTimeText(v.disposedAt))+' · 담당 '+esc(v.disposedBy||'-')+' · '+(Array.isArray(v.uses)?v.uses.length:0)+'명 사용</span></div></div>';
+      var dcap=openVialCap(v),dused=openVialUsedTotal(v),dunit=openVialUnit(v);
+      var dusetxt=num(dused,2)+dunit+(dcap>0?' / '+num(dcap,2)+dunit:'');
+      return '<div class="brow" data-vial-hist="'+esc(v.id)+'" data-vial-used="'+esc(String(dused))+'" data-vial-cap="'+esc(String(dcap))+'"><div class="l"><b><span class="badge">폐기 완료</span> '+esc(nm)+'</b><span>개봉 '+esc(v.openDate)+' → 폐기 '+esc(v.disposedDate||openVialTimeText(v.disposedAt))+' · 담당 '+esc(v.disposedBy||'-')+' · 사용 '+esc(dusetxt)+' · '+(Array.isArray(v.uses)?v.uses.length:0)+'명 사용</span></div></div>';
     }).join(''):'<p class="note" style="margin:2px 0">폐기 완료된 바이알이 없습니다.</p>')+'</div>';
   }
   return h+'</div>';
@@ -9413,16 +9502,120 @@ function vialDispose(id){
   return true;
 }
 function vialRollbackPending(pendingId){
-  var list=db.openVials||[],changed=false,out=[];
+  var list=db.openVials||[],changed=false,out=[],removedOpened={};
+  var pidS=String(pendingId);
+  function isUseOf(u){return !!(u&&u.pendingId&&String(u.pendingId)===pidS);}
   list.forEach(function(v){
     if(!v)return;
-    if(v.openedPendingId&&String(v.openedPendingId)===String(pendingId)){changed=true;return;} /* 이 수납 대기에서 새로 개봉한 바이알 → 등록 취소 */
+    if(v.openedPendingId&&String(v.openedPendingId)===pidS){
+      /* 이 수납 대기에서 새로 개봉한 바이알 — 다른 환자 사용이 없으면 등록 취소,
+         다른 환자 사용이 남아 있으면 바이알 기록은 유지하고 이 건의 사용 이력만 제거 */
+      var others=(Array.isArray(v.uses)?v.uses:[]).filter(function(u){return !isUseOf(u);});
+      if(others.length){v.uses=others;delete v.openedPendingId;changed=true;out.push(v);}
+      else{removedOpened[String(v.materialId||'')]=true;changed=true;}
+      return;
+    }
     var uses=Array.isArray(v.uses)?v.uses:[];
-    var kept=uses.filter(function(u){return !(u&&u.pendingId&&String(u.pendingId)===String(pendingId));});
+    var kept=uses.filter(function(u){return !isUseOf(u);});
     if(kept.length!==uses.length){v.uses=kept;changed=true;}
     out.push(v);
   });
+  /* 새로 개봉한 바이알이 취소됐으면, 그 개봉으로 자동 폐기된 기존 바이알을 개봉 상태로 원복 */
+  out.forEach(function(v){
+    if(!v)return;
+    if(v.autoDisposedByPendingId&&String(v.autoDisposedByPendingId)===pidS){
+      if(!removedOpened[String(v.materialId||'')])return;
+      v.status='open';v.disposedAt=0;v.disposedDate='';v.disposedBy='';delete v.autoDisposedByPendingId;changed=true;
+    }
+  });
   if(changed)db.openVials=out;
+  return changed;
+}
+/* 수납완료 매출 수정(saleEditSave)용 — 이 매출(pendingId)이 남긴 openVials 사용 이력·개봉 등록을 수정된 줄 기준으로 동기화.
+   · 기존 사용 이력: 새 openTrack 사용량으로 units 갱신(날짜·환자명·차트도 반영), 품목이 빠졌으면 uses에서 제거
+   · 새로 추가된 openTrack 품목: 이 매출이 개봉한 바이알(또는 현재 개봉 중 바이알)에 사용 이력 추가
+   · 이 매출이 새로 개봉했던 바이알에 다른 환자 사용이 없고 이 매출에서도 빠졌으면 바이알 정리 + 자동 폐기된 기존 바이알 원복 */
+function openVialSaleSync(s,lines,dstr){
+  if(!s||!Array.isArray(db.openVials))return false;
+  var pid=String(s.fromPendingId||s.pendingId||'');
+  if(!pid)return false;
+  var changed=false,use={};
+  (lines||[]).forEach(function(l){
+    if(!l)return;
+    var p=l.code?procOf(l.code):null;
+    if(p){
+      var qty=Number(l.qty)||1,uvol=procHasVol(p)?lineVolOf(l,p):0;
+      procLineMatUnits(p,qty,uvol,false).forEach(function(ux){
+        var m=itemOf(ux.item);
+        if(!m||!m.openTrack||m.noStock)return;
+        use[m.code]=roundQty((use[m.code]||0)+(Number(ux.units)||0));
+      });
+    }else if(l.matCode){
+      var mm=itemOf(l.matCode);
+      if(mm&&mm.openTrack&&!mm.noStock){
+        var un=roundQty((Number(l.useUnits)||0)*(Number(l.qty)||1));
+        if(un>0)use[mm.code]=roundQty((use[mm.code]||0)+un);
+      }
+    }
+  });
+  var nm=String(s.name||''),ch=String(s.chart||''),ds=String(dstr||s.date||'').slice(0,10);
+  function isUseOf(u){return !!(u&&u.pendingId&&String(u.pendingId)===pid);}
+  /* 1) 기존 사용 이력 갱신·제거 */
+  var had={};
+  db.openVials.forEach(function(v){
+    if(!v||!Array.isArray(v.uses))return;
+    var code=String(v.materialId||''),n=0;
+    v.uses.forEach(function(u){if(isUseOf(u))n++;});
+    if(!n)return;
+    had[code]=true;
+    if(Number(use[code])>0){
+      var dup=false;
+      v.uses=v.uses.filter(function(u){
+        if(!isUseOf(u))return true;
+        if(dup)return false;dup=true;
+        u.date=ds;u.name=nm;u.chart=ch;u.units=roundQty(use[code]);
+        return true;
+      });
+    }else{
+      v.uses=v.uses.filter(function(u){return !isUseOf(u);});
+    }
+    changed=true;
+  });
+  /* 2) 새로 추가된 openTrack 품목 → 바이알에 사용 이력 추가 */
+  Object.keys(use).forEach(function(code){
+    if(!(Number(use[code])>0)||had[code])return;
+    var target=null;
+    db.openVials.forEach(function(v){
+      if(target||!v)return;
+      if(v.materialId===code&&String(v.openedPendingId||'')===pid)target=v;
+    });
+    if(!target)db.openVials.forEach(function(v){
+      if(target||!v)return;
+      if(v.materialId===code&&(v.status||'open')==='open')target=v;
+    });
+    if(!target)return; /* 연결할 개봉 바이알이 없으면 건드리지 않음(미개봉 재고는 매출 수정 로직이 처리) */
+    if(!Array.isArray(target.uses))target.uses=[];
+    target.uses.push({date:ds,name:nm,chart:ch,ts:Date.now(),pendingId:pid,units:roundQty(use[code])});
+    changed=true;
+  });
+  /* 3) 이 매출이 개봉한 바이알 정리(다른 환자 사용이 남아 있으면 유지) + 자동 폐기됐던 기존 바이알 원복 */
+  var drop=[];
+  db.openVials.forEach(function(v){
+    if(!v)return;
+    if(String(v.openedPendingId||'')!==pid)return;
+    var rest=Array.isArray(v.uses)?v.uses.length:0;
+    if(rest>0)return;
+    drop.push(v.id);changed=true;
+  });
+  if(drop.length){
+    db.openVials=db.openVials.filter(function(v){return v&&drop.indexOf(v.id)<0;});
+    db.openVials.forEach(function(v){
+      if(!v)return;
+      if(v.autoDisposedByPendingId&&String(v.autoDisposedByPendingId)===pid){
+        v.status='open';v.disposedAt=0;v.disposedDate='';v.disposedBy='';delete v.autoDisposedByPendingId;changed=true;
+      }
+    });
+  }
   return changed;
 }
 /* ---------- 개봉 후 추적 품목 자동 추천 (관리자 재고 화면) ---------- */
@@ -9479,12 +9672,21 @@ function nurseOpenTrackChoiceOf(code){
   var n=nurseState();
   if(!n.vialChoice||typeof n.vialChoice!=='object'||Array.isArray(n.vialChoice))n.vialChoice={};
   var c=n.vialChoice[code],opens=openVialsFor(code);
-  if(!c||typeof c!=='object')c=n.vialChoice[code]={mode:'new',vialId:''};
-  if(c.mode!=='open'){c.mode='new';c.vialId='';return c;}
-  if(!opens.length){c.mode='new';c.vialId='';return c;}
-  var hit=null;opens.forEach(function(v){if(v.id===c.vialId)hit=v;});
-  if(!hit)c.vialId=opens[0].id;
-  return c;
+  /* 🧪 개봉 중인 바이알이 있으면 기본 선택 = '기존 개봉 바이알 사용'(유효기간 가장 빠른 opens[0]).
+     사용자가 [새 바이알 개봉]을 명시적으로 고른 경우(manualNew)만 'new'를 유지하고,
+     개봉 중인 바이알이 없을 때만 'new'가 된다. */
+  if(!c||typeof c!=='object'){
+    c=n.vialChoice[code]=opens.length?{mode:'open',vialId:opens[0].id,manualNew:false}:{mode:'new',vialId:'',manualNew:false};
+    return c;
+  }
+  if(c.mode==='open'){
+    if(!opens.length){c.mode='new';c.vialId='';c.manualNew=false;return c;}
+    var hit=null;opens.forEach(function(v){if(v.id===c.vialId)hit=v;});
+    if(!hit)c.vialId=opens[0].id;
+    return c;
+  }
+  if(!c.manualNew&&opens.length){c.mode='open';c.vialId=opens[0].id;return c;}
+  c.mode='new';c.vialId='';return c;
 }
 function nurseVialSelectHTML(){
   var mats=nurseCartOpenTrackMats();
@@ -9503,8 +9705,11 @@ function nurseVialSelectHTML(){
     if(c.mode==='open'&&opens.length){
       h+='<div class="vials">'+opens.map(function(v){
         var dd=openVialDday(v),on=(c.vialId===v.id);
-        return '<button type="button" class="vialpick'+(on?' on':'')+'" data-act="vialPick" data-code="'+esc(code)+'" data-id="'+esc(v.id)+'" aria-pressed="'+on+'">'
-          +esc(v.openDate)+' 개봉 · 폐기예정 '+esc(v.expiryDate)+' · <b>'+esc(dd.label)+'</b> · '+(Array.isArray(v.uses)?v.uses.length:0)+'명 사용'+(dd.days<0?' · 폐기 필요':'')+'</button>';
+        var pcap=openVialCap(v),pused=openVialUsedTotal(v),punit=openVialUnit(v);
+        var pover=pcap>0&&pused>=pcap-0.0001;
+        var pusetxt=pcap>0?(num(pused,2)+punit+' / '+num(pcap,2)+punit):(num(pused,2)+punit);
+        return '<button type="button" class="vialpick'+(on?' on':'')+(pover?' over':'')+'" data-act="vialPick" data-code="'+esc(code)+'" data-id="'+esc(v.id)+'" data-vial-used="'+esc(String(pused))+'" data-vial-cap="'+esc(String(pcap))+'" aria-pressed="'+on+'">'
+          +esc(v.openDate)+' 개봉 · '+esc(pusetxt)+' · <b>'+esc(dd.label)+'</b> · '+(Array.isArray(v.uses)?v.uses.length:0)+'명 사용'+(dd.days<0?' · 폐기 필요':'')+'</button>';
       }).join('')+'</div>';
       var v0=openVialById(c.vialId);
       if(v0){
@@ -20388,6 +20593,10 @@ function doDelete(kind,id){
         saveMany(['lots','materials']);
       }
     }
+    /* 🧪 수납 대기에서 확정된 매출이면 개봉 바이알 사용 이력·개봉 등록·자동 폐기도 함께 롤백 */
+    var __vpPid=String(target.fromPendingId||target.pendingId||'');
+    var __vpRoll=__vpPid?vialRollbackPending(__vpPid):false;
+    if(__vpRoll)save('openVials');
     trashPush('sales',id,clone(target));
     save('trash');save('sales');
     vmsg='매출을 휴지통으로 옮겼습니다';
@@ -26127,8 +26336,8 @@ function onClick(e){
     case 'pEditCancel': pendingEditCancel(); break;
     case 'pEditSave': pendingEditSave(); break;
     case 'npendF': if(view.nurse){var npf=el.getAttribute('data-v')||'all'; view.nurse.pendF=(npf==='pending'||npf==='done'||npf==='canceled')?npf:'all'; render();} break;
-    case 'vialMode': { var __vn=nurseState(),__vc=el.getAttribute('data-code')||'',__vm=(el.getAttribute('data-v')==='open')?'open':'new'; var __vmat=itemOf(__vc); if(__vmat&&__vmat.openTrack&&__vmat.code){ var __vch=nurseOpenTrackChoiceOf(__vc); if(__vm==='open'){ var __vops=openVialsFor(__vc); if(__vops.length){__vch.mode='open'; if(!openVialById(__vch.vialId))__vch.vialId=__vops[0].id;} else {toast('개봉 중인 바이알이 없습니다','warn');} } else {__vch.mode='new';__vch.vialId='';} refreshNurseCart(); } break; }
-    case 'vialPick': { var __vp=nurseState(),__vpc=el.getAttribute('data-code')||'',__vpi=el.getAttribute('data-id')||''; var __vpv=openVialById(__vpi); if(__vpv&&(__vpv.status||'open')==='open'&&__vpv.materialId===__vpc){ var __vpch=nurseOpenTrackChoiceOf(__vpc); __vpch.mode='open'; __vpch.vialId=__vpv.id; refreshNurseCart(); } break; }
+    case 'vialMode': { var __vn=nurseState(),__vc=el.getAttribute('data-code')||'',__vm=(el.getAttribute('data-v')==='open')?'open':'new'; var __vmat=itemOf(__vc); if(__vmat&&__vmat.openTrack&&__vmat.code){ var __vch=nurseOpenTrackChoiceOf(__vc); if(__vm==='open'){ var __vops=openVialsFor(__vc); if(__vops.length){__vch.mode='open';__vch.manualNew=false; if(!openVialById(__vch.vialId))__vch.vialId=__vops[0].id;} else {toast('개봉 중인 바이알이 없습니다','warn');} } else {__vch.mode='new';__vch.vialId='';__vch.manualNew=true;} refreshNurseCart(); } break; }
+    case 'vialPick': { var __vp=nurseState(),__vpc=el.getAttribute('data-code')||'',__vpi=el.getAttribute('data-id')||''; var __vpv=openVialById(__vpi); if(__vpv&&(__vpv.status||'open')==='open'&&__vpv.materialId===__vpc){ var __vpch=nurseOpenTrackChoiceOf(__vpc); __vpch.mode='open'; __vpch.vialId=__vpv.id; __vpch.manualNew=false; refreshNurseCart(); } break; }
     case 'vialUsesToggle': if(view.vialUses){ if(view.vialUses[id])delete view.vialUses[id]; else view.vialUses[id]=1; } else { view.vialUses={}; view.vialUses[id]=1; } render(); break;
     case 'vialHistToggle': view.vialHistOpen=!view.vialHistOpen; render(); break;
     case 'vialDispose': vialDispose(id); break;
