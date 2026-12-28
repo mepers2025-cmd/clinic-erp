@@ -471,9 +471,21 @@ button.st-row{width:100%;text-align:left;align-items:baseline}
 .aiq-send{flex:0 0 auto;min-height:46px;padding:0 16px;border-radius:12px;background:var(--key);color:var(--on-key);font-size:14px;font-weight:700;transition:transform .12s ease-out}
 .aiq-send:active{transform:scale(.98)}
 .aiq-send:disabled{opacity:.5}
-.aiq-chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:9px}
-.aiq-chip{min-height:36px;padding:0 11px;border-radius:999px;background:var(--fill);font-size:12.5px;font-weight:700;color:var(--text);transition:transform .12s ease-out}
-.aiq-chip:active{transform:scale(.97)}
+.aiq-mic{flex:0 0 auto;min-height:46px;width:46px;padding:0;border-radius:12px;background:var(--fill);color:var(--text);font-size:17px;line-height:1;transition:transform .12s ease-out,background .15s,color .15s}
+.aiq-mic:active{transform:scale(.96)}
+.aiq-mic.is-listen{width:auto;padding:0 12px;background:var(--red-bg);color:var(--red);font-size:13px;font-weight:800;white-space:nowrap;box-shadow:0 0 0 2px var(--red);animation:aiqMicPulse 1.1s ease-in-out infinite}
+@keyframes aiqMicPulse{0%,100%{box-shadow:0 0 0 2px var(--red)}50%{box-shadow:0 0 0 5px var(--red-bg)}}
+.aiq-roll{display:flex;align-items:center;gap:8px;margin-top:9px;min-width:0}
+.aiq-roll-lbl{flex:0 0 auto;font-size:11.5px;font-weight:700;color:var(--quiet);letter-spacing:.02em}
+.aiq-roll-slot{position:relative;flex:1 1 auto;min-width:0;height:36px;overflow:hidden;border-radius:999px}
+.aiq-slide{position:absolute;left:0;top:0;max-width:100%;height:36px;padding:0 12px;border-radius:999px;background:var(--fill);font-size:12.5px;font-weight:700;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:inline-flex;align-items:center;transition:transform .12s ease-out}
+.aiq-slide:active{transform:scale(.97)}
+.aiq-slide.is-in{animation:aiqSlideIn .42s cubic-bezier(.22,.8,.3,1) both}
+.aiq-slide.is-out{animation:aiqSlideOut .42s cubic-bezier(.4,0,.7,.2) both;pointer-events:none}
+.aiq-slide[disabled]{opacity:0}
+@keyframes aiqSlideIn{from{transform:translateY(110%);opacity:0}to{transform:translateY(0);opacity:1}}
+@keyframes aiqSlideOut{from{transform:translateY(0);opacity:1}to{transform:translateY(-110%);opacity:0}}
+@media (prefers-reduced-motion: reduce){.aiq-slide.is-in,.aiq-slide.is-out{animation-duration:.01s}.aiq-mic.is-listen{animation:none}}
 .aiq-out{margin-top:10px;padding:12px 13px;border-radius:14px;background:var(--fill);font-size:13.5px;line-height:1.6;color:var(--text)}
 .aiq-out.is-err{color:var(--red);background:var(--red-bg)}
 .aiq-out .aiq-q{font-size:12px;font-weight:700;color:var(--quiet);margin-bottom:5px}
@@ -541,13 +553,14 @@ button.st-row{width:100%;text-align:left;align-items:baseline}
     <div class="aiq-h"><span class="aiq-t">🤖 경영 비서에 물어보기</span><span class="aiq-sub">발행된 리포트 기준</span></div>
     <form class="aiq-form" id="aiqForm" autocomplete="off">
       <input type="text" id="aiqInput" maxlength="200" placeholder="예) 이번 달 매출·순이익 요약해줘" aria-label="경영 비서 질문 입력">
+      <button type="button" class="aiq-mic" id="aiqMic" data-act="aiqMic" aria-label="음성으로 질문하기" aria-pressed="false" title="음성으로 질문하기">🎙️</button>
       <button type="button" class="aiq-send" id="aiqSend" data-act="aiqAsk">질문</button>
     </form>
-    <div class="aiq-chips" id="aiqChips">
-      <button type="button" class="aiq-chip" data-act="aiqChip" data-q="이번 달 매출·순이익 요약해줘">이번 달 매출·순이익 요약해줘</button>
-      <button type="button" class="aiq-chip" data-act="aiqChip" data-q="이번 주 제일 많이 나간 시술은?">이번 주 제일 많이 나간 시술은?</button>
-      <button type="button" class="aiq-chip" data-act="aiqChip" data-q="미정산 추가근무 제일 많은 직원은?">미정산 추가근무 제일 많은 직원은?</button>
-      <button type="button" class="aiq-chip" data-act="aiqChip" data-q="현재 발주 필요한 품목 알려줘">현재 발주 필요한 품목 알려줘</button>
+    <div class="aiq-roll" id="aiqRoll" aria-label="예시 질문">
+      <span class="aiq-roll-lbl" aria-hidden="true">예시</span>
+      <div class="aiq-roll-slot" id="aiqSlot">
+        <button type="button" class="aiq-slide" data-act="aiqChip" data-q="이번 달 매출·순이익 요약해줘">이번 달 매출·순이익 요약해줘</button>
+      </div>
     </div>
     <div class="aiq-out" id="aiqOut" hidden></div>
   </section>
@@ -3110,6 +3123,7 @@ function renderAll(){
   renderView();
   renderPanel();
   renderFoot();
+  try { aiqRollSync(); } catch (e) {}
 }
 
 /* ---------- actions ---------- */
@@ -3560,6 +3574,7 @@ function handleAct(act, el){
   if (act === 'paLogout') { paSignOut(true); return; }
   if (act === 'aiqAsk') { aiqAskFromInput(); return; }
   if (act === 'aiqChip') { var aiqQ = el.getAttribute('data-q') || ''; if (aiqQ) aiqAsk(aiqQ); return; }
+  if (act === 'aiqMic') { aiqMicToggle(); return; }
   if (act === 'dailyDate') { selectDaily(el.getAttribute('data-date')); return; }
   if (act === 'week') { selectWeek(el.getAttribute('data-id')); return; }
   if (act === 'month') { selectMonth(el.getAttribute('data-id')); return; }
@@ -3730,7 +3745,7 @@ function clinicEmptyPending(){
    ============================================================ */
 var AIQ_MODELS = ['gemini-3.5-flash-lite', 'gemini-3.5-flash'];
 var AIQ_API_BASE = 'https://generativelanguage.googleapis.com/v1beta/models/';
-var AIQ = { busy: false, q: '', a: '', err: '', model: '' };
+var AIQ = { busy: false, q: '', a: '', err: '', model: '', notice: '', noticeErr: false };
 function aiqKey(){ return String((PA && PA.geminiKey) || '').trim(); }
 function aiqSetKey(k){ PA.geminiKey = String(k == null ? '' : k).trim(); }
 function aiqKeyFromStateRows(rows){
@@ -3861,6 +3876,11 @@ function aiqRender(){
     el.innerHTML = '<div class="aiq-q">💬 ' + esc(AIQ.q) + '</div><div class="aiq-spin">🤖 발행된 리포트를 확인하고 답변을 정리하는 중…</div>';
     return;
   }
+  if (AIQ.notice) {
+    el.hidden = false; el.className = 'aiq-out' + (AIQ.noticeErr ? ' is-err' : '');
+    el.innerHTML = esc(AIQ.notice);
+    return;
+  }
   if (AIQ.err) {
     el.hidden = false; el.className = 'aiq-out is-err';
     el.innerHTML = '<div class="aiq-q">💬 ' + esc(AIQ.q) + '</div>' + esc(AIQ.err);
@@ -3877,7 +3897,7 @@ function aiqAsk(q){
   q = String(q == null ? '' : q).trim();
   if (!q) { toast('질문을 입력해 주세요'); return false; }
   AIQ.q = q.slice(0, 300);
-  AIQ.a = ''; AIQ.err = ''; AIQ.model = '';
+  AIQ.a = ''; AIQ.err = ''; AIQ.model = ''; AIQ.notice = ''; AIQ.noticeErr = false;
   var key = aiqKey();
   if (!key) {
     AIQ.err = '아직 AI 비서가 연결되지 않았습니다. 관리자 ERP 설정에서 AI 키를 연결하면 바로 사용할 수 있습니다.';
@@ -3928,6 +3948,252 @@ function aiqAskFromInput(){
   var q = el ? String(el.value || '') : '';
   if (!String(q || '').trim()) { toast('질문을 입력해 주세요'); return false; }
   return aiqAsk(q);
+}
+
+/* ── 예시 질문 롤링 티커 — 랜덤 순서(중복 없이 한 바퀴) · 세로 슬라이드 업 · 3.3초 간격 ── */
+var AIQ_EXAMPLES = [
+  '이번 달 매출·순이익 요약해줘',
+  '이번 주 제일 많이 나간 시술은?',
+  '미정산 추가근무 제일 많은 직원은?',
+  '현재 발주 필요한 품목 알려줘',
+  '이번 달 에이전시별 실수납 비교해줘'
+];
+var AIQ_ROLL = { intervalMs: 3300, order: [], pos: -1, cur: '', prev: '', timer: null, collapseTimer: null, bound: false, hover: false, touch: false, focus: false };
+function aiqRollShuffle(list){
+  var a = list.slice();
+  for (var i = a.length - 1; i > 0; i--) {
+    var j = Math.floor(Math.random() * (i + 1));
+    var t = a[i]; a[i] = a[j]; a[j] = t;
+  }
+  return a;
+}
+function aiqRollNextQ(){
+  var R = AIQ_ROLL;
+  if (!R.order.length || R.pos >= R.order.length - 1) {
+    var deck = aiqRollShuffle(AIQ_EXAMPLES);
+    if (deck.length > 1 && deck[0] === R.cur) {
+      /* 한 바퀴 돌아 새로 시작할 때 앞 질문이 바로 연달아 나오지 않게 자리를 바꾼다 */
+      var k = 1 + Math.floor(Math.random() * (deck.length - 1));
+      var tmp = deck[0]; deck[0] = deck[k]; deck[k] = tmp;
+    }
+    R.order = deck; R.pos = -1;
+  }
+  R.pos++;
+  return R.order[R.pos];
+}
+function aiqRollChipHTML(q, cls, clickable){
+  var c = 'aiq-slide' + (cls ? ' ' + cls : '');
+  if (!clickable) return '<button type="button" class="' + c + '" tabindex="-1" aria-hidden="true" disabled>' + esc(q) + '</button>';
+  return '<button type="button" class="' + c + '" data-act="aiqChip" data-q="' + esc(q) + '">' + esc(q) + '</button>';
+}
+function aiqRollPaint(outQ, inQ){
+  var slot = document.getElementById('aiqSlot'); if (!slot) return;
+  var html = '';
+  if (outQ) html += aiqRollChipHTML(outQ, 'is-out', false);
+  if (inQ) html += aiqRollChipHTML(inQ, 'is-in', true);
+  slot.innerHTML = html;
+}
+function aiqRollPaused(){
+  if (AIQ.busy) return true;
+  if (typeof AIQ_VOICE !== 'undefined' && AIQ_VOICE && AIQ_VOICE.listening) return true;
+  if (AIQ_ROLL.hover || AIQ_ROLL.touch || AIQ_ROLL.focus) return true;
+  try {
+    var inp = document.getElementById('aiqInput');
+    if (inp && document.activeElement && document.activeElement === inp) return true;
+  } catch (e) {}
+  return false;
+}
+function aiqRollNext(){
+  var prev = AIQ_ROLL.cur;
+  var nq = aiqRollNextQ();
+  AIQ_ROLL.prev = prev;
+  AIQ_ROLL.cur = nq;
+  aiqRollPaint(prev, nq);
+  if (typeof setTimeout === 'function') {
+    if (AIQ_ROLL.collapseTimer && typeof clearTimeout === 'function') { try { clearTimeout(AIQ_ROLL.collapseTimer); } catch (e) {} }
+    AIQ_ROLL.collapseTimer = setTimeout(function(){
+      var slot = document.getElementById('aiqSlot');
+      if (slot && AIQ_ROLL.cur) slot.innerHTML = aiqRollChipHTML(AIQ_ROLL.cur, '', true);
+    }, 480);
+  }
+  return nq;
+}
+function aiqRollTick(){
+  if (aiqRollPaused()) return '';
+  return aiqRollNext();
+}
+function aiqRollTimerStart(){
+  if (AIQ_ROLL.timer != null) return AIQ_ROLL.timer; /* 단일 타이머 가드 — renderAll 재호출 시 중복 생성 금지 */
+  if (typeof setInterval !== 'function') return null;
+  AIQ_ROLL.timer = setInterval(aiqRollTick, AIQ_ROLL.intervalMs);
+  return AIQ_ROLL.timer;
+}
+function aiqRollTimerStop(){
+  if (AIQ_ROLL.timer != null && typeof clearInterval === 'function') { try { clearInterval(AIQ_ROLL.timer); } catch (e) {} }
+  AIQ_ROLL.timer = null;
+}
+function aiqRollBind(){
+  var wrap = document.getElementById('aiqRoll');
+  if (wrap && wrap.addEventListener) {
+    wrap.addEventListener('mouseenter', function(){ AIQ_ROLL.hover = true; });
+    wrap.addEventListener('mouseleave', function(){ AIQ_ROLL.hover = false; });
+    wrap.addEventListener('touchstart', function(){ AIQ_ROLL.touch = true; }, { passive: true });
+    wrap.addEventListener('touchend', function(){ AIQ_ROLL.touch = false; });
+    wrap.addEventListener('touchcancel', function(){ AIQ_ROLL.touch = false; });
+  }
+  var inp = document.getElementById('aiqInput');
+  if (inp && inp.addEventListener) {
+    inp.addEventListener('focus', function(){ AIQ_ROLL.focus = true; });
+    inp.addEventListener('blur', function(){ AIQ_ROLL.focus = false; });
+  }
+}
+function aiqRollSync(){
+  /* 재렌더(renderAll)마다 불려도 안전: 처음 한 번만 칩을 그리고, 타이머는 단일 가드로 하나만 유지 */
+  try {
+    if (!AIQ_ROLL.cur) {
+      AIQ_ROLL.cur = aiqRollNextQ();
+      aiqRollPaint('', AIQ_ROLL.cur);
+    } else {
+      var slot = document.getElementById('aiqSlot');
+      if (slot && !slot.innerHTML) aiqRollPaint('', AIQ_ROLL.cur);
+    }
+    if (!AIQ_ROLL.bound) { AIQ_ROLL.bound = true; aiqRollBind(); }
+    aiqRollTimerStart();
+  } catch (e) {}
+}
+function aiqRollReshuffle(){
+  AIQ_ROLL.order = []; AIQ_ROLL.pos = -1; AIQ_ROLL.cur = '';
+  AIQ_ROLL.cur = aiqRollNextQ();
+  aiqRollPaint('', AIQ_ROLL.cur);
+  return AIQ_ROLL.cur;
+}
+
+/* ── 🎙️ 음성 질문 — Web Speech API(ko-KR, 실시간 자막) · 미지원/권한 거부 안내 ── */
+var AIQ_VOICE = { rec: null, listening: false, base: '', heard: '', asked: false, cancel: false, err: '' };
+function aiqSpeechCtor(){
+  try { return (typeof window !== 'undefined' && window) ? (window.SpeechRecognition || window.webkitSpeechRecognition || null) : null; } catch (e) { return null; }
+}
+function aiqVoiceNotice(msg, isErr){
+  AIQ.notice = String(msg || ''); AIQ.noticeErr = !!isErr;
+  aiqRender();
+  if (msg) toast(msg);
+}
+function aiqVoiceUi(){
+  var on = !!AIQ_VOICE.listening;
+  var btn = document.getElementById('aiqMic');
+  if (btn) {
+    btn.className = 'aiq-mic' + (on ? ' is-listen' : '');
+    btn.textContent = on ? '⏹ 듣는 중…' : '🎙️';
+    btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    btn.setAttribute('aria-label', on ? '음성 인식 중지' : '음성으로 질문하기');
+  }
+  if (on) { AIQ.notice = '🎙️ 듣는 중… 말씀해 주세요'; AIQ.noticeErr = false; aiqRender(); }
+  else if (AIQ.notice && !AIQ.noticeErr && String(AIQ.notice).indexOf('듣는 중') >= 0) { AIQ.notice = ''; aiqRender(); }
+}
+function aiqVoiceSetInput(text){
+  var inp = document.getElementById('aiqInput'); if (!inp) return;
+  var base = String(AIQ_VOICE.base || '');
+  inp.value = (base ? base + ' ' : '') + String(text || '');
+}
+function aiqVoiceOnResult(ev){
+  try {
+    var res = (ev && ev.results) || [];
+    var text = '', isFinal = false;
+    for (var i = 0; i < res.length; i++) {
+      var r = res[i];
+      var t = (r && r[0] && r[0].transcript) || '';
+      text += t;
+      if (r && r.isFinal) isFinal = true;
+    }
+    text = String(text || '').replace(/\s+/g, ' ').trim();
+    if (text) { AIQ_VOICE.heard = text; aiqVoiceSetInput(text); }
+    if (isFinal && text && !AIQ_VOICE.asked && !AIQ_VOICE.cancel) {
+      AIQ_VOICE.asked = true;
+      AIQ_VOICE.listening = false;
+      try { if (AIQ_VOICE.rec && AIQ_VOICE.rec.stop) AIQ_VOICE.rec.stop(); } catch (e) {}
+      aiqVoiceUi();
+      aiqAsk(text);
+    }
+  } catch (e) {}
+}
+function aiqVoiceOnError(ev){
+  var code = String((ev && ev.error) || '');
+  AIQ_VOICE.err = code;
+  AIQ_VOICE.listening = false;
+  var msg = '';
+  if (code === 'not-allowed' || code === 'service-not-allowed') msg = '마이크 권한을 허용해 주세요';
+  else if (code === 'no-speech') msg = '음성이 감지되지 않았습니다. 다시 말씀해 주세요';
+  else if (code === 'audio-capture') msg = '마이크를 찾을 수 없어요. 기기 연결을 확인해 주세요';
+  else if (code === 'network') msg = '음성 인식 서버에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요';
+  else if (code === 'language-not-supported') msg = '이 브라우저에서는 한국어 음성 인식을 지원하지 않아 직접 입력을 이용해 주세요';
+  else if (code === 'aborted') msg = '';
+  else msg = '음성 인식 중 문제가 생겼어요. 직접 입력을 이용해 주세요';
+  aiqVoiceUi();
+  if (msg) aiqVoiceNotice(msg, true);
+}
+function aiqVoiceOnEnd(){
+  var wasCancel = AIQ_VOICE.cancel;
+  AIQ_VOICE.rec = null;
+  AIQ_VOICE.listening = false;
+  var q = String(AIQ_VOICE.heard || '').trim();
+  if (!wasCancel && !AIQ_VOICE.asked && q) {
+    AIQ_VOICE.asked = true;
+    aiqVoiceUi();
+    aiqAsk(q);
+    return;
+  }
+  aiqVoiceUi();
+  if (!wasCancel && !AIQ_VOICE.asked && !AIQ_VOICE.err) aiqVoiceNotice('음성이 인식되지 않았습니다. 다시 시도해 주세요', true);
+}
+function aiqVoiceStart(){
+  var Ctor = aiqSpeechCtor();
+  if (typeof Ctor !== 'function') {
+    aiqVoiceUi();
+    aiqVoiceNotice('이 브라우저에서는 음성 인식을 지원하지 않아 직접 입력을 이용해 주세요', true);
+    return false;
+  }
+  try {
+    var rec = new Ctor();
+    rec.lang = 'ko-KR';
+    rec.interimResults = true;
+    rec.continuous = false;
+    rec.maxAlternatives = 1;
+    var inp = document.getElementById('aiqInput');
+    AIQ_VOICE.rec = rec;
+    AIQ_VOICE.base = inp ? String(inp.value || '').trim() : '';
+    AIQ_VOICE.heard = '';
+    AIQ_VOICE.asked = false;
+    AIQ_VOICE.cancel = false;
+    AIQ_VOICE.err = '';
+    rec.onresult = function(ev){ aiqVoiceOnResult(ev); };
+    rec.onerror = function(ev){ aiqVoiceOnError(ev); };
+    rec.onend = function(){ aiqVoiceOnEnd(); };
+    AIQ_VOICE.listening = true;
+    rec.start();
+    aiqVoiceUi();
+    return true;
+  } catch (e) {
+    AIQ_VOICE.listening = false; AIQ_VOICE.rec = null;
+    aiqVoiceUi();
+    aiqVoiceNotice('음성 인식을 시작하지 못했습니다. 직접 입력을 이용해 주세요', true);
+    return false;
+  }
+}
+function aiqVoiceStop(){
+  var rec = AIQ_VOICE.rec;
+  AIQ_VOICE.cancel = true;
+  AIQ_VOICE.listening = false;
+  try { if (rec && rec.abort) rec.abort(); else if (rec && rec.stop) rec.stop(); } catch (e) {}
+  AIQ_VOICE.rec = null;
+  /* 중지해도 인식된 문장은 입력창에 남겨 두어 직접 다듬어 질문할 수 있게 한다 */
+  var q = String(AIQ_VOICE.heard || '').trim();
+  if (q) aiqVoiceSetInput(q);
+  aiqVoiceUi();
+}
+function aiqMicToggle(){
+  if (AIQ_VOICE.listening) { aiqVoiceStop(); return false; }
+  if (AIQ.busy) { toast('답변을 정리하는 중입니다. 잠시 후 다시 시도해 주세요'); return false; }
+  return aiqVoiceStart();
 }
 function fetchLive(manual){
   if (PDEMO){ LIVE.tried = true; LIVE.loading = false; LIVE.error = ''; return Promise.resolve(applyDemoLive(manual)); }
