@@ -324,18 +324,18 @@ main{min-width:0}
 .sumstrip b.locvals .lv{display:block;white-space:nowrap}
 .sumstrip b.locvals .lv small{font-size:9.5px;font-weight:600;color:var(--sub);margin-right:2px}
 @media (min-width:900px){.sumstrip b.locvals{flex-direction:row;flex-wrap:wrap;gap:0 6px;font-size:13.5px}.sumstrip b.locvals .lv{display:inline-flex;align-items:baseline;gap:4px}.sumstrip b.locvals .lv+.lv::before{content:"·";color:var(--sub);margin-right:2px}}
-.mats,.procs{display:grid;gap:10px;min-width:0}
+.mats,.procs{display:grid;gap:12px;min-width:0}
 @media (min-width:900px){.mats,.procs{grid-template-columns:1fr 1fr}}
-.mat{background:var(--card);border:1px solid var(--line);border-radius:13px;padding:11px;min-width:0}
+.mat{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:13px 13px 12px;min-width:0}
 .mat.low{border-color:rgba(190,18,60,.35)}
-.mat-h{display:flex;align-items:center;justify-content:space-between;gap:6px}
-.mat-n{font-size:12.5px;font-weight:700;letter-spacing:-.02em;min-width:0;word-break:keep-all;flex:1 1 auto}
-.mat-n .tag{font-size:9px;font-weight:600;color:var(--sub);background:var(--chip);border-radius:4px;padding:1px 4px;margin-left:4px;vertical-align:1px;white-space:nowrap}
-.formula{display:flex;flex-wrap:wrap;align-items:baseline;gap:3px 5px;background:var(--chip);border-radius:9px;padding:7px 9px;margin:7px 0;
-  font-size:10.5px;color:var(--sub);font-family:'JetBrains Mono',ui-monospace,monospace}
-.formula .uc{font-size:14px;font-weight:700;color:var(--teal-ink)}
-.formula em{font-style:normal;opacity:.7}
-.formula small{font-size:9.5px}
+.mat-h{display:flex;align-items:center;justify-content:space-between;gap:5px 8px;flex-wrap:wrap}
+.mat-n{font-size:15.5px;font-weight:800;letter-spacing:-.035em;line-height:1.32;color:var(--ink);min-width:0;word-break:keep-all;overflow-wrap:anywhere;flex:1 1 auto}
+.mat-n .tag{display:inline-flex;align-items:center;font-size:10px;font-weight:700;color:var(--teal-ink);background:var(--teal-soft);border:1px solid rgba(13,148,136,.24);border-radius:999px;padding:1px 7px;margin-left:6px;vertical-align:2px;white-space:nowrap;letter-spacing:-.01em}
+.formula{display:flex;flex-wrap:wrap;align-items:baseline;gap:3px 6px;background:var(--chip);border-radius:10px;padding:8px 10px;margin:8px 0;
+  font-size:11px;line-height:1.5;color:var(--sub);font-family:'JetBrains Mono',ui-monospace,monospace}
+.formula .uc{font-size:15px;font-weight:800;color:var(--teal-ink)}
+.formula em{font-style:normal;opacity:.8}
+.formula small{font-size:10px}
 .mgrid{display:grid;grid-template-columns:1fr 1fr;gap:7px}
 .mgrid.p3{grid-template-columns:1fr 1fr 1fr}
 .mgrid .fld input{padding:7px 8px;font-size:14px}
@@ -346,9 +346,9 @@ main{min-width:0}
 .conv b{color:var(--teal-ink);font-weight:700}
 .conv button{font-size:9.8px;font-weight:700;padding:5px 8px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;font-family:inherit}
 .conv button:active{background:var(--teal-soft)}
-.mat-f{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px;flex-wrap:wrap}
-.mat-f .left{font-size:10px;color:var(--sub)}
-.mat-f .left b{color:var(--ink);font-size:11px}
+.mat-f{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:10px;padding-top:8px;border-top:1px dashed var(--line);flex-wrap:wrap}
+.mat-f .left{font-size:10.5px;color:var(--sub)}
+.mat-f .left b{color:var(--ink);font-size:12px}
 .mat-f .acts{display:flex;gap:5px}
 .linked{font-size:9.8px;color:var(--sub);line-height:1.5;margin-top:7px;padding-top:6px;border-top:1px dashed var(--line)}
 .linked b{color:var(--navy);font-weight:600}
@@ -417,18 +417,31 @@ main{min-width:0}
 
 
 /* ---------- 재고 표시(간호팀 단일 재고) ---------- */
-.loc2{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:7px 0 2px}
-.loc2>div{border:1px solid var(--line);border-radius:10px;padding:7px 8px;min-width:0;background:var(--field)}
-.loc2 span{display:block;font-size:9.4px;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.loc2 b{display:block;font-size:12.5px;font-weight:700;margin-top:1px;word-break:keep-all;line-height:1.3}
-.loc2 small{display:block;font-size:9.2px;color:var(--sub);margin-top:1px;font-family:'JetBrains Mono',ui-monospace,monospace}
+.loc2{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:9px 0 2px}
+.loc2>div{border:1px solid var(--line);border-radius:11px;padding:8px 10px;min-width:0;background:var(--field)}
+.loc2 span{display:block;font-size:10px;font-weight:600;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.loc2 b{display:block;font-size:14px;font-weight:800;margin-top:2px;word-break:keep-all;line-height:1.28;letter-spacing:-.02em}
+.loc2 small{display:block;font-size:9.8px;color:var(--sub);margin-top:2px;font-family:'JetBrains Mono',ui-monospace,monospace}
 .loc2 .lwh{border-color:rgba(30,64,175,.28);background:var(--navy-soft)}
 .loc2 .lnur{border-color:rgba(13,148,136,.32);background:var(--teal-soft)}
 .loc2 .lnur.zero b{color:var(--sub)}
-.stocknow{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 8px;border:1px solid rgba(13,148,136,.32);background:var(--teal-soft);border-radius:10px;padding:8px 10px;margin:7px 0 2px}
-.stocknow span{font-size:9.6px;color:var(--sub);font-weight:700}
-.stocknow b{font-size:14px;font-weight:700}
-.stocknow small{font-size:9.4px;color:var(--sub);font-family:'JetBrains Mono',ui-monospace,monospace}
+/* 간호팀 로그인 — 🏥 간호팀 재고를 창고보다 먼저·크게 강조 */
+.loc2.nurse-view{grid-template-columns:repeat(2,minmax(0,1fr))}
+.loc2.nurse-view .lwh,.loc2.nurse-view .ltot{padding:8px 10px}
+.loc2.nurse-view .lwh b,.loc2.nurse-view .ltot b{font-size:13.5px}
+.loc2 .lnur.lead{grid-column:1/-1;border:1.5px solid rgba(13,148,136,.72);background:linear-gradient(135deg,rgba(13,148,136,.20),rgba(13,148,136,.05));padding:11px 13px;box-shadow:0 2px 10px rgba(13,148,136,.14)}
+.loc2 .lnur.lead span{font-size:12px;font-weight:800;color:var(--teal-ink)}
+.loc2 .lnur.lead b{font-size:23px;font-weight:800;line-height:1.2;letter-spacing:-.02em;color:var(--ink)}
+.loc2 .lnur.lead small{font-size:10.5px;font-weight:600;color:var(--teal-ink);opacity:.88}
+.loc2 .lnur.lead.zero b{color:var(--sub)}
+.lead-tag{display:inline-block;font-style:normal;font-size:9.5px;font-weight:800;color:#fff;background:var(--teal);border-radius:999px;padding:1px 7px;margin-left:5px;vertical-align:1px;letter-spacing:0}
+.sumstrip.nurse-sum>div:first-child{border:1.5px solid rgba(13,148,136,.65);background:linear-gradient(135deg,rgba(13,148,136,.18),rgba(13,148,136,.04))}
+.sumstrip.nurse-sum>div:first-child span{color:var(--teal-ink);font-weight:700}
+.sumstrip.nurse-sum>div:first-child b{font-size:17px;color:var(--ink)}
+.stocknow{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 8px;border:1px solid rgba(13,148,136,.32);background:var(--teal-soft);border-radius:11px;padding:9px 11px;margin:9px 0 2px}
+.stocknow span{font-size:10px;color:var(--sub);font-weight:700}
+.stocknow b{font-size:16px;font-weight:800}
+.stocknow small{font-size:10px;color:var(--sub);font-family:'JetBrains Mono',ui-monospace,monospace}
 .mvc .mvseg.mvseg3{grid-template-columns:repeat(3,minmax(0,1fr))}
 .demobar{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;background:#f5f3ff;border-bottom:1px solid #ddd6fe;color:#4c1d95;font-size:11px;font-weight:600;padding:6px 12px;line-height:1.4}
 .demobar .db-t{flex:1 1 220px;min-width:0}
@@ -2862,6 +2875,8 @@ function normalize(k,v){
         if(sd&&Number(sd.defVol)>0)p.defVol=Number(sd.defVol);
       }
       p.defVol=Math.max(0,Number(p.defVol)||0);
+      /* 1회 기본 수량 — 시술 선택 시 자동으로 담기는 수량(스킨보톡스 3 등). 비어 있거나 0이면 1 */
+      p.defQty=Math.max(0,Number(p.defQty)||0);
       return p;
     });
   }
@@ -3438,11 +3453,18 @@ function procHasVol(p){
 }
 /* 1회 기준용량 = 시술 마스터의 1회 소모량(울쎄라피 2400샷 = 1팁) */
 function procBaseVol(p){return procHasVol(p)?(Number(p.qty)||0):0;}
-/* 1회 기본 용량 — defVol(예: 600샷)이 있으면 그 값, 없으면 기준용량 전체 */
+/* 1회 기본 용량 — defVol(예: 600샷)이 있으면 그 값, 없으면 기준용량 전체.
+   용량 시술에 기본 수량(defQty)이 있으면 그 수량만큼 곱한다(스킨보톡스 3.75U × 3 = 11.25U). */
 function procDefVol(p){
   var v=Number(p&&p.defVol)||0;
+  var base=procBaseVol(p);
+  if(procHasVol(p)){
+    var one=v>0?v:base;
+    var dq=Number(p&&p.defQty)||0;
+    return dq>0?roundQty(dq*one):one;
+  }
   if(v>0)return v;
-  return procBaseVol(p)||(Number(p&&p.qty)||0);
+  return base||(Number(p&&p.qty)||0);
 }
 /* 기본 1회 = 수량 몇 개분인지 (울쎄라피 600/2400 = 0.25) */
 function procStep(p){
@@ -3450,6 +3472,12 @@ function procStep(p){
   if(!(base>0))return 1;
   var st=roundQty(procDefVol(p)/base);
   return st>0?st:1;
+}
+/* 시술 선택 시 기본 수량 — 용량 시술은 procStep(기본 용량 비율), 일반 시술은 defQty(비어 있으면 1) */
+function procSelQty(p){
+  if(procHasVol(p))return procStep(p);
+  var v=Number(p&&p.defQty)||0;
+  return v>0?v:1;
 }
 /* ---------- 시술 수가 적용일(예약·변경 이력) ----------
    proc.priceHistory = [{effectiveDate:'YYYY-MM-DD', price:number, memo?:string}] 적용일 오름차순.
@@ -3493,7 +3521,7 @@ function salePriceDate(){
 /* 기본 1회 판매가 — 해당 날짜 유효 수가 × 기본 1회 비율 (8,840,000 × 600/2400 = 2,210,000) */
 function procDefPrice(p, dateStr){
   var pr=procPriceAt(p, dateStr);
-  return Math.round(pr*procStep(p));
+  return Math.round(pr*procSelQty(p));
 }
 /* 실제 용량 → 매출 수량 (600샷 → 0.25팁) */
 function qtyForVol(p,vol){
@@ -3966,15 +3994,16 @@ function signedUnitsText(m,u){var n=Number(u)||0,sgn=n>0?'+':(n<0?'−':'');retu
 function procCost(p){
   if(!p)return 0;
   var ms=procMats(p),total=0;
+  var dq=(!procHasVol(p)&&Number(p.defQty)>0)?Number(p.defQty):1;
   if(ms.length){
     ms.forEach(function(r,i){
       var m=itemOf(r.item);if(!m)return;
       var u=(lotsFor(m.code).length)?fifoUnitCost(m.code):unitCost(m);
-      var q=(i===0)?procDefVol(p):(Number(r.qty)||0);
+      var q=((i===0)?procDefVol(p):(Number(r.qty)||0))*dq;
       total+=u*q;
     });
   }
-  return total+(Number(p.sub)||0);
+  return total+(Number(p.sub)||0)*dq;
 }
 function cartLineCost(l){
   if(!l)return 0;
@@ -8367,7 +8396,7 @@ function nurseSetQty(i,raw){
 function nurseAddProc(code){
   var n=nurseState(),p=procOf(code);
   if(!p)return;
-  var step=procStep(p),ex=null;
+  var step=procSelQty(p),ex=null;
   n.cart.forEach(function(l){if(l.code===code)ex=l;});
   if(ex){ex.qty=roundQty((Number(ex.qty)||0)+step,6);if(procHasVol(p))ex.vol=volForQty(p,ex.qty);}
   else n.cart.push({code:code,name:p.name,qty:step,vol:procHasVol(p)?procDefVol(p):0});
@@ -8376,7 +8405,7 @@ function nurseAddProc(code){
 function nurseQty(i,dir){
   var n=nurseState(),l=n.cart[i];
   if(!l)return;
-  var p=procOf(l.code),step=p?procStep(p):1;
+  var p=procOf(l.code),step=p?procSelQty(p):1;
   var q=roundQty((Number(l.qty)||0)+dir*step,6);
   if(q<=0.0000005)n.cart.splice(i,1);
   else{l.qty=q;if(p&&procHasVol(p))l.vol=roundQty(volForQty(p,q));}
@@ -8872,14 +8901,14 @@ function nurseMovePanelHTML(m){
   if(!single&&(kind==='transfer'||kind==='return')){
     var isT=kind==='transfer';
     h+='<div class="grid2">'
-     +'<label class="fld"><span>'+(isT?'창고→간호팀 전달 수량':'간호팀→창고 반납 수량')+' ('+esc(m.buy)+')'+(unitSpecText(m)?' · '+esc(unitSpecText(m)):'')+'</span><input type="number" id="mvQty" step="any" min="0.001" inputmode="decimal" placeholder="예: 1" autocomplete="off"></label>'
+     +'<label class="fld"><span>'+(isT?'창고→간호팀 전달 수량':'간호팀→창고 반납 수량')+' ('+esc(m.buy)+')'+(unitSpecText(m)?' · '+esc(unitSpecText(m)):'')+'</span><input type="number" id="mvQty" step="any" min="0" inputmode="decimal" placeholder="예: 1" autocomplete="off"></label>'
      +'<label class="fld"><span>'+(isT?'전달일':'반납일')+'</span><input type="date" id="mvDate" value="'+esc(mv.date||d)+'"></label>'
      +'<label class="fld span2"><span>메모 (선택)</span><input type="text" id="mvNote" maxlength="40" value="" placeholder="'+(isT?'예: 오전 진료용':'예: 미사용 반납')+'"></label>'
      +'</div><p class="mv-note">'+(isT?'창고 재고에서 꺼내 간호팀 재고로 옮깁니다(🏬 −N → 🏥 +N).':'간호팀 재고에서 꺼내 창고 재고로 되돌립니다(🏥 −N → 🏬 +N).')+'</p>';
   }else if(kind==='use'){
     if(single){
       h+='<div class="grid2">'
-       +'<label class="fld"><span>사용 수량 ('+esc(m.buy)+')'+(unitSpecText(m)?' · '+esc(unitSpecText(m)):'')+'</span><input type="number" id="mvQty" step="any" min="0.001" inputmode="decimal" placeholder="예: 1" autocomplete="off"></label>'
+       +'<label class="fld"><span>사용 수량 ('+esc(m.buy)+')'+(unitSpecText(m)?' · '+esc(unitSpecText(m)):'')+'</span><input type="number" id="mvQty" step="any" min="0" inputmode="decimal" placeholder="예: 1" autocomplete="off"></label>'
        +'<label class="fld"><span>사용일</span><input type="date" id="mvDate" value="'+esc(mv.date||d)+'"></label>'
        +'<label class="fld span2"><span>사유·메모 (선택)</span><input type="text" id="mvNote" maxlength="40" value="" placeholder="예: 소모품 사용 · 환자명"></label>'
        +'</div><p class="mv-note">매출에 잡히지 않은 수동 출고입니다. 현재 재고에서 선입선출로 차감하고 이력에 남깁니다.</p>';
@@ -8888,7 +8917,7 @@ function nurseMovePanelHTML(m){
       h+='<div class="grid2"><div class="fld span2"><span>출고 위치</span><div class="seg wide" style="grid-template-columns:1fr 1fr">'
        +'<button type="button" data-act="mvSrc" data-v="nurse" aria-pressed="'+(usrc==='nurse'?'true':'false')+'">🏥 간호팀 재고에서</button>'
        +'<button type="button" data-act="mvSrc" data-v="wh" aria-pressed="'+(usrc==='wh'?'true':'false')+'">🏬 창고 재고에서</button></div></div>'
-       +'<label class="fld"><span>사용 수량 ('+esc(m.buy)+')'+(unitSpecText(m)?' · '+esc(unitSpecText(m)):'')+'</span><input type="number" id="mvQty" step="any" min="0.001" inputmode="decimal" placeholder="예: 1" autocomplete="off"></label>'
+       +'<label class="fld"><span>사용 수량 ('+esc(m.buy)+')'+(unitSpecText(m)?' · '+esc(unitSpecText(m)):'')+'</span><input type="number" id="mvQty" step="any" min="0" inputmode="decimal" placeholder="예: 1" autocomplete="off"></label>'
        +'<label class="fld"><span>사용일</span><input type="date" id="mvDate" value="'+esc(mv.date||d)+'"></label>'
        +'<label class="fld span2"><span>사유·메모 (선택)</span><input type="text" id="mvNote" maxlength="40" value="" placeholder="예: 소모품 사용 · 환자명"></label>'
        +'</div><p class="mv-note">매출에 잡히지 않은 수동 출고입니다. 선택한 위치의 재고에서 차감하고 이력에 남깁니다.</p>';
@@ -8929,10 +8958,10 @@ function nurseMatCard(m){
    +badge
    +'</div>';
   if(ns)return h+'<div class="warn-note" role="note"><b>재고 미관리</b> — 입고·재고 차감을 하지 않는 품목입니다.</div></div>';
-  h+=(single?'<div class="stocknow"><span>현재고</span><b class="num">'+esc(qtyVolShort(m,left))+'</b><small>'+num(left,2)+esc(m.unit)+'</small></div>'
-    :'<div class="loc2">'
+  h+=(single?'<div class="stocknow nurse-now"><span>🏥 현재고</span><b class="num">'+esc(qtyVolShort(m,left))+'</b><small>'+num(left,2)+esc(m.unit)+'</small></div>'
+    :'<div class="loc2 nurse-view">'
+     +'<div class="lnur lead'+(nU>0.0001?'':' zero')+'"><span>🏥 간호팀 재고<em class="lead-tag">내 재고</em></span><b class="num">'+esc(qtyVolShort(m,nU))+'</b><small>'+num(nU,2)+esc(m.unit)+'</small></div>'
      +'<div class="lwh"><span>🏬 창고 재고</span><b class="num">'+esc(qtyVolShort(m,wU))+'</b><small>'+num(wU,2)+esc(m.unit)+'</small></div>'
-     +'<div class="lnur'+(nU>0.0001?'':' zero')+'"><span>🏥 간호팀 재고</span><b class="num">'+esc(qtyVolShort(m,nU))+'</b><small>'+num(nU,2)+esc(m.unit)+'</small></div>'
      +'<div class="ltot"><span>총합 (창고+간호팀)</span><b class="num">'+esc(qtyVolShort(m,left))+'</b><small>'+num(left,2)+esc(m.unit)+'</small></div>'
      +'</div>')
    +matDbCheckHTML(m,lastCnt)
@@ -9190,7 +9219,9 @@ function nurseStockHTML(){
   var n=nurseState();
   var list=nurseMatFiltered(),more=!!n.matMore;
   var low=lowMaterials().length;
+  var held=(db.materials||[]).filter(function(m){return !matNoStock(m)&&nurseUnits(m.code)>0.0001;}).length;
   var h='<div class="sec-h"><b>📦 재고 관리</b><span class="cnt">품목 '+db.materials.length+'개 · 발주 필요 '+low+'개</span></div>'
+   +'<div class="sumstrip nurse-sum"><div><span>🏥 간호팀 보유 품목</span><b class="num">'+held+'종</b></div><div><span>발주 필요</span><b class="num'+(low?' hot':'')+'">'+low+'</b></div><div><span>전체 품목</span><b class="num">'+db.materials.length+'</b></div></div>'
    +nurseHistCard()
    +openVialsManageHTML()
    +'<div class="proc-addbar">'
@@ -9230,7 +9261,7 @@ function procCardNurse(p){
       return '<div class="conv"><span><b>'+esc(mi.name)+'</b></span><span>· 1회 <b>'+esc(useVol(mi,q))+'</b></span>'+((i===0&&procHasVol(p))?'<span>· 재고 <b>'+esc(qtyVolShort(mi,q))+'</b> 차감</span>':'')+'</div>';
     }).join('')+'</div>';
   }
-  var fflags=ms.length?'':'<span class="badge">재고 미관리</span>';
+  var fflags=(Number(p.defQty)>0?'<span class="badge" title="시술 선택 시 기본 수량">기본 수량 '+esc(qtyText(p.defQty))+'</span>':'')+(ms.length?'':'<span class="badge">재고 미관리</span>');
   var catTag=p.cat?'<span class="badge cat">'+esc(p.cat)+'</span>':'';
   var pTags=catTag+fflags;
   return '<div class="proc"><div class="proc-h"><b>'+esc(p.name)+'</b><span class="mat-acts"><button class="mini" type="button" data-act="procEdit" data-code="'+esc(p.code)+'" aria-label="'+esc(p.name)+' 수정">✏️ 수정</button></span></div>'
@@ -10643,7 +10674,7 @@ function procStockSection(){
 }
 /* ---------- 새 시술 추가 · 수정 폼 (다중 재료 · 재료 없이 등록) ---------- */
 function blankNewProc(){
-  return {code:'',name:'',cat:'',price:'',sub:'',noMat:false,noCost:false,noComm:false,mats:[{item:'',qty:'',q:''}],priceHistory:[]};
+  return {code:'',name:'',cat:'',price:'',sub:'',defVol:'',defQty:'',noMat:false,noCost:false,noComm:false,mats:[{item:'',qty:'',q:''}],priceHistory:[]};
 }
 function procDraft(){
   if(!view.form.newProc)view.form.newProc=blankNewProc();
@@ -10659,6 +10690,7 @@ function procEditDraft(p){
   var ph=(Array.isArray(p.priceHistory)?p.priceHistory:[]).map(function(h){return {effectiveDate:String(h&&h.effectiveDate||''),price:String(Number(h&&h.price)||0),memo:String(h&&h.memo||'')};});
   return {code:p.code,name:p.name||'',cat:p.cat||'',price:String(Number(p.price)||0),sub:String(Number(p.sub)||0),
     defVol:(Number(p.defVol)>0?String(p.defVol):''),
+    defQty:(Number(p.defQty)>0?String(p.defQty):''),
     noMat:!ms.length,noCost:!!p.noCost,noComm:!!p.noComm,mats:rows,priceHistory:ph};
 }
 /* 시술 수정(procEdit)은 누른 카드 자리에서 인라인으로 — 그 코드의 카드만 수정 폼으로 바꿔 렌더한다 */
@@ -10765,7 +10797,12 @@ function procDraftCosts(){
     if(!m||matNoCost(m)){rows.push(0);return;}
     var uc=(lotsFor(m.code).length)?fifoUnitCost(m.code):unitCost(m);
     var q=Number(r.qty)||0;
-    if(i===0&&edit&&isVolUnit(m.unit)&&Number(f.defVol)>0)q=Number(f.defVol)||0;
+    if(i===0){
+      var dqv=Number(f.defQty)||0;
+      var onev=(isVolUnit(m.unit)&&Number(f.defVol)>0)?Number(f.defVol):q;
+      if(dqv>0)q=roundQty(dqv*onev);
+      else if(edit&&isVolUnit(m.unit)&&Number(f.defVol)>0)q=Number(f.defVol)||0;
+    }
     var c=uc*q;
     rows.push(c);matTotal+=c;
   });
@@ -10957,6 +10994,7 @@ function procNewCard(){
    +(canViewCost()?('<label class="fld"><span>수가 (원) *</span><input type="text" inputmode="numeric" id="prPrice" value="'+priceVal+'" placeholder="0"></label>'
    +'<label class="fld"><span>1회 기타 원가 (재료 외 · 선택)</span><input type="text" inputmode="numeric" id="prSub" value="'+subVal+'" placeholder="0"></label>'):'')
    +(edit?'<label class="fld span2"><span>1회 기본 용량'+(pieceIt?' ('+esc(pieceIt.unit)+')':'')+' (선택 · 비우면 기준용량 전체)</span><input type="number" step="any" min="0" id="prDefVol" value="'+esc(f.defVol||'')+'" placeholder="예: 600"></label>':'')
+   +'<label class="fld span2"><span>1회 기본 수량 (개 · 비우면 1)</span><input type="number" min="0" step="any" id="prDefQty" value="'+esc(f.defQty||'')+'" placeholder="예: 3"></label>'
    +'</div>'
    +(canViewCost()?procHisSectionHTML():'')
    +'<div class="npchk'+(canViewCost()?'':' one')+'"><label class="'+(nm?'on':'')+'"><input type="checkbox" id="prNoMat"'+(nm?' checked':'')+'><span>'+(canViewCost()?'재고·원가 미관리 (재료 없이 등록)':'재료 없이 등록 (재고 미관리)')+'</span></label>'
@@ -11003,6 +11041,9 @@ function saveNewProc(){
     sub=subraw===''?0:Math.max(0,Math.round(Number(subraw)||0));
   }
   var cat=String(f.cat||'').trim().slice(0,20);
+  var dqraw=String(f.defQty==null?'':f.defQty).trim();
+  var dqn=Number(dqraw);
+  var defQty=(dqraw!==''&&isFinite(dqn)&&dqn>0)?dqn:0;
   var noMat=!!f.noMat;
   var noCost=!!f.noCost;
   var noComm=!!f.noComm;
@@ -11038,6 +11079,7 @@ function saveNewProc(){
     if(mats.length)delete p.noMat;else p.noMat=true;
     if(mats.length&&procHasVol(p)){var dvc=String(f.defVol==null?'':f.defVol).trim();p.defVol=dvc===''?0:Math.max(0,Number(dvc)||0);}
     else p.defVol=0;
+    p.defQty=defQty;
     save('procedures');
     view.newProcOpen=false;view.newProcErr='';view.newProcEditCode='';view.form.newProc=blankNewProc();
     render();
@@ -11045,7 +11087,7 @@ function saveNewProc(){
     return true;
   }
   var code=nextProcCode();
-  var np={code:code,name:name,price:price,item:mats.length?mats[0].item:'',qty:mats.length?mats[0].qty:0,sub:sub,defVol:0};
+  var np={code:code,name:name,price:price,item:mats.length?mats[0].item:'',qty:mats.length?mats[0].qty:0,sub:sub,defVol:0,defQty:defQty};
   if(phRes.list.length)np.priceHistory=phRes.list;
   if(cat)np.cat=cat;
   if(canViewCost()&&noCost)np.noCost=true;
@@ -12178,14 +12220,14 @@ function movePanelHTML(m){
   }
   if(kind==='transfer'){
     h+='<div class="grid2">'
-     +'<label class="fld"><span>전달 수량 ('+esc(m.buy)+')'+(unitSpecText(m)?' · '+esc(unitSpecText(m)):'')+'</span><input type="number" id="mvQty" step="any" min="0.001" inputmode="decimal" placeholder="예: 1" autocomplete="off"></label>'
+     +'<label class="fld"><span>전달 수량 ('+esc(m.buy)+')'+(unitSpecText(m)?' · '+esc(unitSpecText(m)):'')+'</span><input type="number" id="mvQty" step="any" min="0" inputmode="decimal" placeholder="예: 1" autocomplete="off"></label>'
      +'<label class="fld"><span>전달일</span><input type="date" id="mvDate" value="'+esc(mv.date||d)+'"></label>'
      +'<label class="fld span2"><span>메모 (선택)</span><input type="text" id="mvNote" maxlength="40" value="" placeholder="예: 오전 진료용"></label>'
      +'</div>'
      +'<p class="mv-note">창고 재고에서 꺼내 간호팀 재고로 옮깁니다(🏬 창고 −N → 🏥 간호팀 +N). 매입 단가·입고일은 그대로 유지됩니다.</p>';
   }else if(kind==='return'){
     h+='<div class="grid2">'
-     +'<label class="fld"><span>반납 수량 ('+esc(m.buy)+')'+(unitSpecText(m)?' · '+esc(unitSpecText(m)):'')+'</span><input type="number" id="mvQty" step="any" min="0.001" inputmode="decimal" placeholder="예: 1" autocomplete="off"></label>'
+     +'<label class="fld"><span>반납 수량 ('+esc(m.buy)+')'+(unitSpecText(m)?' · '+esc(unitSpecText(m)):'')+'</span><input type="number" id="mvQty" step="any" min="0" inputmode="decimal" placeholder="예: 1" autocomplete="off"></label>'
      +'<label class="fld"><span>반납일</span><input type="date" id="mvDate" value="'+esc(mv.date||d)+'"></label>'
      +'<label class="fld span2"><span>메모 (선택)</span><input type="text" id="mvNote" maxlength="40" value="" placeholder="예: 미사용 반납"></label>'
      +'</div>'
@@ -12193,7 +12235,7 @@ function movePanelHTML(m){
   }else if(kind==='use'){
     if(single){
       h+='<div class="grid2">'
-       +'<label class="fld"><span>사용 수량 ('+esc(m.buy)+')'+(unitSpecText(m)?' · '+esc(unitSpecText(m)):'')+'</span><input type="number" id="mvQty" step="any" min="0.001" inputmode="decimal" placeholder="예: 1" autocomplete="off"></label>'
+       +'<label class="fld"><span>사용 수량 ('+esc(m.buy)+')'+(unitSpecText(m)?' · '+esc(unitSpecText(m)):'')+'</span><input type="number" id="mvQty" step="any" min="0" inputmode="decimal" placeholder="예: 1" autocomplete="off"></label>'
        +'<label class="fld"><span>사용일</span><input type="date" id="mvDate" value="'+esc(mv.date||d)+'"></label>'
        +'<label class="fld span2"><span>사유·메모 (선택)</span><input type="text" id="mvNote" maxlength="40" value="" placeholder="예: 소모품 사용 · 환자명"></label>'
        +'</div>'
@@ -12205,7 +12247,7 @@ function movePanelHTML(m){
          +'<button type="button" data-act="mvSrc" data-v="nurse" aria-pressed="'+(usrc==='nurse'?'true':'false')+'">🏥 간호팀 재고에서</button>'
          +'<button type="button" data-act="mvSrc" data-v="wh" aria-pressed="'+(usrc==='wh'?'true':'false')+'">🏬 창고 재고에서</button>'
          +'</div></div>'
-       +'<label class="fld"><span>사용 수량 ('+esc(m.buy)+')'+(unitSpecText(m)?' · '+esc(unitSpecText(m)):'')+'</span><input type="number" id="mvQty" step="any" min="0.001" inputmode="decimal" placeholder="예: 1" autocomplete="off"></label>'
+       +'<label class="fld"><span>사용 수량 ('+esc(m.buy)+')'+(unitSpecText(m)?' · '+esc(unitSpecText(m)):'')+'</span><input type="number" id="mvQty" step="any" min="0" inputmode="decimal" placeholder="예: 1" autocomplete="off"></label>'
        +'<label class="fld"><span>사용일</span><input type="date" id="mvDate" value="'+esc(mv.date||d)+'"></label>'
        +'<label class="fld span2"><span>사유·메모 (선택)</span><input type="text" id="mvNote" maxlength="40" value="" placeholder="예: 소모품 사용 · 환자명"></label>'
        +'</div>'
@@ -12232,7 +12274,7 @@ function movePanelHTML(m){
        +'</div></div>';
     }
     h+='<label class="fld span2"><span>거래처 (대금 반영)</span><select id="mvVendor">'+vopts+'</select></label>'
-     +'<label class="fld"><span>반품 수량 ('+esc(m.buy)+')'+(unitSpecText(m)?' · '+esc(unitSpecText(m)):'')+'</span><input type="number" id="mvQty" step="any" min="0.001" inputmode="decimal" placeholder="예: 1" autocomplete="off"></label>'
+     +'<label class="fld"><span>반품 수량 ('+esc(m.buy)+')'+(unitSpecText(m)?' · '+esc(unitSpecText(m)):'')+'</span><input type="number" id="mvQty" step="any" min="0" inputmode="decimal" placeholder="예: 1" autocomplete="off"></label>'
      +'<label class="fld"><span>환불 단가 (1'+esc(buyShort(m))+'당, 원)</span><input type="text" inputmode="numeric" id="mvPrice" value="'+(pn>0?won(pn):'')+'" placeholder="0"></label>'
      +'<label class="fld"><span>반품일</span><input type="date" id="mvDate" value="'+esc(mv.date||d)+'"></label>'
      +'<label class="fld"><span>메모 (선택)</span><input type="text" id="mvNote" maxlength="40" value="" placeholder="예: 유효기간 임박 반품"></label>'
@@ -12290,6 +12332,7 @@ function mvSave(){
   var cap=Number(m.cap)>0?Number(m.cap):1;
   var qty=Number(String(mvVal('mvQty')||'').replace(/,/g,''));
   if(!(qty>=0))qty=0;
+  qty=roundQty(qty,4); /* 정수 입력에도 부동소수점 꼬리(1.0000000002 등)가 남지 않게 */
   var date=String(mvVal('mvDate')||'').slice(0,10);
   if(!validISODate(date))date=iso(today());
   var note=String(mvVal('mvNote')||'').trim().slice(0,60);
@@ -13386,6 +13429,7 @@ function procCard(p){
     }).join('')+'</div>';
   }
   var fflags='';
+  if(Number(p.defQty)>0)fflags+='<span class="badge" title="시술 선택 시 기본 수량 — 매출·수납대기에 담을 때 이 수량으로 시작">기본 수량 '+esc(qtyText(p.defQty))+'</span>';
   if(p.noCost)fflags+='<span class="badge" title="원가 관리안함 — 원가 0원이 정상인 시술로 마감 체크리스트에서 제외">원가 관리안함</span>';
   if(procCommExcluded(p))fflags+='<span class="badge" title="에이전시 커미션 대상에서 자동 제외 (상담비 또는 커미션 제외 체크)">커미션 제외</span>';
   if(!ms.length)fflags+='<span class="badge" title="연결된 소모 품목 없음 — 재고 차감·재료원가 없음">재고·원가 미관리</span>';
@@ -17842,7 +17886,7 @@ function roleInputAllowed(t){
   var id=t.id||'';
   if(isNurse()){
     if(t.hasAttribute&&(t.hasAttribute('data-nf')||t.hasAttribute('data-nqs')||t.hasAttribute('data-nqs-pick')||t.hasAttribute('data-nvol')||t.hasAttribute('data-nqty')||t.hasAttribute('data-br')||t.hasAttribute('data-prmatqty')||t.hasAttribute('data-prmat')||t.hasAttribute('data-prmsearch')||t.hasAttribute('data-prmq')||t.hasAttribute('data-audit')||t.hasAttribute('data-audit-field')))return true;
-    return id==='prName'||id==='prCat'||id==='prNoMat'||id==='prDefVol'||id==='prmQuickQ'||id==='nqsQ'||id==='dspQ'||id==='dspQty'||id==='dspNote'||id==='dspDate'||id==='dspItem'||id==='dspReason'||id==='stockFStart'||id==='stockFEnd'||id==='reqTitle'||id==='reqContent';
+    return id==='prName'||id==='prCat'||id==='prNoMat'||id==='prDefVol'||id==='prDefQty'||id==='prmQuickQ'||id==='nqsQ'||id==='dspQ'||id==='dspQty'||id==='dspNote'||id==='dspDate'||id==='dspItem'||id==='dspReason'||id==='stockFStart'||id==='stockFEnd'||id==='reqTitle'||id==='reqContent';
   }
   if(isDesk()){
     if(t.hasAttribute&&(t.hasAttribute('data-se')||t.hasAttribute('data-amt')||t.hasAttribute('data-vol')||t.hasAttribute('data-qty')||t.hasAttribute('data-pf')||t.hasAttribute('data-spay')))return true;
@@ -19717,7 +19761,7 @@ function addProc(code){
   var p=procOf(code);
   if(!p)return;
   syncSaleDateFromDom();
-  var ex=null,step=procStep(p),pd=salePriceDate();
+  var ex=null,step=procSelQty(p),pd=salePriceDate();
   view.cart.forEach(function(l){if(l.code===code)ex=l;});
   if(ex){ex.qty=roundQty((Number(ex.qty)||0)+step,6);if(procHasVol(p))ex.vol=volForQty(p,ex.qty);if(!ex.edited)ex.amt=cartLineBaseAmt(ex,pd);}
   else{
@@ -19731,7 +19775,7 @@ function changeQty(i,d){
   var l=view.cart[i];
   if(!l)return;
   var p=procOf(l.code);
-  var q=roundQty((Number(l.qty)||0)+d*(p?procStep(p):1),6);
+  var q=roundQty((Number(l.qty)||0)+d*(p?procSelQty(p):1),6);
   if(q<=0.0000005){view.cart.splice(i,1);}
   else{l.qty=q;l.vol=procHasVol(p)?volForQty(p,q):0;if(!l.edited)l.amt=cartLineBaseAmt(l);}
   renderReceipt();
@@ -24819,13 +24863,16 @@ function aiApplySaleSelected(){
     if(p){
       var subPer=Number(p.sub)||0;
       var vol=procHasVol(p)?bulkProcVolOf(p,procRaw):0;
-      var perQty=vol>0?qtyForVol(p,vol):(procHasVol(p)?procStep(p):1);
-      var perUnits=vol>0?vol:procDefVol(p);
+      var perQty=vol>0?qtyForVol(p,vol):procSelQty(p);
       var recQty=roundQty(perQty*qtyIn);
-      var units=roundQty(perUnits*qtyIn);
       if(!(recQty>0))recQty=roundQty(qtyIn);
       var usage=procLineMatUnits(p,recQty,0,true);
-      if(usage.length&&units>0)usage[0].units=roundQty(units);
+      var units=0;
+      if(procHasVol(p)){
+        var perUnits=vol>0?vol:procDefVol(p);
+        units=roundQty(perUnits*qtyIn);
+        if(usage.length&&units>0)usage[0].units=roundQty(units);
+      }
       var matCost=0;
       usage.forEach(function(ux){
         if(!(ux.units>0))return;
@@ -24986,7 +25033,7 @@ function aiApplyProcedureSelected(){
     var price=Math.max(0,Math.round(Number(r.price)||0));
     var cat=String(r.cat||'').trim().slice(0,20);
     var code=nextProcCode();
-    var np={code:code,name:name,price:price,item:mats.length?mats[0].item:'',qty:mats.length?mats[0].qty:0,sub:0,defVol:0};
+    var np={code:code,name:name,price:price,item:mats.length?mats[0].item:'',qty:mats.length?mats[0].qty:0,sub:0,defVol:0,defQty:0};
     if(cat)np.cat=cat;
     if(r.noCost)np.noCost=true;
     if(mats.length)np.mats=mats;else np.noMat=true;
@@ -26091,6 +26138,7 @@ function onInput(e){
     return;
   }
   if(id==='prDefVol'){procDraft().defVol=String(t.value==null?'':t.value);updateProcCost();return;}
+  if(id==='prDefQty'){procDraft().defQty=String(t.value==null?'':t.value);updateProcCost();return;}
   if(id==='npCat'){view.form.newMat.cat=t.value;return;}
   if(id==='npBuy'){view.form.newMat.buy='개';updateNewMatPreview();return;}
   if(id==='npUnit'){var __npU=String(t.value||'').trim()||'개';if(__npU==='u')__npU='U';view.form.newMat.unit=__npU;updateNewMatPreview();return;}
@@ -26404,7 +26452,7 @@ function onChange(e){
               cln.qty=String(roundQty(qtyForVol(cpp,cdef),6));
             }else{
               cln.vol='0';
-              cln.qty=String(roundQty(ced.daily?1:procStep(cpp),6));
+              cln.qty=String(roundQty(ced.daily?1:procSelQty(cpp),6));
             }
           }else if(cln.orig&&ccode===String(cln.orig.code||'')){
             cln.name=cln.orig.name||'';
