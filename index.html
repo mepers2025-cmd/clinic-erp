@@ -1193,6 +1193,29 @@ body[data-role="nurse"] [data-act="del"],body[data-role="nurse"] [data-act="sale
 .pending-card{border-color:rgba(13,148,136,.35);background:var(--teal-soft)}
 .pending-card .rec-s{font-size:12px;color:var(--ink);margin-top:4px}
 .pending-meta{font-size:10.5px;color:var(--sub);margin-top:4px}
+/* 간호팀 차트입력 — 최근 수납 대기 올린 건(⏳ 대기 · ✅ 수납완료 · ❌ 취소됨) · ✏️ 수정 */
+.npend-card{margin-top:12px}
+.npend-f{flex-wrap:wrap;margin-bottom:8px}
+.npend-list{display:flex;flex-direction:column;gap:7px}
+.npend-row{display:flex;align-items:flex-start;gap:9px;padding:9px 11px;border:1px solid var(--line);border-radius:12px;background:var(--field)}
+.npend-row.editing{border-color:var(--teal);background:var(--teal-soft)}
+.npend-row.k-done{opacity:.94}
+.npend-row.k-canceled{background:var(--chip)}
+.npend-no{flex:0 0 22px;width:22px;height:22px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:800;background:var(--navy-soft);color:var(--navy);font-family:'JetBrains Mono',ui-monospace,monospace}
+.npend-row.editing .npend-no{background:var(--teal);color:#fff}
+.npend-main{flex:1;min-width:0}
+.npend-top{display:flex;align-items:center;gap:5px;flex-wrap:wrap;font-size:13px}
+.npend-nm{font-weight:800;color:var(--ink);word-break:keep-all;overflow-wrap:anywhere}
+.npend-lines{font-size:12px;color:var(--ink);margin-top:3px;line-height:1.45;word-break:keep-all;overflow-wrap:anywhere}
+.npend-meta{display:flex;flex-wrap:wrap;gap:2px 4px;font-size:10.5px;color:var(--sub);margin-top:4px;line-height:1.4}
+.npend-act{display:flex;flex-direction:column;align-items:flex-end;gap:5px;flex:0 0 auto}
+.badge.done-np{background:var(--teal);color:#fff}
+.badge.cxl-np{background:var(--red-soft);color:var(--red)}
+.npend-editbar{border-color:var(--teal);background:var(--teal-soft);margin-bottom:10px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.npend-editbar b{font-size:13px}
+.npend-editbar>span{font-size:12px;font-weight:700;color:var(--teal-ink)}
+.npend-editnote{font-size:11px;color:var(--teal-ink);background:var(--teal-soft);border:1px solid rgba(13,148,136,.3);border-radius:9px;padding:7px 9px;margin:8px 0 0;line-height:1.5}
+@media (max-width:560px){.npend-row{flex-wrap:wrap}.npend-act{flex-direction:row;width:100%;justify-content:flex-end}}
 .nurse-line-cons{font-size:10.5px;color:var(--sub);margin-top:3px}
 .nsub{display:flex;gap:5px;flex-wrap:wrap;margin:8px 0 10px}
 .perm-grid{display:flex;flex-direction:column;gap:5px;margin-top:4px}
@@ -1653,6 +1676,7 @@ var K={
   trash:'meppers_erp_trash',
   stockMoves:'meppers_erp_stock_moves',
   pendingSales:'meppers_erp_pending_sales',
+  pendingHistory:'meppers_erp_pending_history',
   openVials:'meppers_erp_open_vials',
   stockAudits:'meppers_erp_stock_audits',
   undo:'meppers_erp_undo',
@@ -1661,8 +1685,8 @@ var K={
   dataMode:'meppers_erp_data_mode',
   stateTs:'meppers_erp_state_ts', stateDirty:'meppers_erp_state_dirty', stateLocalTs:'meppers_erp_state_local_ts'
 };
-var KEYS=['sales','expenses','materials','procedures','settings','staff','attendance','leaves','lots','agencies','vendors','vendorTxns','reminders','approvals','trash','stockMoves','pendingSales','purchaseOrders','buyRequests','openVials','stockAudits'];
-var CLEAR_KEYS=['sales','expenses','materials','lots','procedures','vendors','vendorTxns','purchaseOrders','buyRequests','staff','attendance','leaves','approvals','stockMoves','openVials','stockAudits'];
+var KEYS=['sales','expenses','materials','procedures','settings','staff','attendance','leaves','lots','agencies','vendors','vendorTxns','reminders','approvals','trash','stockMoves','pendingSales','pendingHistory','purchaseOrders','buyRequests','openVials','stockAudits'];
+var CLEAR_KEYS=['sales','expenses','materials','lots','procedures','vendors','vendorTxns','purchaseOrders','buyRequests','staff','attendance','leaves','approvals','stockMoves','openVials','stockAudits','pendingHistory'];
 /* 🧪 ?demo=1 · ?demo=true — 실서버·로컬 저장 없이 브라우저 메모리(db)에서만 동작하는 시연 모드 */
 var DEMO_MODE=(function(){try{return /(?:^|[?&])demo=(?:1|true)(?:&|$)/i.test(String((typeof location!=='undefined'&&location&&location.search)||''));}catch(e){return false;}})();
 var CATS=['소모품','식대·복리후생','비품·수선','마케팅·광고','외주·용역','기타'];
@@ -2482,7 +2506,7 @@ function migrateVendorReps(vs,mats){
 /* =========================================================================
    3. 저장소
    ========================================================================= */
-var db={sales:[],expenses:[],materials:[],procedures:[],settings:clone(DEFAULT_SETTINGS),staff:[],attendance:[],leaves:[],lots:[],agencies:[],vendors:[],vendorTxns:[],reminders:[],approvals:[],trash:[],stockMoves:[],pendingSales:[],purchaseOrders:[],buyRequests:[],openVials:[],stockAudits:[],requests:[]};
+var db={sales:[],expenses:[],materials:[],procedures:[],settings:clone(DEFAULT_SETTINGS),staff:[],attendance:[],leaves:[],lots:[],agencies:[],vendors:[],vendorTxns:[],reminders:[],approvals:[],trash:[],stockMoves:[],pendingSales:[],pendingHistory:[],purchaseOrders:[],buyRequests:[],openVials:[],stockAudits:[],requests:[]};
 var view={
   tab:'sales',period:'day',cart:[],openLots:{},
   nurse:{sub:'chart',name:'',chart:'',birthDecade:'',memo:'',date:todayStr(),procQ:'',cart:[],extras:[],extraCode:'',extraUnits:'',stockQ:'',stockF:'all',matMore:false,procListQ:'',qsOpen:false,qsQ:'',qsSel:{},vialChoice:{}},
@@ -2664,6 +2688,7 @@ function fresh(k){
   if(k==='trash')return [];
   if(k==='stockMoves')return [];
   if(k==='pendingSales')return [];
+  if(k==='pendingHistory')return [];
   if(k==='purchaseOrders')return [];
   if(k==='buyRequests')return [];
   if(k==='openVials')return [];
@@ -2776,6 +2801,12 @@ function normalize(k,v){
       if(Array.isArray(x.editHistory)){x.editHistory=x.editHistory.filter(function(h){return h&&h.at;}).slice(-30);if(!x.editHistory.length)delete x.editHistory;}
       else delete x.editHistory;
       if(x.pendingId)x.pendingId=String(x.pendingId);else delete x.pendingId;
+      if(x.fromPendingId)x.fromPendingId=String(x.fromPendingId);else delete x.fromPendingId;
+      if(Number(x.pendingCreatedTs)>0)x.pendingCreatedTs=Number(x.pendingCreatedTs);else delete x.pendingCreatedTs;
+      if(x.pendingCreatedByName)x.pendingCreatedByName=String(x.pendingCreatedByName).slice(0,40);else delete x.pendingCreatedByName;
+      if(x.pendingCreatedBy)x.pendingCreatedBy=String(x.pendingCreatedBy).slice(0,60);else delete x.pendingCreatedBy;
+      if(Number(x.confirmedTs)>0)x.confirmedTs=Number(x.confirmedTs);else delete x.confirmedTs;
+      if(x.confirmedByName)x.confirmedByName=String(x.confirmedByName).slice(0,40);else delete x.confirmedByName;
       /* 출생연대(선택) — '' 또는 '~00년대'·'90년대'·'80년대'·'70년대'·'60년대~'. 기존 매출은 ''로 호환 */
       x.birthDecade=birthDecadeVal(x.birthDecade);
       return x;
@@ -3122,10 +3153,30 @@ function normalize(k,v){
         if(c.noCost)lc.noCost=true;return lc;
       });
       o.birthDecade=birthDecadeVal(x.birthDecade);
+      if(Number(x.updatedTs)>0)o.updatedTs=Number(x.updatedTs);
+      if(x.updatedByName)o.updatedByName=String(x.updatedByName).slice(0,40);
+      if(Number(x.editCount)>0)o.editCount=Math.round(Number(x.editCount));
       if(x.pay)o.pay=String(x.pay);
       if(x.paySplit&&typeof x.paySplit==='object')o.paySplit=x.paySplit;
       return o;
     }).slice(-500);
+  }
+  if(k==='pendingHistory'){
+    /* ❌ 수납 대기 취소 이력 — 최근 30건 · 최신 취소순 유지(무한정 커지지 않게) */
+    return (Array.isArray(v)?v:[]).filter(function(x){return x&&x.id&&x.kind==='canceled'&&(x.name||x.chart||x.pendingId);}).map(function(x){
+      var o={id:String(x.id),kind:'canceled',pendingId:String(x.pendingId||''),
+        ts:Number(x.ts)||Number(x.canceledAt)||0,canceledAt:Number(x.canceledAt)||Number(x.ts)||0,
+        canceledByName:String(x.canceledByName||'').slice(0,40),canceledByEmail:String(x.canceledByEmail||'').slice(0,80),canceledBy:String(x.canceledBy||'').slice(0,60),
+        date:String(x.date||'').slice(0,10),name:String(x.name||''),chart:String(x.chart||''),birthDecade:birthDecadeVal(x.birthDecade),
+        memo:String(x.memo||'').slice(0,200),createdByName:String(x.createdByName||'').slice(0,40),createdBy:String(x.createdBy||'').slice(0,60),
+        createdTs:Number(x.createdTs)||0,lines:[]};
+      o.lines=(Array.isArray(x.lines)?x.lines:[]).filter(function(l){return l&&(l.code||l.matCode||l.name);}).map(function(l){
+        return {code:String(l.code||''),name:String(l.name||''),qty:roundQty(Number(l.qty)||1),vol:roundQty(Number(l.vol)||0),
+          baseAmt:Math.max(0,Math.round(Number(l.baseAmt!=null?l.baseAmt:l.amt)||0)),amt:Math.max(0,Math.round(Number(l.amt!=null?l.amt:l.baseAmt)||0)),
+          cost:Math.max(0,Math.round(Number(l.cost)||0)),matCode:String(l.matCode||''),useUnits:roundQty(Number(l.useUnits)||0)};
+      });
+      return o;
+    }).sort(function(a,b){return b.canceledAt-a.canceledAt;}).slice(0,30);
   }
   if(k==='purchaseOrders'){
     return (Array.isArray(v)?v:[]).filter(function(x){return x&&x.id;}).map(function(x){
@@ -7938,12 +7989,24 @@ function pendingCancel(id){
   }
   var __vialRoll=vialRollbackPending(id); /* 🧪 이 수납 대기에서 새로 개봉한 바이알 등록 취소·사용 이력 제거 */
   db.pendingSales=(db.pendingSales||[]).filter(function(x){return x.id!==id;});
+  /* ❌ 취소 이력 기록 — 누가(환자)를 언제 누가 취소했는지 간호팀 차트입력 목록에 남긴다 (최근 30건 유지) */
+  if(!Array.isArray(db.pendingHistory))db.pendingHistory=[];
+  var __cxlAt=Date.now(),__cxlBy=String(myName()||myEmail()||'');
+  db.pendingHistory=db.pendingHistory.filter(function(x){return !(x&&String(x.pendingId||'')===String(p.id||''));});
+  db.pendingHistory.unshift({id:'PH'+uid(),kind:'canceled',pendingId:String(p.id||''),ts:__cxlAt,canceledAt:__cxlAt,
+    canceledByName:__cxlBy,canceledByEmail:String(myEmail()||''),canceledBy:String(myUid()||''),
+    date:String(p.date||'').slice(0,10),name:String(p.name||''),chart:String(p.chart||''),birthDecade:birthDecadeVal(p.birthDecade),
+    memo:String(p.memo||''),lines:clone(p.lines||[]),createdByName:String(p.createdByName||''),createdBy:String(p.createdBy||''),
+    createdTs:Number(p.createdTs||p.ts)||0});
+  db.pendingHistory=normalize('pendingHistory',db.pendingHistory);
+  if(view.nurse&&view.nurse.editId&&String(view.nurse.editId)===String(id)){nurseFormClear(view.nurse);}
   if(view.confirmPendingId===id){view.confirmPendingId='';view.pconfirm=null;}
   save('pendingSales');
+  save('pendingHistory');
   if(__vialRoll)save('openVials');
   cloudFlushNow(); /* 수납 대기 변경은 데스크 화면에 바로 보여야 하므로 즉시 저장 */
   render();
-  toast('수납 대기를 취소했습니다 · 차감된 재고를 복원했습니다','ok');
+  toast('수납 대기를 취소했습니다 · '+String(p.name||'')+' · 차감된 재고를 복원했습니다','ok');
   return true;
 }
 
@@ -7968,6 +8031,7 @@ function pendingCardHTML(p,admin){
    +'</div>'
    +'<div class="rec-act">'
    +'<button class="mini plus" type="button" data-act="pConfirmOpen" data-id="'+esc(p.id)+'">수납하기</button>'
+   +(canPendingEdit()?'<button class="mini" type="button" data-act="pEdit" data-id="'+esc(p.id)+'">✏️ 수정</button>':'')
    +(admin?(ask
       ?'<span class="ask-inline"><span>이 수납 대기를 취소할까요? 차감된 재고가 복원됩니다.</span><button class="mini danger" type="button" data-act="pcancelYes" data-id="'+esc(p.id)+'">취소 확정</button><button class="mini" type="button" data-act="pcancelNo">닫기</button></span>'
       :'<button class="mini danger" type="button" data-act="pcancelAsk" data-id="'+esc(p.id)+'">대기 취소</button>')
@@ -8071,8 +8135,11 @@ function pConfirmSave(){
     pay:pay,lines:lines,total:total,baseTotal:baseTotal,totalMode:(total!==baseTotal?'manual':'auto'),cost:cost,fee:fee,
     agencyId:ag.id||'',agencyName:ag.name||'직접 내원 / 일반',agencyRate:cf.agencyRate,commission:comm,
     lotConsumptions:clone(p.lotConsumptions||[]),stockDone:true,stockDeducted:true,pendingId:p.id,
+    fromPendingId:p.id,pendingCreatedTs:Number(p.createdTs||p.ts)||0,
+    pendingCreatedByName:String(p.createdByName||''),pendingCreatedBy:String(p.createdBy||''),
     createdBy:String(p.createdBy||''),createdByName:String(p.createdByName||''),
-    confirmedBy:myName()||myEmail(),confirmedByEmail:myEmail(),confirmedAt:new Date().toISOString()};
+    confirmedBy:myName()||myEmail(),confirmedByEmail:myEmail(),confirmedAt:new Date().toISOString(),
+    confirmedTs:Date.now(),confirmedByName:myName()||myEmail()};
   if(cf.commissionRate!=null)nrec.commissionRate=cf.commissionRate;
   if(pPaySplit)nrec.paySplit=pPaySplit;
   db.sales.push(nrec);
@@ -8104,6 +8171,8 @@ function nurseState(){
   if(!n.qsSel||typeof n.qsSel!=='object'||Array.isArray(n.qsSel))n.qsSel={};
   if(!n.vialChoice||typeof n.vialChoice!=='object'||Array.isArray(n.vialChoice))n.vialChoice={};
   if(n.qsQ==null)n.qsQ='';
+  if(n.editId==null)n.editId='';
+  if(n.pendF!=='pending'&&n.pendF!=='done'&&n.pendF!=='canceled')n.pendF='all';
   if(['chart','queue','stock','procs','req','buy'].indexOf(n.sub)<0||!nurseSubAllowed(n.sub)){
     var pick='';
     ['chart','queue','stock','procs','req','buy'].forEach(function(x){if(!pick&&nurseSubAllowed(x))pick=x;});
@@ -8141,6 +8210,7 @@ function nurseQueueHTML(){
      +(p.memo?'<p class="note" style="margin:5px 0 0">메모: '+esc(p.memo)+'</p>':'')
      +'<div class="rec-act">'
      +'<span class="badge ok">수납 대기</span>'
+     +(canPendingEdit()?'<button class="mini" type="button" data-act="pEdit" data-id="'+esc(p.id)+'">✏️ 수정</button>':'')
      +(ask
         ?'<span class="ask-inline"><span>이 수납 대기를 취소할까요? 차감된 재고가 원래대로 돌아옵니다.</span><button class="mini danger" type="button" data-act="pcancelYes" data-id="'+esc(p.id)+'">취소 확정</button><button class="mini" type="button" data-act="pcancelNo">닫기</button></span>'
         :'<button class="mini danger" type="button" data-act="pcancelAsk" data-id="'+esc(p.id)+'">취소</button>')
@@ -8285,7 +8355,7 @@ function nurseChartHTML(){
      +'<div class="r"><button class="x" type="button" data-act="nExtraDel" data-i="'+i+'" aria-label="추가 품목 삭제">✕</button></div></div>';
   }).join('');
   var ndate=validISODate(n.date)?n.date:todayStr();
-  return '<div class="cols"><div class="col">'
+  return nurseEditBannerHTML(n)+'<div class="cols"><div class="col">'
    +'<div class="card"><div class="card-h"><b>환자 정보</b><span class="cnt">'+esc(labelMDW(parseISO(ndate)))+'</span></div><div class="grid2">'
    +'<label class="fld"><span>환자명</span><input type="text" id="nName" data-nf="name" maxlength="20" value="'+esc(n.name)+'" placeholder="예: 김서연"></label>'
    +'<label class="fld"><span>차트번호</span><input type="text" id="nChart" data-nf="chart" maxlength="16" value="'+esc(n.chart)+'" placeholder="">'+chartHintHTML('nurse',n.chart)+'</label>'
@@ -8303,21 +8373,28 @@ function nurseChartHTML(){
    +(sel?'<p class="note" style="margin-top:4px">'+esc(sel.name)+' · 1회 입력 = 1'+esc(buyShort(sel))+' → '+esc(useVol(sel,Number(sel.cap)||0))+' 차감 · 간호팀 재고 우선</p>':'')
    +'<div class="buylist" style="margin-top:6px">'+(extras||'<p class="note" style="margin:0">추가 소모 품목 없음</p>')+'</div></div>'
    +'</div><div class="col col-side">'
-   +'<div class="card receipt" id="nurseReceipt">'+nurseReceiptHTML()+'</div></div></div>'+(n.qsOpen?nurseQuicksetModalHTML():'');
+   +'<div class="card receipt" id="nurseReceipt">'+nurseReceiptHTML()+'</div></div></div>'
+   +nurseRecentPendingHTML()+(n.qsOpen?nurseQuicksetModalHTML():'');
 }
 /* 간호팀 영수증 카드 내용 — nurseAddProc·nurseQty 뒤에는 이 카드만 갱신한다(화면 전체 render 금지: 칩 스크롤·DOM 유지) */
 function nurseReceiptHTML(){
   var n=nurseState();
   var d=validISODate(n.date)?n.date:todayStr();
-  return '<div class="rc-top"><span>WARD · '+esc(labelMD(parseISO(d)))+'</span><b>'+(n.cart.length?'수납 대기 전':'준비 중')+'</b></div>'
+  var __ed=!!n.editId,__ep=__ed?pendingOf(n.editId):null;
+  return '<div class="rc-top"><span>'+(__ed?'수납 대기 수정':('WARD · '+esc(labelMD(parseISO(d)))))+'</span><b>'+(__ed?'✏️ 수정 중':(n.cart.length?'수납 대기 전':'준비 중'))+'</b></div>'
+   +(__ed?'<p class="npend-editnote">'+(__ep?esc(String(__ep.name||'(이름 없음)'))+' '+esc(String(__ep.chart||''))+' · '+esc(pendWhenText(__ep.createdTs||__ep.ts))+' 등록':'원래 수납 대기 건')+' — 고친 뒤 [수정 저장]을 누르면 기존 재고 차감·개봉 바이알 기록을 되돌리고 다시 차감합니다.</p>':'')
    +(n.cart.length?n.cart.map(nurseCartLineHTML).join(''):'<div class="empty" style="margin-top:9px"><b>담긴 시술이 없습니다</b><span>왼쪽에서 시술을 눌러 담아 주세요.</span></div>')
    +(n.extras.length?'<div class="rc-sep"></div>'+n.extras.map(function(x){var m=itemOf(x.matCode);return '<div class="rc-row"><span>+ '+esc(x.name||'')+'</span><span class="num">'+esc(m?qtyVolShort(m,Number(x.units)||0):num(x.units))+'</span></div>';}).join(''):'')
    +nurseVialSelectHTML()
    +'<div class="rc-sep"></div>'
    +'<label class="fld span2"><span>메모 (선택)</span><input type="text" id="nMemo" data-nf="memo" maxlength="60" value="'+esc(n.memo)+'" placeholder="예: 리도(+), 듀오덤(+)"></label>'
-   +'<button class="btn-primary" type="button" data-act="nPushPending"'+(n.cart.length?'':' disabled')+'>수납 대기 올리기</button>'
+   +(__ed
+     ?'<button class="btn-primary" type="button" data-act="pEditSave">수정 저장</button><button class="btn-line" type="button" data-act="pEditCancel" style="margin-top:6px">수정 취소</button>'
+     :'<button class="btn-primary" type="button" data-act="nPushPending"'+(n.cart.length?'':' disabled')+'>수납 대기 올리기</button>')
    +'<p class="err" id="nPushErr"></p>'
-   +'<p class="note">올리는 순간 시술에 연결된 재료와 추가 소모 품목이 '+(isSingleStock()?'현재 재고에서 바로 차감됩니다(선입선출).':'간호팀 재고에서 바로 차감됩니다(부족분은 창고에서 대체 차감).')+' 데스크팀이 방문경로·최종 결제금액을 입력해 매출을 확정합니다.</p>';
+   +(__ed
+     ?'<p class="note">[수정 저장]을 누르면 기존 재고 차감·개봉 바이알 기록을 먼저 되돌린 뒤 수정된 시술·품목으로 다시 차감합니다. 데스크가 이미 수납 완료한 건은 수정할 수 없습니다.</p>'
+     :'<p class="note">올리는 순간 시술에 연결된 재료와 추가 소모 품목이 '+(isSingleStock()?'현재 재고에서 바로 차감됩니다(선입선출).':'간호팀 재고에서 바로 차감됩니다(부족분은 창고에서 대체 차감).')+' 데스크팀이 방문경로·최종 결제금액을 입력해 매출을 확정합니다.</p>');
 }
 /* 담긴 시술(장바구니) 부분 갱신 — #nProcChips·검색창·스크롤은 건드리지 않는다 */
 function refreshNurseCart(){
@@ -8722,27 +8799,187 @@ function nurseExtraAdd(){
   n.extraCode='';n.extraUnits='';
   render();
 }
-function nursePushPending(){
-  if(!isAdmin()&&!perm('pending_input')){toast('수납 대기(차트) 입력 권한이 없습니다','warn');return false;}
-  var n=nurseState(),err=document.getElementById('nPushErr');
-  function fail(msg){if(err)err.textContent=msg;toast(msg,'warn');}
-  if(!String(n.name||'').trim()&&!String(n.chart||'').trim()){fail('환자명 또는 차트번호를 입력해 주세요.');return false;}
-  if(!n.cart.length){fail('오늘 시행한 시술을 한 개 이상 담아 주세요.');return false;}
+/* ---------- 간호팀 차트 입력: 최근 수납 대기 올린 건 (⏳ 대기 · ✅ 수납완료 · ❌ 취소됨) + ✏️ 수정 ---------- */
+function canPendingEdit(){
+  if(isAdmin())return true;
+  if(isNurse())return perm('pending_input');
+  return false;
+}
+function pendWhenText(ts){
+  var n=Number(ts)||0;if(!n)return '-';
+  var d=new Date(n);if(isNaN(d.getTime()))return '-';
+  function z(x){return (x<10?'0':'')+x;}
+  var hm=z(d.getHours())+':'+z(d.getMinutes());
+  var ds=d.getFullYear()+'-'+z(d.getMonth()+1)+'-'+z(d.getDate());
+  return (ds===todayStr())?hm:(ds.slice(5)+' '+hm);
+}
+/* 최근 수납 대기 흐름 — 대기(pendingSales) · 수납완료(sales.fromPendingId/pendingId) · 취소(pendingHistory) */
+function nurseRecentPendingAll(){
+  var out=[],now=Date.now(),cut=now-48*3600*1000,today=todayStr(),seq=0;
+  function inWindow(ts){
+    if(!ts)return false;
+    if(ts>=cut)return true;
+    try{return iso(new Date(ts))===today;}catch(e){return false;}
+  }
+  (db.pendingSales||[]).forEach(function(p){
+    if(!p)return;
+    out.push({kind:'pending',id:String(p.id||''),ts:Number(p.createdTs||p.ts)||0,ord:++seq,rec:p});
+  });
+  (db.sales||[]).forEach(function(s){
+    if(!s)return;
+    var pid=String(s.fromPendingId||s.pendingId||'');
+    if(!pid)return;
+    var ct=Number(s.confirmedTs)||0;
+    if(!ct&&s.confirmedAt){var dd=Date.parse(String(s.confirmedAt));if(!isNaN(dd))ct=dd;}
+    if(!ct)ct=Number(s.ts)||0;
+    if(!inWindow(ct))return;
+    out.push({kind:'done',id:String(s.id||''),ts:Number(s.pendingCreatedTs)||Number(s.ts)||ct,confirmedTs:ct,ord:++seq,rec:s});
+  });
+  (db.pendingHistory||[]).forEach(function(h){
+    if(!h||h.kind!=='canceled')return;
+    var ct=Number(h.canceledAt||h.ts)||0;
+    if(!inWindow(ct))return;
+    out.push({kind:'canceled',id:String(h.id||''),ts:Number(h.createdTs)||Number(h.ts)||ct,canceledTs:ct,ord:++seq,rec:h});
+  });
+  out.sort(function(a,b){return (b.ts-a.ts)||(b.ord-a.ord);});
+  out.forEach(function(x,i){x.no=i+1;});
+  return out;
+}
+function nurseEditBannerHTML(n){
+  if(!n||!n.editId)return '';
+  var ep=pendingOf(n.editId);
+  var who=ep?('<b>'+esc(String(ep.name||'(이름 없음)'))+'</b> <span class="num">'+esc(String(ep.chart||''))+'</span> · '+esc(pendWhenText(ep.createdTs||ep.ts))+' 등록'):'원래 수납 대기 건을 찾을 수 없습니다';
+  return '<div class="card npend-editbar" id="nurseEditBar"><b>✏️ 수납 대기 수정 중</b><span>'+who+'</span>'
+   +'<p class="note" style="margin:2px 0 0;flex:1 0 100%">환자 정보·시술 날짜·시술·추가 품목을 고친 뒤 [수정 저장]을 누르세요. 저장하면 기존에 차감된 재고·개봉 바이알을 먼저 되돌리고 수정된 내용으로 다시 차감합니다.</p>'
+   +(ep?'':'<p class="note" style="margin:2px 0 0;flex:1 0 100%;color:var(--red)">이미 수납 완료되었거나 취소된 건일 수 있습니다. [수정 취소]를 눌러 주세요.</p>')
+   +'</div>';
+}
+function nurseRecentPendingHTML(){
+  var n=nurseState();
+  var f=(n.pendF==='pending'||n.pendF==='done'||n.pendF==='canceled')?n.pendF:'all';
+  var all=nurseRecentPendingAll();
+  var cnt={all:all.length,pending:0,done:0,canceled:0};
+  all.forEach(function(x){cnt[x.kind]=(cnt[x.kind]||0)+1;});
+  var list=all.filter(function(x){return f==='all'||x.kind===f;});
+  var shown=list.slice(0,20),canEdit=canPendingEdit();
+  var h='<div class="card npend-card" id="nurseRecentPending">'
+   +'<div class="card-h"><b>🧾 최근 수납 대기 올린 건</b><span class="cnt">전체 '+cnt.all+'건 · 최신순</span></div>'
+   +'<div class="lfilter npend-f" role="group" aria-label="수납 대기 상태 필터">'
+   +[['all','전체'],['pending','⏳ 대기'],['done','✅ 완료'],['canceled','❌ 취소']].map(function(x){
+      return '<button class="vchip" type="button" data-act="npendF" data-v="'+x[0]+'" aria-pressed="'+(f===x[0]?'true':'false')+'">'+x[1]+'<span class="vchip-n">'+cnt[x[0]]+'</span></button>';
+    }).join('')+'</div>';
+  if(!shown.length){
+    h+='<p class="note" style="margin:0">'+(f==='all'?'최근 수납 대기로 올린 건이 없습니다. [수납 대기 올리기]를 누른 건이 여기에 순서대로 표시됩니다.':'이 상태의 최근 건이 없습니다.')+'</p>';
+  }else{
+    h+='<div class="npend-list">'+shown.map(function(x){
+      var r=x.rec,badge,meta='';
+      if(x.kind==='pending'){
+        badge='<span class="badge ok">⏳ 수납대기</span>';
+        meta='<span>등록 '+esc(pendWhenText(r.createdTs||r.ts))+'</span>'+(r.createdByName?'<span>· '+esc(String(r.createdByName))+'</span>':'')+'<span>· 시술일 '+esc(String(r.date||''))+'</span>';
+      }else if(x.kind==='done'){
+        badge='<span class="badge done-np">✅ 수납완료</span>';
+        meta='<span>'+esc(pendWhenText(x.confirmedTs))+'</span><span>· '+esc(String(r.confirmedByName||r.confirmedBy||'데스크'))+' 수납완료</span><span>· 시술일 '+esc(String(r.date||''))+'</span>'+(r.createdByName?'<span>· 등록 '+esc(String(r.createdByName))+'</span>':'');
+      }else{
+        badge='<span class="badge cxl-np">❌ 취소됨</span>';
+        meta='<span>'+esc(pendWhenText(x.canceledTs))+'</span><span>· '+esc(String(r.canceledByName||'담당자'))+' 취소</span><span>· 시술일 '+esc(String(r.date||''))+'</span>'+(r.createdByName?'<span>· 등록 '+esc(String(r.createdByName))+'</span>':'');
+      }
+      var editing=(x.kind==='pending'&&n.editId&&String(n.editId)===String(r.id));
+      var ask=(view.pcancelAsk===r.id);
+      var act='';
+      if(x.kind==='pending'&&canEdit){
+        act='<div class="npend-act">'
+          +'<button class="mini plus" type="button" data-act="pEdit" data-id="'+esc(r.id)+'">✏️ 수정</button>'
+          +(ask
+            ?'<span class="ask-inline"><span>이 수납 대기를 취소할까요? 차감된 재고가 돌아옵니다.</span><button class="mini danger" type="button" data-act="pcancelYes" data-id="'+esc(r.id)+'">취소 확정</button><button class="mini" type="button" data-act="pcancelNo">닫기</button></span>'
+            :'<button class="mini danger" type="button" data-act="pcancelAsk" data-id="'+esc(r.id)+'">✕ 취소</button>')
+          +'</div>';
+      }
+      return '<div class="npend-row k-'+x.kind+(editing?' editing':'')+'" id="np-'+esc(r.id)+'">'
+       +'<span class="npend-no">'+x.no+'</span>'
+       +'<div class="npend-main">'
+       +'<div class="npend-top"><b class="npend-nm">'+esc(String(r.name||'')||'(이름 없음)')+'</b>'+(r.chart?' <span class="chart num">'+esc(String(r.chart))+'</span>':'')+' '+badge+(editing?' <span class="badge">✏️ 수정 중</span>':'')+'</div>'
+       +'<div class="npend-lines">'+pendingLineNames(r)+'</div>'
+       +'<div class="npend-meta">'+meta+'</div>'
+       +'</div>'+act+'</div>';
+    }).join('')+'</div>';
+    if(list.length>shown.length)h+='<p class="note" style="margin:6px 0 0">최근 '+shown.length+'건 표시 · 나머지 '+(list.length-shown.length)+'건은 상태 필터에서 확인하세요</p>';
+  }
+  return h+'</div>';
+}
+function nurseFormClear(n){
+  n.editId='';n.name='';n.chart='';n.birthDecade='';n.memo='';n.cart=[];n.extras=[];n.procQ='';n.date=todayStr();n.vialChoice={};
+  chartAutoReset('nurse');
+}
+/* ✏️ 수납 대기 수정 — 대기 건을 차트입력 폼으로 불러온다(재고 변동 없음). 저장 시 기존 차감 복구 → 새 차감 */
+function pendingEditOpen(id){
+  if(!canPendingEdit()){toast('수납 대기 수정 권한이 없습니다','warn');return false;}
+  var p=pendingOf(id);
+  if(!p){toast('이미 수납 완료되어 수정할 수 없습니다.','warn');render();return false;}
+  var n=nurseState();
+  nurseFormClear(n);
+  n.editId=String(p.id||'');
+  var nm=String(p.name||'');n.name=(nm==='(이름 없음)')?'':nm;
+  n.chart=String(p.chart||'');
+  n.birthDecade=birthDecadeVal(p.birthDecade);
+  n.memo=String(p.memo||'');
+  n.date=validISODate(p.date)?String(p.date).slice(0,10):todayStr();
+  (p.lines||[]).forEach(function(l){
+    if(l.matCode){
+      var m=itemOf(l.matCode),cap=(m&&Number(m.cap)>0)?Number(m.cap):1,u=Number(l.useUnits)||0;
+      n.extras.push({matCode:l.matCode,name:String(l.name||(m?m.name:'')),packs:roundQty(u/cap),units:round4(u)});
+    }else{
+      n.cart.push({code:String(l.code||''),name:String(l.name||''),qty:Number(l.qty)||1,vol:Number(l.vol)||0});
+    }
+  });
+  n.vialChoice={};
+  /* 기존 개봉 바이알을 사용한 대기 건이면 그 바이알 선택을 그대로 불러온다(수정 저장 시 새 바이알로 바뀌지 않게) */
+  (db.openVials||[]).forEach(function(v){
+    if(!v||!Array.isArray(v.uses))return;
+    if((v.status||'open')!=='open')return;
+    if(v.openedPendingId&&String(v.openedPendingId)===String(p.id||''))return;
+    var hit=false;v.uses.forEach(function(u){if(u&&u.pendingId&&String(u.pendingId)===String(p.id||''))hit=true;});
+    var vm=itemOf(v.materialId);
+    if(hit&&vm&&vm.openTrack)n.vialChoice[v.materialId]={mode:'open',vialId:v.id};
+  });
+  n.sub='chart';
+  view.nurse=n;view.pcancelAsk='';
+  if(isAdmin())view.tab='nurse';
+  render();
+  try{window.scrollTo(0,0);}catch(e){}
+  toast('수납 대기 건을 불러왔습니다 · 고친 뒤 [수정 저장]을 눌러 주세요','ok');
+  return true;
+}
+function pendingEditCancel(){
+  var n=nurseState();
+  if(!n.editId)return false;
+  nurseFormClear(n);
+  render();
+  toast('수납 대기 수정을 취소했습니다','ok');
+  return true;
+}
+function nursePushFormCheck(n,fail){
+  if(!String(n.name||'').trim()&&!String(n.chart||'').trim()){fail('환자명 또는 차트번호를 입력해 주세요.');return '';}
+  if(!n.cart.length){fail('오늘 시행한 시술을 한 개 이상 담아 주세요.');return '';}
   var dstr=String(n.date||'').trim();
-  if(!validISODate(dstr)){fail('시술 날짜를 선택해 주세요.');return false;}
-  if(dstr>todayStr()){fail('오늘 이후(미래) 날짜로는 등록할 수 없습니다.');toast('오늘 이후(미래) 날짜로는 등록할 수 없습니다.','warn');return false;}
-  var touched={},cons=[],shortMats=[],lines=[],totalCost=0;
-  /* 🧪 개봉 후 추적 품목 — 새 바이알 개봉/기존 개봉 바이알 사용 선택 검증 */
+  if(!validISODate(dstr)){fail('시술 날짜를 선택해 주세요.');return '';}
+  if(dstr>todayStr()){fail('오늘 이후(미래) 날짜로는 등록할 수 없습니다.');toast('오늘 이후(미래) 날짜로는 등록할 수 없습니다.','warn');return '';}
+  return dstr;
+}
+function nurseOtChoicePlan(fail){
   var otMats=nurseCartOpenTrackMats(),otChoice={};
   for(var oi=0;oi<otMats.length;oi++){
     var om=otMats[oi].m,oc=nurseOpenTrackChoiceOf(om.code);
     if(oc.mode==='open'){
       var ov=openVialById(oc.vialId);
-      if(!ov||(ov.status||'open')!=='open'||ov.materialId!==om.code){fail('개봉 중인 '+om.name+' 바이알을 찾을 수 없습니다. 새 바이알 개봉으로 선택해 주세요.');return false;}
+      if(!ov||(ov.status||'open')!=='open'||ov.materialId!==om.code){fail('개봉 중인 '+om.name+' 바이알을 찾을 수 없습니다. 새 바이알 개봉으로 선택해 주세요.');return null;}
     }
     otChoice[om.code]={mode:oc.mode,vialId:oc.mode==='open'?oc.vialId:''};
   }
-  var otOpened={};
+  return {otMats:otMats,otChoice:otChoice};
+}
+function nurseConsumeCartLines(n,dstr,plan,fail){
+  var touched={},cons=[],shortMats=[],lines=[],totalCost=0;
+  var otChoice=(plan&&plan.otChoice)||{},otOpened={};
   n.cart.forEach(function(l){
     var p=procOf(l.code);if(!p)return;
     var qty=Number(l.qty)||1,uvol=procHasVol(p)?lineVolOf(l,p):0,vol=procHasVol(p)?roundQty(uvol):0;
@@ -8813,37 +9050,104 @@ function nursePushPending(){
     lines.push({code:'',name:m.name,qty:1,vol:0,baseAmt:baseAmt,amt:baseAmt,cost:lc,matCode:m.code,useUnits:units});
     totalCost+=lc;
   });
-  if(!lines.length){fail('재고에 반영할 시술·품목이 없습니다.');return false;}
+  if(!lines.length){fail('재고에 반영할 시술·품목이 없습니다.');return null;}
+  return {lines:lines,cons:cons,shortMats:shortMats,totalCost:totalCost,touched:touched};
+}
+function nurseApplyOpenVials(plan,rec,dstr){
+  var otMats=(plan&&plan.otMats)||[],otChoice=(plan&&plan.otChoice)||{},otChanged=false;
+  if(!otMats.length)return false;
+  if(!Array.isArray(db.openVials))db.openVials=[];
+  otMats.forEach(function(x){
+    var m=x.m,oc=otChoice[m.code];if(!oc)return;
+    var use={date:dstr,name:rec.name,chart:rec.chart,ts:Date.now(),pendingId:rec.id};
+    if(oc.mode==='open'){
+      var v=openVialById(oc.vialId);
+      if(v&&(v.status||'open')==='open'){
+        if(!Array.isArray(v.uses))v.uses=[];
+        v.uses.push(use);otChanged=true;
+      }
+    }else{
+      var vdays=openTrackDaysOf(m);
+      var nv={id:'OV'+uid(),ts:Date.now(),materialId:m.code,materialName:m.name,openDate:dstr,
+        expiryDate:iso(shift(parseISO(dstr),vdays)),days:vdays,status:'open',uses:[use],
+        openedBy:String(myName()||''),openedByUid:String(myUid()||''),openedPendingId:rec.id,
+        disposedAt:0,disposedDate:'',disposedBy:''};
+      db.openVials.push(nv);otChanged=true;
+    }
+  });
+  return otChanged;
+}
+/* ✏️ 수납 대기 수정 저장 — ① 기존 lotConsumptions 복구 + 개봉 바이알 롤백 → ② 수정된 lines 로 새 FIFO 차감·openVials 기록 → 같은 pendingSales 항목 갱신 */
+function pendingEditSave(){
+  if(!canPendingEdit()){toast('수납 대기 수정 권한이 없습니다','warn');return false;}
+  var n=nurseState(),err=document.getElementById('nPushErr');
+  function fail(msg){if(err)err.textContent=msg;toast(msg,'warn');}
+  var id=String(n.editId||'');
+  if(!id){fail('수정 중인 수납 대기 건이 없습니다.');return false;}
+  var p=pendingOf(id);
+  if(!p){
+    /* 다른 기기(데스크)가 이미 수납 확정 → 덮어쓰기·재등록 없이 수정 모드 닫기 */
+    nurseFormClear(n);
+    render();
+    toast('이미 수납 완료되어 수정할 수 없습니다.','warn');
+    return false;
+  }
+  var dstr=nursePushFormCheck(n,fail);if(!dstr)return false;
+  var missing='';(n.cart||[]).forEach(function(l){if(!missing&&l&&l.code&&!procOf(l.code))missing=String(l.name||l.code);});
+  if(missing){fail('시술 목록에서 삭제된 시술이 있어 수정할 수 없습니다: '+missing);return false;}
+  var plan=nurseOtChoicePlan(fail);if(!plan)return false;
+  /* ① 기존 차감 복구 (실패 시 원복용 스냅샷) */
+  var __snapLots=clone(db.lots||[]),__snapVials=clone(db.openVials||[]),restored={};
+  if(p.stockDeducted&&Array.isArray(p.lotConsumptions)&&p.lotConsumptions.length){
+    restoreFIFO(p.lotConsumptions).forEach(function(c){restored[c]=1;});
+  }
+  var __vialRoll=!!vialRollbackPending(id);
+  /* ② 수정된 내용으로 새 FIFO 차감 · 개봉 바이알 기록 */
+  var built=nurseConsumeCartLines(n,dstr,plan,fail);
+  if(!built){db.lots=__snapLots;db.openVials=__snapVials;return false;}
+  p.date=dstr;
+  p.name=String(n.name||'').trim()||'(이름 없음)';
+  p.chart=String(n.chart||'').trim();
+  p.birthDecade=birthDecadeVal(n.birthDecade);
+  p.memo=String(n.memo||'').trim();
+  p.lines=built.lines;
+  p.lotConsumptions=built.cons;
+  p.stockDeducted=true;
+  p.stockDone=true;
+  p.cost=built.totalCost;
+  p.updatedTs=Date.now();
+  p.updatedByName=String(myName()||'');
+  p.updatedByEmail=String(myEmail()||'');
+  p.editCount=(Number(p.editCount)||0)+1;
+  var otChanged=nurseApplyOpenVials(plan,p,dstr);
+  var codes={};Object.keys(restored).forEach(function(c){codes[c]=1;});Object.keys(built.touched).forEach(function(c){codes[c]=1;});
+  Object.keys(codes).forEach(function(code){var m=itemOf(code);if(m)syncStock(code);});
+  if(otChanged||__vialRoll)save('openVials');
+  saveMany(['lots','materials','pendingSales']);
+  cloudFlushNow(); /* 수정된 수납 대기·재고는 데스크 화면에 바로 보여야 하므로 즉시 저장 */
+  nurseFormClear(n);
+  render();
+  var msg='수납 대기를 수정했습니다 · '+p.name+' · 재고 차감 다시 반영';
+  if(built.shortMats.length)msg+=' · 재고부족 '+built.shortMats.slice(0,2).join(', ');
+  toast(msg,built.shortMats.length?'warn':'ok');
+  return true;
+}
+function nursePushPending(){
+  if(!isAdmin()&&!perm('pending_input')){toast('수납 대기(차트) 입력 권한이 없습니다','warn');return false;}
+  var n=nurseState(),err=document.getElementById('nPushErr');
+  function fail(msg){if(err)err.textContent=msg;toast(msg,'warn');}
+  if(n.editId)return pendingEditSave();
+  var dstr=nursePushFormCheck(n,fail);if(!dstr)return false;
+  var plan=nurseOtChoicePlan(fail);if(!plan)return false;
+  var built=nurseConsumeCartLines(n,dstr,plan,fail);if(!built)return false;
   if(!Array.isArray(db.pendingSales))db.pendingSales=[];
   var rec={id:'PS'+uid(),ts:Date.now(),createdTs:Date.now(),date:dstr,
     name:String(n.name||'').trim()||'(이름 없음)',chart:String(n.chart||'').trim(),birthDecade:birthDecadeVal(n.birthDecade),memo:String(n.memo||'').trim(),
-    lines:lines,lotConsumptions:cons,stockDeducted:true,cost:totalCost,
+    lines:built.lines,lotConsumptions:built.cons,stockDeducted:true,cost:built.totalCost,
     createdBy:myUid(),createdByEmail:myEmail(),createdByName:myName()};
   db.pendingSales.push(rec);
-  /* 🧪 개봉 후 추적 품목 — 새 바이알 등록 또는 기존 개봉 바이알에 사용 이력 추가 */
-  var otChanged=false;
-  if(otMats.length){
-    if(!Array.isArray(db.openVials))db.openVials=[];
-    otMats.forEach(function(x){
-      var m=x.m,oc=otChoice[m.code];if(!oc)return;
-      var use={date:dstr,name:rec.name,chart:rec.chart,ts:Date.now(),pendingId:rec.id};
-      if(oc.mode==='open'){
-        var v=openVialById(oc.vialId);
-        if(v&&(v.status||'open')==='open'){
-          if(!Array.isArray(v.uses))v.uses=[];
-          v.uses.push(use);otChanged=true;
-        }
-      }else{
-        var vdays=openTrackDaysOf(m);
-        var nv={id:'OV'+uid(),ts:Date.now(),materialId:m.code,materialName:m.name,openDate:dstr,
-          expiryDate:iso(shift(parseISO(dstr),vdays)),days:vdays,status:'open',uses:[use],
-          openedBy:String(myName()||''),openedByUid:String(myUid()||''),openedPendingId:rec.id,
-          disposedAt:0,disposedDate:'',disposedBy:''};
-        db.openVials.push(nv);otChanged=true;
-      }
-    });
-  }
-  Object.keys(touched).forEach(function(code){var m=itemOf(code);if(m)syncStock(code);});
+  var otChanged=nurseApplyOpenVials(plan,rec,dstr);
+  Object.keys(built.touched).forEach(function(code){var m=itemOf(code);if(m)syncStock(code);});
   if(otChanged)save('openVials');
   saveMany(['lots','materials','pendingSales']);
   cloudFlushNow(); /* 수납 대기는 데스크 화면에 바로 보여야 하므로 800ms 디바운스 없이 즉시 저장 */
@@ -8852,11 +9156,10 @@ function nursePushPending(){
   n.sub='queue';
   render();
   var msg='수납 대기를 올렸습니다 · 재고 차감 완료';
-  if(shortMats.length)msg+=' · 재고부족 '+shortMats.slice(0,2).join(', ');
-  toast(msg,shortMats.length?'warn':'ok');
+  if(built.shortMats.length)msg+=' · 재고부족 '+built.shortMats.slice(0,2).join(', ');
+  toast(msg,built.shortMats.length?'warn':'ok');
   return true;
 }
-
 /* ---------- 간호팀: 재고 관리 (금액 숨김) ---------- */
 function nurseMatFiltered(){
   var n=nurseState(),q=String(n.stockQ||'').trim(),f=n.stockF||'all';
@@ -17150,6 +17453,7 @@ function roleCanSave(k){
     if(k==='materials'||k==='lots'||k==='stockMoves')return perm('stock_mgr')||perm('stock_audit')||perm('proc_edit');
     if(k==='procedures')return perm('proc_edit');
     if(k==='pendingSales')return perm('pending_input');
+    if(k==='pendingHistory')return perm('pending_input');
     if(k==='openVials')return perm('pending_input')||perm('stock_mgr');
     if(k==='stockAudits')return perm('stock_audit');
     return ['settings','buyRequests'].indexOf(k)>=0;
@@ -17162,7 +17466,7 @@ function roleCanSave(k){
     if(k==='approvals'&&!perm('portal'))return false;
     if(['materials','lots','procedures','stockMoves'].indexOf(k)>=0&&!(perm('stock_mgr')||perm('proc_edit'))){ if(!(perm('vendors')&&['materials','lots','stockMoves'].indexOf(k)>=0))return false; }
     if(k==='settings'||k==='agencies')return perm('settings_mgr');
-    if(k==='trash'||k==='openVials')return false;
+    if(k==='trash'||k==='openVials'||k==='pendingHistory')return false;
     if(k==='stockAudits'&&!(perm('stock_mgr')||perm('stock_audit')))return false;
   }
   return true;
@@ -17225,7 +17529,7 @@ function permAllowAct(act){
   if(act==='nStockFilter'||act==='nMatMore'||act==='nMatLess'||act==='stockPeriod'||act==='vialUsesToggle'||act==='vialHistToggle')return !!P.stock_mgr||!!P.stock_audit||!!P.proc_edit;
   if(act==='lotToggle'||act==='stockView')return !!P.stock_mgr||!!P.stock_audit||!!P.proc_edit;
   if(act==='procNewToggle'||act==='procNewCancel'||act==='procNewSave'||act==='procEdit'||act==='procMatAdd'||act==='procMatDel'||act==='procDraftPiece'||act==='procMatQuickAdd'||act==='procMatQuickClear'||act==='procMatQClear'||act==='procHisAdd'||act==='procHisDel')return P.proc_edit;
-  if(act==='nPushPending'||act==='nAddProc'||act==='nQtyInc'||act==='nQtyDec'||act==='nLineDel'||act==='nExtraAdd'||act==='nExtraDel'||act==='nCartClear'||act==='nProcQClear'||act==='nqsOpen'||act==='nqsClose'||act==='nqsQClear'||act==='nqsClear'||act==='nqsSave'||act==='vialMode'||act==='vialPick')return P.pending_input;
+  if(act==='nPushPending'||act==='nAddProc'||act==='nQtyInc'||act==='nQtyDec'||act==='nLineDel'||act==='nExtraAdd'||act==='nExtraDel'||act==='nCartClear'||act==='nProcQClear'||act==='nqsOpen'||act==='nqsClose'||act==='nqsQClear'||act==='nqsClear'||act==='nqsSave'||act==='vialMode'||act==='vialPick'||act==='pEdit'||act==='pEditSave'||act==='pEditCancel')return P.pending_input;
   if(act==='poFilter'||act==='poMore'||act==='poLess'||act==='poVendorPick'||act==='poItemPick'||act==='vtxItemPick'||act==='vtxItemClear')return true;
   if(act==='brSubmit')return true;
   if(act==='stockReqOpen'||act==='stockReqCancel'||act==='stockReqSend')return !!P.stock_mgr;
@@ -17858,7 +18162,7 @@ var READ_ACTS={demoReset:1,tab:1,period:1,salePeriod:1,expPeriod:1,salePrevDay:1
   matFilter:1,matMore:1,matLess:1,matShowDisc:1,nStockDisc:1,procCostF:1,costFixOpen:1,costAskNo:1,
   vendFilter:1,vendMore:1,vendLess:1,vendQClear:1,vendMgMore:1,poFilter:1,poMore:1,poLess:1,poVendorPick:1,poItemPick:1,vtxItemPick:1,vtxItemClear:1,
   vendDetailOpen:1,vendBack:1,vdtPeriod:1,vdtType:1,vdtQClear:1,freeClose:1,
-  leaveNegNo:1,undoDismiss:1,stockHistMore:1,stockHistUse:1,demoRoleSet:1,auditOpen:1,auditClose:1,auditFilter:1,auditHistMore:1,stockReqOpen:1,stockReqCancel:1,somOpen:1,somClose:1,somCopy:1};
+  leaveNegNo:1,undoDismiss:1,stockHistMore:1,stockHistUse:1,demoRoleSet:1,auditOpen:1,auditClose:1,auditFilter:1,auditHistMore:1,stockReqOpen:1,stockReqCancel:1,somOpen:1,somClose:1,somCopy:1,npendF:1};
 var ADMIN_ACTS={demoServerResetAsk:1,demoServerResetNo:1,demoServerResetGo:1,resetAsk:1,resetYes:1,resetYes2:1,clearAllAsk:1,clearAllYes:1,clearAllFinal:1,
   cloudSave:1,cloudSaveCancel:1,cloudLoad:1,publishReport:1,portalSync:1,checkGo:1,
   hrMealEdit:1,hrMealDone:1,hrMealPick:1,hrCompEdit:1,hrCompDone:1,hrCompPick:1,autoStockEdit:1,autoStockDone:1,staffEdit:1,staffEditDone:1,openAgencies:1,
@@ -17874,7 +18178,7 @@ var NURSE_ACTS={tab:1,nurseSub:1,authLogout:1,birthDecade:1,brSubmit:1,demoRoleS
   dspOpen:1,dspClose:1,dspLoc:1,dspSave:1,dspQClear:1,disposeUndo:1,disposeUndoBar:1,
   auditOpen:1,auditClose:1,auditFilter:1,auditApply:1,auditHistMore:1,
   procNewToggle:1,procNewCancel:1,procNewSave:1,procEdit:1,procMatAdd:1,procMatDel:1,procDraftPiece:1,procMatQuickAdd:1,procMatQuickClear:1,procMatQClear:1,
-  pcancelAsk:1,pcancelYes:1,pcancelNo:1,editCancel:1,undoDismiss:1,
+  pcancelAsk:1,pcancelYes:1,pcancelNo:1,pEdit:1,pEditSave:1,pEditCancel:1,npendF:1,editCancel:1,undoDismiss:1,
   vialMode:1,vialPick:1,vialUsesToggle:1,vialHistToggle:1,vialDispose:1,matOpenOn:1,npOpenTrackOn:1,
   reqNew:1,reqCancel:1,reqCat:1,reqSubmit:1};
 var DESK_ACTS={tab:1,authLogout:1,birthDecade:1,demoRoleSet:1,pay:1,saleSplit:1,addProc:1,qtyInc:1,qtyDec:1,lineDel:1,saveSale:1,saleTotalMode:1,saleCommReset:1,procQClear:1,
@@ -19593,7 +19897,7 @@ function askHTML(kind,id,label){
 }
 function roleTabs(){
   var r=myRole();
-  if(r==='admin')return TABS;
+  if(r==='admin')return (view.nurse&&view.nurse.editId)?TABS.concat(['nurse']):TABS; /* ✏️ 수납 대기 수정 중에만 진료실 화면 허용 */
   if(r==='nurse'){var n=['nurse'];if(perm('report_view'))n.push('report');return n;}
   if(r==='desk'){var d=['sales'];if(perm('report_view'))d.push('report');return d;}
   var out=[];
@@ -25819,6 +26123,10 @@ function onClick(e){
     case 'nExtraDel': if(view.nurse&&view.nurse.extras){view.nurse.extras.splice(Number(el.getAttribute('data-i')),1);refreshNurseCart();} break;
     case 'nCartClear': if(view.nurse){view.nurse.cart=[];view.nurse.extras=[];refreshNurseCart();} break;
     case 'nPushPending': nursePushPending(); break;
+    case 'pEdit': pendingEditOpen(id); break;
+    case 'pEditCancel': pendingEditCancel(); break;
+    case 'pEditSave': pendingEditSave(); break;
+    case 'npendF': if(view.nurse){var npf=el.getAttribute('data-v')||'all'; view.nurse.pendF=(npf==='pending'||npf==='done'||npf==='canceled')?npf:'all'; render();} break;
     case 'vialMode': { var __vn=nurseState(),__vc=el.getAttribute('data-code')||'',__vm=(el.getAttribute('data-v')==='open')?'open':'new'; var __vmat=itemOf(__vc); if(__vmat&&__vmat.openTrack&&__vmat.code){ var __vch=nurseOpenTrackChoiceOf(__vc); if(__vm==='open'){ var __vops=openVialsFor(__vc); if(__vops.length){__vch.mode='open'; if(!openVialById(__vch.vialId))__vch.vialId=__vops[0].id;} else {toast('개봉 중인 바이알이 없습니다','warn');} } else {__vch.mode='new';__vch.vialId='';} refreshNurseCart(); } break; }
     case 'vialPick': { var __vp=nurseState(),__vpc=el.getAttribute('data-code')||'',__vpi=el.getAttribute('data-id')||''; var __vpv=openVialById(__vpi); if(__vpv&&(__vpv.status||'open')==='open'&&__vpv.materialId===__vpc){ var __vpch=nurseOpenTrackChoiceOf(__vpc); __vpch.mode='open'; __vpch.vialId=__vpv.id; refreshNurseCart(); } break; }
     case 'vialUsesToggle': if(view.vialUses){ if(view.vialUses[id])delete view.vialUses[id]; else view.vialUses[id]=1; } else { view.vialUses={}; view.vialUses[id]=1; } render(); break;
