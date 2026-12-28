@@ -1590,7 +1590,7 @@ body[data-role="viewer"] .ai-top-btn,body[data-role="director"] .ai-top-btn{disp
     <h1>🔒 클리닉 ERP 로그인</h1>
     <p class="sub">허용된 구성원만 장부를 열람·입력할 수 있습니다.</p>
     <label for="authEmail">아이디 또는 이메일</label>
-    <input type="text" id="authEmail" name="email" autocomplete="username" required inputmode="text" autocapitalize="none" spellcheck="false" placeholder="아이디 또는 name@clinic.com">
+    <input type="text" id="authEmail" name="email" autocomplete="username" required inputmode="text" autocapitalize="none" spellcheck="false" placeholder="아이디(한글·영문) 또는 name@clinic.com">
     <label for="authPassword">비밀번호</label>
     <input type="password" id="authPassword" name="password" autocomplete="current-password" required placeholder="비밀번호">
     <label class="auth-opt" for="authRemember"><input type="checkbox" id="authRemember" name="remember" checked><span>로그인 유지 (자동 로그인)</span></label>
@@ -5650,12 +5650,12 @@ function securitySettingsHTML(){
   h+='<div class="sec-box"><h4>👥 계정·권한 관리 <span class="sec-tag">최고관리자 전용</span></h4><p class="note" style="margin:0 0 6px">전체 계정의 로그인 ID·권한·비밀번호 변경 상태를 볼 수 있고, 계정을 새로 만들거나 권한·비밀번호를 바꿀 수 있습니다. 이 화면은 최고관리자에게만 보입니다.</p>';
   h+='<div class="sec-list" id="secMemberList">'+(SEC.members?SEC.members.map(memberRowHTML).join(''):'<div class="sec-row"><small>불러오는 중…</small></div>')+'</div>';
   h+='<div class="sec-box" style="margin-top:8px"><h4>＋ 새 계정 만들기 <span class="sec-tag">ID · 초기 PW · 권한 선택</span></h4>'
-   +'<div class="grid2"><label class="fld"><span>로그인 ID (아이디 또는 이메일)</span><input type="text" id="mEmail" data-mnew="email" value="'+esc(mf.email)+'" placeholder="예: nurse, desk, hong 또는 name@clinic.com" autocomplete="off" autocapitalize="none" spellcheck="false"></label>'
+   +'<div class="grid2"><label class="fld"><span>로그인 ID (아이디 또는 이메일)</span><input type="text" id="mEmail" data-mnew="email" value="'+esc(mf.email)+'" placeholder="예: nurse, desk, 홍길동 또는 name@clinic.com" autocomplete="off" autocapitalize="none" spellcheck="false"></label>'
    +'<label class="fld"><span>표시 이름</span><input type="text" id="mName" data-mnew="name" maxlength="20" value="'+esc(mf.name)+'" placeholder="예: 간호팀 김지영"></label>'
    +'<label class="fld"><span>초기 비밀번호 (8자 이상)</span><input type="text" id="mPw" data-mnew="pw" value="'+esc(mf.pw)+'" placeholder="직접 입력 또는 🎲 자동 생성" autocomplete="off"></label>'
    +'<div class="fld"><span>초기 비밀번호 도구</span><button class="mini" type="button" data-act="mPwGen">🎲 자동 생성</button></div>'
    +'<label class="fld span2"><span>계정 방식</span><select id="mMode" data-mnew="mode"><option value="password"'+(mf.mode==='password'?' selected':'')+'>임시 비밀번호로 바로 로그인 (첫 로그인 때 비밀번호 변경 강제)</option><option value="invite"'+(mf.mode==='invite'?' selected':'')+'>초대 메일 발송</option></select></label></div>'
-   +'<div class="fld span2"><span>역할 프리셋</span><div class="vchips" style="margin-top:4px">'+mPbtns+'</div><p class="note" style="margin:4px 0 0">선택한 프리셋: <b>'+esc(mRoleLbl)+'</b> · 프리셋을 고르면 아래 권한 기본값이 자동으로 맞춰지고, 원하는 항목만 체크/해제할 수 있습니다. (설정·계정 관리·백업은 최고관리자 역할 전용입니다)</p><p class="note" style="margin:4px 0 0">짧은 아이디(<b>@ 없는 값</b>)는 내부 가상 주소로 자동 생성되며, 임시 비밀번호 방식으로만 만들 수 있습니다. 초대 메일은 실제 이메일을 입력할 때만 발송됩니다.</p></div>'
+   +'<div class="fld span2"><span>역할 프리셋</span><div class="vchips" style="margin-top:4px">'+mPbtns+'</div><p class="note" style="margin:4px 0 0">선택한 프리셋: <b>'+esc(mRoleLbl)+'</b> · 프리셋을 고르면 아래 권한 기본값이 자동으로 맞춰지고, 원하는 항목만 체크/해제할 수 있습니다. (설정·계정 관리·백업은 최고관리자 역할 전용입니다)</p><p class="note" style="margin:4px 0 0">짧은 아이디(<b>@ 없는 값</b>)는 내부 가상 주소로 자동 생성되며, 임시 비밀번호 방식으로만 만들 수 있습니다. <b>한글 이름</b>(예: 홍길동)도 아이디로 쓸 수 있고, 내부 영문 주소(예: honggildong@diar-erp.com)로 자동 변환되어 같은 한글 이름으로 로그인합니다. 초대 메일은 실제 이메일을 입력할 때만 발송됩니다.</p></div>'
    +(mf.role==='director'
       ?'<div class="fld span2"><span>원장 계정 접근 범위</span><div class="dir-note">🧑‍⚕️ <b>원장님 포털(./portal/) 전용 접근 — 내부 ERP 접근 불가</b><br>원장(director) 계정은 세부 권한을 고를 필요 없이 바로 만들 수 있습니다. 계정 방식은 <b>임시 비밀번호</b>로 생성되며, 첫 로그인 때 원장님 포털에서 새 비밀번호로 변경합니다.</div></div>'
       :'<div class="fld span2"><span>세부 권한 (이 계정에 허용할 기능)</span><div class="perm-grid">'+mPermBoxes+'</div></div>')
@@ -5751,7 +5751,7 @@ function memberCreate(){
   if(mode==='password')payload.password=pw;
   SEC.msg='처리 중…';renderSettings();
   secCall(payload).then(function(r){
-    SEC.msg=((r.invited?'초대 메일을 보냈습니다: ':'계정을 만들었습니다: ')+loginIdDisplay(email)+(role==='director'?' · 원장님 포털에서 첫 로그인 비밀번호 변경':(mode==='password'?' · 첫 로그인 때 비밀번호를 바꿔야 합니다':'')));
+    SEC.msg=((r.invited?'초대 메일을 보냈습니다: ':'계정을 만들었습니다: ')+((v.korean&&v.raw&&v.raw!==loginIdDisplay(email))?(v.raw+' → '+loginIdDisplay(email)):loginIdDisplay(email))+(role==='director'?' · 원장님 포털에서 첫 로그인 비밀번호 변경':(mode==='password'?' · 첫 로그인 때 비밀번호를 바꿔야 합니다':'')));
     view.mNew=null;view.edit=null;secLoad(true);renderSettings();
   })['catch'](function(e){SEC.msg='실패: '+String((e&&e.message)||e);renderSettings();});
 }
@@ -17812,22 +17812,76 @@ function authErrText(e){
 /* ---------- 짧은 아이디 → 내부 가상 이메일 (실제 이메일은 그대로 사용) ---------- */
 var LOGIN_DOMAIN='diar-erp.com';
 var LOGIN_LEGACY_DOMAINS=['example.com'];
+/* ---------- 한글 아이디 로그인: 한글 이름 → 실제 로그인 이메일 ----------
+   한글 이름은 그대로 Supabase 이메일이 될 수 없어, 기존 계정은 별칭(LOGIN_ID_ALIASES)으로 연결하고
+   새 한글 아이디는 한글을 로마자로 바꾼 내부 가상 주소(예: 홍길동 → honggildong@diar-erp.com)를 쓴다.
+   로그인(loginEmailCandidates)과 계정 만들기(loginIdInputToEmail)가 같은 규칙을 쓰므로
+   관리자가 한글 이름으로 계정을 만들면 그 한글 이름 그대로 로그인된다. */
+var LOGIN_ID_ALIASES={'김보경':'kimbokyeong@diar-erp.com','황춘영':'diar-desk@example.com'};
+var HANGUL_INIT=['g','kk','n','d','tt','r','m','b','pp','s','ss','','j','jj','ch','k','t','p','h'];
+var HANGUL_MED=['a','ae','ya','yae','eo','e','yeo','ye','o','wa','wae','oe','yo','u','wo','we','wi','yu','eu','ui','i'];
+var HANGUL_FIN=['','k','k','k','n','n','n','t','l','k','m','p','l','l','p','l','m','p','p','t','t','ng','t','t','k','t','t','p','t'];
+function loginIdNorm(raw){
+  var s=String(raw==null?'':raw).trim();
+  try{if(s.normalize)s=s.normalize('NFC');}catch(e){}
+  return s.toLowerCase();
+}
+function loginIdHasHangul(s){return /[\uac00-\ud7a3\u3131-\u318e]/.test(String(s||''));}
+function loginIdAliasEmail(raw){
+  var k=loginIdNorm(raw);
+  return (k&&Object.prototype.hasOwnProperty.call(LOGIN_ID_ALIASES,k))?LOGIN_ID_ALIASES[k]:'';
+}
+function loginIdAliasName(email){
+  var e=String(email||'').trim().toLowerCase();
+  for(var k in LOGIN_ID_ALIASES){if(Object.prototype.hasOwnProperty.call(LOGIN_ID_ALIASES,k)&&LOGIN_ID_ALIASES[k]===e)return k;}
+  return '';
+}
+function hangulToRoman(s){
+  var out='';
+  for(var i=0;i<s.length;i++){
+    var c=s.charCodeAt(i);
+    if(c>=0xAC00&&c<=0xD7A3){
+      var n=c-0xAC00,cho=Math.floor(n/588),jung=Math.floor((n%588)/28),jong=n%28;
+      out+=HANGUL_INIT[cho]+HANGUL_MED[jung]+HANGUL_FIN[jong];
+    }else out+=s.charAt(i);
+  }
+  return out;
+}
+function koreanLoginSlug(raw){
+  var k=loginIdNorm(raw);
+  if(!loginIdHasHangul(k))return '';
+  return hangulToRoman(k).toLowerCase().replace(/[^a-z0-9._-]+/g,'').replace(/^[._-]+|[._-]+$/g,'');
+}
 function loginEmailCandidates(raw){
-  var v=String(raw==null?'':raw).trim().toLowerCase();
+  var v=loginIdNorm(raw);
   if(!v)return [];
   if(v.indexOf('@')>=0)return [v];
+  var alias=loginIdAliasEmail(v);
+  if(alias)return [alias];
+  if(loginIdHasHangul(v)){
+    var slug=koreanLoginSlug(v);
+    return slug?[slug+'@'+LOGIN_DOMAIN]:[v+'@'+LOGIN_DOMAIN];
+  }
   var out=[v+'@'+LOGIN_DOMAIN];
   LOGIN_LEGACY_DOMAINS.forEach(function(d){if(out.indexOf(v+'@'+d)<0)out.push(v+'@'+d);});
   return out;
 }
 function loginIdInputToEmail(raw){
-  var v=String(raw==null?'':raw).trim().toLowerCase();
+  var v=loginIdNorm(raw);
   if(!v)return {ok:false,msg:'아이디(또는 이메일)를 입력해 주세요.'};
   if(v.indexOf('@')>=0){
     if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v))return {ok:false,msg:'이메일 형식이 올바르지 않습니다.'};
     return {ok:true,email:v,short:false};
   }
-  if(/\s/.test(v)||!/^[a-z0-9][a-z0-9._-]{0,28}[a-z0-9]$/.test(v))return {ok:false,msg:'아이디는 영문 소문자·숫자·._- 만 사용할 수 있습니다 (2~30자, 공백 불가).'};
+  if(/\s/.test(v))return {ok:false,msg:'아이디에는 공백을 쓸 수 없습니다.'};
+  if(loginIdHasHangul(v)){
+    var alias=loginIdAliasEmail(v);
+    if(alias)return {ok:true,email:alias,short:true,korean:true,raw:v};
+    var slug=koreanLoginSlug(v);
+    if(!slug||!/^[a-z0-9][a-z0-9._-]{0,28}[a-z0-9]$/.test(slug))return {ok:false,msg:'한글 아이디를 영문 주소로 바꿀 수 없습니다. 한글 2글자 이상(영문 30자 이내)으로 입력해 주세요.'};
+    return {ok:true,email:slug+'@'+LOGIN_DOMAIN,short:true,korean:true,raw:v};
+  }
+  if(!/^[a-z0-9][a-z0-9._-]{0,28}[a-z0-9]$/.test(v))return {ok:false,msg:'아이디는 영문 소문자·숫자·._- 또는 한글만 사용할 수 있습니다 (2~30자, 공백 불가).'};
   return {ok:true,email:v+'@'+LOGIN_DOMAIN,short:true};
 }
 function isVirtualLoginEmail(e){
@@ -17838,7 +17892,10 @@ function loginIdDisplay(e){
   var s=String(e||'').trim(),i=s.indexOf('@');
   if(i<0)return s;
   var d=s.slice(i+1).toLowerCase();
-  if(d===LOGIN_DOMAIN||LOGIN_LEGACY_DOMAINS.indexOf(d)>=0)return s.slice(0,i);
+  if(d===LOGIN_DOMAIN||LOGIN_LEGACY_DOMAINS.indexOf(d)>=0){
+    var nm=loginIdAliasName(s);
+    return nm||s.slice(0,i);
+  }
   return s;
 }
 /* ---------- 원장(director) 계정은 내부 ERP를 열지 않고 원장님 포털 전용 ---------- */
@@ -17893,7 +17950,7 @@ function authSignInSubmit(e){
   if(e&&e.preventDefault)e.preventDefault();
   var em=document.getElementById('authEmail'),pw=document.getElementById('authPassword');
   var errEl=document.getElementById('authErr'),btn=document.getElementById('authSubmit');
-  var raw=String((em&&em.value)||'').trim().toLowerCase();
+  var raw=loginIdNorm((em&&em.value)||'');
   var password=String((pw&&pw.value)||'');
   var keepIn=authRememberGet(),saveEmail=authSaveEmailGet();
   function fail(msg){if(errEl)errEl.textContent=msg;if(btn){btn.disabled=false;btn.textContent='로그인';}}
@@ -17924,7 +17981,8 @@ function authSignInSubmit(e){
       return ok;
     });
   }).then(function(){
-    return auditLog('login','auth','','로그인 · '+loginIdDisplay(eml)+' ('+(ROLE_LABEL[myRole()]||myRole())+')',{email:eml});
+    var shownLogin=loginIdHasHangul(raw)?raw:loginIdDisplay(eml);
+    return auditLog('login','auth','','로그인 · '+shownLogin+' ('+(ROLE_LABEL[myRole()]||myRole())+')',{email:eml});
   }).then(function(){
     authOnAuthenticated();
   })['catch'](function(err){
@@ -17951,7 +18009,7 @@ function authResetMail(){
   var em=document.getElementById('authEmail');var raw=String((em&&em.value)||'').trim().toLowerCase();
   var errEl=document.getElementById('authErr');
   if(!raw){if(errEl)errEl.textContent='아이디 또는 이메일을 입력한 뒤 다시 눌러 주세요.';return;}
-  if(raw.indexOf('@')<0){if(errEl)errEl.textContent='짧은 아이디 계정은 비밀번호 재설정 메일을 받을 수 없습니다. 관리자에게 PW 초기화를 요청해 주세요.';return;}
+  if(raw.indexOf('@')<0){if(errEl)errEl.textContent='짧은 아이디·한글 아이디 계정은 비밀번호 재설정 메일을 받을 수 없습니다. 관리자에게 PW 초기화를 요청해 주세요.';return;}
   var red=authResetRedirect();
   authApiFetch('/recover?redirect_to='+encodeURIComponent(red),{method:'POST',body:{email:raw}}).then(function(){
     if(errEl)errEl.textContent='';
