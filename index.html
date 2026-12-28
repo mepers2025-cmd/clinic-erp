@@ -4453,8 +4453,9 @@ function otMinutes(a){
   if(raw>0)ot=roundOtMinutes(raw);
   else if(raw<0){
     /* 정규 퇴근보다 일찍 퇴근 → 마이너스 OT (같은 OT 단위·반올림/절사 규칙). 예: 30분 반올림이면 15분↑ 일찍 → -30분, 14분↓ → 0분
-       단, 기준 퇴근 20:00 인 행의 19:30~20:00 퇴근은 기존 20:00 유예 규칙대로 0분 */
-    if(!(end===1200&&outM>=1170))ot=-roundOtMinutes(-raw);
+       단, 기준 퇴근 20:00 인 행의 19:30~20:00 퇴근은 기존 20:00 유예 규칙대로 0분
+       마케팅팀은 기준 퇴근보다 15분 이내 조기퇴근을 정상(0분)으로 본다 */
+    if(!attMarketingEarlyGrace(s,end,outM)&&!(end===1200&&outM>=1170))ot=-roundOtMinutes(-raw);
   }
   /* 조기출근 OT 인정([조기출근 OT 인정] 체크) — 기준 출근보다 일찍 온 분수를 같은 규칙으로 환산해 퇴근 OT에 합산 */
   ot+=attEarlyOtMinOf(s,a);
@@ -19519,6 +19520,7 @@ function aiAttHoursVal(v,allowNeg){
 /* 기준 퇴근(stdEndMin — 토요일 17:00 · 반차·보상휴가 차감 반영) 대비, 이 행에 입력한 보상휴가 사용(h)까지 빼고 얼마나 일찍 퇴근했는지(분) — 시간외와 같은 규칙(roundOtMinutes)으로 반올림/절사
    · 토요일 기준 퇴근은 17:00(1020분) — 직원별 satEnd 우선 · 오후반차는 15:00(900분) 고정
    · 기준 퇴근이 20:00(1200분)이면 19:30(1170분) 이후 퇴근까지는 정상(조기퇴근·OT 소진 아님)으로 본다
+   · 마케팅팀은 기준 퇴근보다 15분 이내 조기퇴근을 정상(0분)으로 본다(16분 이상 일찍이면 기존 규칙)
    · 오후반차(15:00) 기준은 15:00 그대로 적용 */
 function aiAttEarlyMinOf(s,r,rec){
   if(!s)return 0;
@@ -19530,6 +19532,7 @@ function aiAttEarlyMinOf(s,r,rec){
   if(!(useH>0))useH=aiAttHoursVal(rec&&rec.useHours,false);
   if(useH>0)end=Math.max(0,end-Math.round(useH*60));
   if(inM!=null&&outM<=inM)outM+=1440;
+  if(attMarketingEarlyGrace(s,end,outM))return 0;
   if(end===1200&&outM>=1170)return 0;
   var d=end-outM;
   return d>0?roundOtMinutes(Math.round(d)):0;
@@ -19539,6 +19542,19 @@ function attEarlyCheckSkip(s){
   if(!s)return false;
   var role=String(s.role||s.position||'').replace(/\s+/g,'');
   return /경영지원|마케팅/.test(role);
+}
+/* 마케팅팀 판별 — 역할/직급(role·position)에 '마케팅'이 포함되면 15분 조기퇴근 유예 대상 */
+function isMarketingStaff(s){
+  if(!s)return false;
+  var role=(String(s.role||'')+' '+String(s.position||'')).replace(/\s+/g,'');
+  return /마케팅/.test(role);
+}
+/* 마케팅팀 15분 조기퇴근 유예 — 기준 퇴근보다 1~15분 일찍 퇴근하면 정상(0분). 16분 이상 일찍이면 기존 마이너스 OT 규칙 적용 */
+function attMarketingEarlyGrace(s,endMin,outM){
+  if(!isMarketingStaff(s))return false;
+  if(endMin==null||outM==null)return false;
+  var early=endMin-outM;
+  return early>0&&early<=15;
 }
 /* 조기출근(분) — 기준 출근보다 10분 이상 빠른 경우만 (경영지원·마케팅은 0) */
 function attEarlyInMinOf(s,a){
@@ -19569,7 +19585,8 @@ function attEarlyOtMinOf(s,a){
 }
 /* ⚠️ 확인필요 판정 — 조기출근·늦은출근·조기퇴근 중 관리자가 아직 처리하지 않은 항목
    · 조기출근: [조기출근 OT 인정] 체크 시 처리 (경영지원·마케팅은 조기출근 판정 자체를 하지 않음)
-   · 늦은출근: 기준 출근 30분 초과 시에만 판정 · 오전반차 선택 · 오전 OT 사용 반영 · 사용(h) 입력 시 처리 */
+   · 늦은출근: 기준 출근 30분 초과 시에만 판정 · 오전반차 선택 · 오전 OT 사용 반영 · 사용(h) 입력 시 처리
+   · 조기퇴근: aiAttEarlyMinOf 기준(마케팅팀은 15분 이내 조기퇴근 0분 → 확인필요 없음) */
 function attReviewOf(s,rec,useH){
   var o={halfDay:'',earlyIn:0,late:0,earlyOut:0,earlyOtMin:0,earlyHandled:false,lateHandled:false,needsReview:false,items:[]};
   if(!s||!rec)return o;
