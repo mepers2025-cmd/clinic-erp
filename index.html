@@ -628,6 +628,17 @@ main{min-width:0}
 .vtx-it-a b{font-size:12px;color:var(--ink)}
 .vtx-it-f .x{align-self:center}
 .vtx-custom-hit{border-style:dashed;border-color:var(--amber)}
+.vtx-hist{display:grid;gap:5px;padding:7px;border:1px solid var(--line);border-radius:10px;background:var(--chip)}
+.vtx-hist-h{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 6px;font-size:10.5px;color:var(--sub);line-height:1.4}
+.vtx-hist-h b{font-size:11.5px;color:var(--ink)}
+.vtx-hist-list{display:flex;flex-wrap:wrap;gap:5px;max-height:146px;overflow-y:auto;padding-bottom:1px}
+.vtx-hist-chip{display:inline-flex;flex-wrap:wrap;align-items:baseline;gap:2px 5px;max-width:100%;padding:5px 10px;border:1px solid var(--teal);border-radius:999px;background:var(--card);color:var(--ink);font:inherit;font-size:12px;line-height:1.3;cursor:pointer;text-align:left}
+.vtx-hist-chip:active{border-color:var(--teal);background:var(--teal-soft)}
+.vtx-hist-chip b{font-weight:700;font-size:12px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vtx-hist-chip span{font-size:11px;font-weight:700;color:var(--teal-ink);white-space:nowrap}
+.vtx-hist-chip span.none{font-weight:400;color:var(--sub)}
+.vtx-hist-chip.off,.vtx-hist-chip[disabled]{border-style:dashed;border-color:var(--line);background:var(--field);color:var(--sub);cursor:not-allowed;opacity:.8;border-radius:10px}
+.vtx-hist-chip .vtx-hist-off{flex:1 1 100%;font-size:10px;font-weight:400;color:var(--amber);white-space:normal;line-height:1.35}
 @media(max-width:480px){.vtx-it-f{grid-template-columns:1fr 1fr auto}.vtx-it-a{grid-column:1/3;text-align:left}}
 .mgrid2{display:grid;grid-template-columns:1fr 1fr;gap:8px;align-items:end}
 .mealsum{background:var(--chip);border-radius:10px;padding:8px 10px;min-width:0}
@@ -15608,6 +15619,55 @@ function vtxnSort(a,b){
   if(a.date!==b.date)return a.date<b.date?-1:1;
   return (Number(a.ts)||0)-(Number(b.ts)||0);
 }
+/* 이전 주문 품목 — 거래처의 이전 매입 상세내역(vendorTxns)에서 품목명·최근 단가를 뽑는다(매입 등록 폼의 '이전 주문 품목' 칩).
+   · type==='purchase' && itemName 존재 → 최신순(date 내림차순, 같으면 ts 내림차순) → itemName 중복 없이
+   · { itemName, materialId, unitPrice, qty, date }
+     - unitPrice: 가장 최근 매입 건 unitPrice (없으면 amount && qty ? round(amount/qty) : 0)
+     - materialId: db.materials 이름 일치(공백·괄호 무시) 또는 lotId → lot.materialId 역추적, 없으면 ''(직접 입력 품목) */
+function vtxHistMatCode(itemName, lotId){
+  if(lotId){
+    var lot=null;
+    (db.lots||[]).forEach(function(l){if(!lot&&l&&l.id===lotId)lot=l;});
+    if(lot&&lot.materialId&&itemOf(lot.materialId))return String(lot.materialId);
+  }
+  var nm=String(itemName||'').trim();
+  if(!nm)return '';
+  var hit=buyReqFindItemByName(nm);
+  if(hit&&hit.code)return String(hit.code);
+  var nk=buyReqNormName(nm),found='',cnt=0;
+  if(!nk)return '';
+  (db.materials||[]).forEach(function(m){
+    if(!m||!m.code)return;
+    if(buyReqNormName(m.name)===nk){cnt++;if(!found)found=String(m.code);}
+  });
+  return cnt===1?found:'';
+}
+function vtxHistoryItemsOf(vendorId){
+  var vid=String(vendorId||'');
+  if(!vid)return [];
+  var list=vendorTxnsOf(vid).filter(function(t){
+    return t&&t.type==='purchase'&&String(t.itemName||'').trim();
+  });
+  list.sort(function(a,b){
+    var ad=String(a.date||''),bd=String(b.date||'');
+    if(ad!==bd)return ad<bd?1:-1;
+    return (Number(b.ts)||0)-(Number(a.ts)||0);
+  });
+  var seen={},out=[];
+  list.forEach(function(t){
+    var nm=String(t.itemName||'').trim().slice(0,60);
+    var key=nm.toLowerCase();
+    if(seen[key]){
+      if(!seen[key].materialId){var mc=vtxHistMatCode(nm,t.lotId);if(mc)seen[key].materialId=mc;}
+      return;
+    }
+    var up=Math.round(Number(t.unitPrice)||0);
+    if(!(up>0)){var am=Number(t.amount)||0,q=Number(t.qty)||0;up=(am&&q)?Math.round(am/q):0;}
+    var rec={itemName:nm,materialId:vtxHistMatCode(nm,t.lotId),unitPrice:up>0?up:0,qty:Number(t.qty)||0,date:String(t.date||'')};
+    seen[key]=rec;out.push(rec);
+  });
+  return out;
+}
 /* 잔액 = 매입 누적 − 결제 누적 (기간과 무관한 전체 누적) */
 function vendorBalance(id){
   var b=0;
@@ -16309,6 +16369,47 @@ function vtxItemHitsHTML(){
 function refreshVtxItemHits(){
   var el=document.getElementById('vtxItemHits');
   if(el)el.innerHTML=vtxItemHitsHTML();
+  var he=document.getElementById('vtxHist');
+  if(he)he.innerHTML=vtxHistInnerHTML();
+}
+/* ---------- 이전 주문 품목 칩 — 누르면 그 품목이 최근 단가로 f.items 에 담긴다 ---------- */
+function vtxHistInnerHTML(){
+  var f=view.form.vtx;
+  var v=vendorOf(f.vendorId)||db.vendors[0];
+  if(!v)return '';
+  var all=vtxHistoryItemsOf(v.id);
+  if(!all.length)return '';
+  var q=String(f.itemQ||'').trim();
+  var list=q?all.filter(function(it){return listQMatch(it.itemName+' '+(it.materialId||''),q);}):all;
+  var on=!!f.stock;
+  var h='<div class="vtx-hist-h"><b>이전 주문 품목</b><span>('+all.length+'종 · 누르면 최근 단가로 담김)</span></div><div class="vtx-hist-list">';
+  if(!list.length)h+='<span class="po-hit-none">“'+esc(q)+'”에 맞는 이전 주문 품목이 없습니다</span>';
+  list.forEach(function(it){
+    var blocked=on&&!it.materialId;
+    var price=it.unitPrice>0?('<span>최근 '+won(it.unitPrice)+'원</span>'):'<span class="none">최근 단가 없음</span>';
+    if(blocked){
+      h+='<button class="vtx-hist-chip off" type="button" disabled aria-disabled="true"><b>'+esc(it.itemName)+'</b>'+price
+       +'<span class="vtx-hist-off">(재고 미관리/직접입력 — 재고 입고 OFF 시 선택 가능)</span></button>';
+    }else{
+      h+='<button class="vtx-hist-chip" type="button" data-act="vtxHistPick" data-name="'+esc(it.itemName)+'"><b>'+esc(it.itemName)+'</b>'+price+'</button>';
+    }
+  });
+  return h+'</div>';
+}
+function vtxHistPick(name){
+  var f=view.form.vtx;
+  name=String(name==null?'':name).trim();
+  if(!name)return false;
+  var hist=null;
+  vtxHistoryItemsOf(f.vendorId).forEach(function(it){if(!hist&&it.itemName===name)hist=it;});
+  if(!hist)return false;
+  if(f.stock&&!hist.materialId){toast('직접 입력 품목은 재고 입고를 끌 때만 담을 수 있습니다','warn');return false;}
+  var up=Math.round(Number(hist.unitPrice)||0);
+  f.materialId=hist.materialId||'';f.customItemName=hist.materialId?'':hist.itemName;f.itemQ='';
+  vtxAddRow({materialId:hist.materialId||'',customItemName:hist.materialId?'':hist.itemName,name:hist.itemName,qty:1,unitPrice:up});
+  var err=document.getElementById('vtxErr');if(err)err.textContent='';
+  render();
+  return true;
 }
 /* ---------- 매입 품목 목록(view.form.vtx.items) — 검색 결과를 누르면 1줄씩 담기고 한 번에 저장 ---------- */
 function vtxItems(){
@@ -16332,7 +16433,7 @@ function vtxAddRow(row){
     if(row.materialId&&r.materialId===row.materialId){dup=r;break;}
     if(!row.materialId&&!r.materialId&&String(r.customItemName||'')===String(row.customItemName||'')){dup=r;break;}
   }
-  if(dup){dup.qty=roundQty((Number(dup.qty)||0)+1,4);}
+  if(dup){dup.qty=roundQty((Number(dup.qty)||0)+1,4);if(!(Number(dup.unitPrice)>0)&&Number(row.unitPrice)>0)dup.unitPrice=Math.round(Number(row.unitPrice));}
   else items.push({materialId:row.materialId||'',customItemName:row.customItemName||'',name:String(row.name||'').trim().slice(0,60),
     qty:roundQty(Number(row.qty)||1,4),unitPrice:Math.round(Number(row.unitPrice)||0),amount:0});
   items.forEach(function(x){x.amount=vtxRowAmount(x);});
@@ -16440,6 +16541,7 @@ function vStockBlock(){
   var h='<div class="fld span2 vstock"><label class="switch"><input type="checkbox" id="vtxStock"'+(on?' checked':'')+'><span>재고 입고에도 바로 적용</span><i class="knob"></i></label>'
    +'<p class="note" style="margin-top:0">'+(on?'켜져 있으면 이 매입 건과 동시에 품목 재고가 늘고 로트가 쌓입니다.':'켜면 이 매입 건과 동시에 품목 재고가 늘고 로트가 쌓입니다. 끄면 품목·수량·단가는 거래처 대금 기록에만 남고 재고는 그대로입니다.')+'</p>'
    +'<div class="grid2 vstockg">'
+   +'<div id="vtxHist" class="span2">'+vtxHistInnerHTML()+'</div>'
    +'<div class="fld span2"><span>품목 검색 (선택)</span><input type="text" id="vtxItemQ" value="'+esc(f.itemQ||'')+'" placeholder="'+(on?'품목명·코드 검색 (예: 셀렉소, P015) — 누르면 입고 품목으로 담깁니다':'품목명·코드 검색 (예: 셀렉소, P015) — 맞는 품목이 없으면 직접 입력 품목으로 담습니다')+'" autocomplete="off" enterkeyhint="search" aria-label="매입 품목 검색"></div>'
    +'<div id="vtxItemHits" class="span2">'+vtxItemHitsHTML()+'</div>'
    +vtxItemsTableHTML();
@@ -18006,7 +18108,7 @@ function permAllowAct(act){
   if(act==='lotToggle'||act==='stockView')return !!P.stock_mgr||!!P.stock_audit||!!P.proc_edit;
   if(act==='procNewToggle'||act==='procNewCancel'||act==='procNewSave'||act==='procEdit'||act==='procMatAdd'||act==='procMatDel'||act==='procDraftPiece'||act==='procMatQuickAdd'||act==='procMatQuickClear'||act==='procMatQClear'||act==='procHisAdd'||act==='procHisDel')return P.proc_edit;
   if(act==='nPushPending'||act==='nAddProc'||act==='nQtyInc'||act==='nQtyDec'||act==='nLineDel'||act==='nExtraAdd'||act==='nExtraDel'||act==='nCartClear'||act==='nProcQClear'||act==='nqsOpen'||act==='nqsClose'||act==='nqsQClear'||act==='nqsClear'||act==='nqsSave'||act==='vialMode'||act==='vialPick'||act==='pEdit'||act==='pEditSave'||act==='pEditCancel')return P.pending_input;
-  if(act==='poFilter'||act==='poMore'||act==='poLess'||act==='poVendorPick'||act==='poItemPick'||act==='vtxItemPick'||act==='vtxItemClear')return true;
+  if(act==='poFilter'||act==='poMore'||act==='poLess'||act==='poVendorPick'||act==='poItemPick'||act==='vtxItemPick'||act==='vtxItemClear'||act==='vtxHistPick')return true;
   if(act==='brSubmit')return true;
   if(act==='stockReqOpen'||act==='stockReqCancel'||act==='stockReqSend')return !!P.stock_mgr;
   if(act==='somOpen'||act==='somClose'||act==='somCopy')return !!P.stock_mgr||!!P.stock_audit||!!P.vendors;
@@ -18694,7 +18796,7 @@ var READ_ACTS={demoReset:1,tab:1,period:1,salePeriod:1,expPeriod:1,salePrevDay:1
   commOpen:1,commClose:1,vendEdit:1,vendEditCancel:1,lvLedgerF:1,lvLedgerMore:1,mealLedOpen:1,mealLedCancel:1,editCancel:1,
   revealPatient:1,revealAcct:1,authLogout:1,
   matFilter:1,matMore:1,matLess:1,matShowDisc:1,nStockDisc:1,procCostF:1,costFixOpen:1,costAskNo:1,
-  vendFilter:1,vendMore:1,vendLess:1,vendQClear:1,vendMgMore:1,poFilter:1,poMore:1,poLess:1,poVendorPick:1,poItemPick:1,vtxItemPick:1,vtxCustomPick:1,vtxItemClear:1,vtxRowDel:1,
+  vendFilter:1,vendMore:1,vendLess:1,vendQClear:1,vendMgMore:1,poFilter:1,poMore:1,poLess:1,poVendorPick:1,poItemPick:1,vtxItemPick:1,vtxHistPick:1,vtxCustomPick:1,vtxItemClear:1,vtxRowDel:1,
   vendDetailOpen:1,vendBack:1,vdtPeriod:1,vdtType:1,vdtQClear:1,freeClose:1,
   leaveNegNo:1,undoDismiss:1,stockHistMore:1,stockHistUse:1,demoRoleSet:1,auditOpen:1,auditClose:1,auditFilter:1,auditHistMore:1,stockReqOpen:1,stockReqCancel:1,somOpen:1,somClose:1,somCopy:1,npendF:1};
 var ADMIN_ACTS={demoServerResetAsk:1,demoServerResetNo:1,demoServerResetGo:1,resetAsk:1,resetYes:1,resetYes2:1,clearAllAsk:1,clearAllYes:1,clearAllFinal:1,
@@ -26630,6 +26732,7 @@ function onClick(e){
     case 'vMethod': view.form.vtx.method=el.getAttribute('data-v'); render(); break;
     case 'vSettle': view.form.vtx.settle=el.getAttribute('data-v')==='즉시 완납'?'즉시 완납':'외상'; render(); break;
     case 'vtxItemPick': vtxItemPick(code); break;
+    case 'vtxHistPick': vtxHistPick(el.getAttribute('data-name')); break;
     case 'vtxCustomPick': vtxCustomPick(el.getAttribute('data-name')||view.form.vtx.itemQ); break;
     case 'vtxItemClear': vtxItemClear(); break;
     case 'vtxRowDel': vtxRowDel(Number(el.getAttribute('data-idx')||0)); break;
