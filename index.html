@@ -9081,35 +9081,84 @@ function nurseApplyOpenVials(plan,rec,dstr){
   var otMats=(plan&&plan.otMats)||[],otChoice=(plan&&plan.otChoice)||{},otChanged=false;
   if(!otMats.length)return false;
   if(!Array.isArray(db.openVials))db.openVials=[];
+  /* 🧪 총용량(cap) 초과 시: 기존 바이알은 잔량까지만 기록하고 '자동 폐기(용량 소진)' 처리한 뒤,
+     남은 사용량(left)을 cap 단위로 나눠 새 바이알(들)로 자동 개봉한다. */
+  function openNewVials(m,left,tpl){
+    var vdays=openTrackDaysOf(m);
+    /* 🆕 새 바이알 개봉 → 같은 품목의 기존 개봉 바이알은 자동 폐기 (이 수납 대기 취소·수정 시 원복할 수 있게 autoDisposedByPendingId 기록) */
+    db.openVials.forEach(function(old){
+      if(!old||old.materialId!==m.code)return;
+      if((old.status||'open')!=='open')return;
+      if(old.openedPendingId&&String(old.openedPendingId)===String(rec.id))return;
+      old.status='disposed';
+      old.disposedAt=Date.now();
+      old.disposedDate=dstr||todayStr();
+      old.disposedBy='자동 폐기(새 바이알 개봉)';
+      old.autoDisposedByPendingId=String(rec.id||'');
+      otChanged=true;
+    });
+    var ncap=roundQty(Number(m.cap)||0);
+    var guard=0;
+    while(left>0&&guard++<1000){
+      var chunk=roundQty(ncap>0?Math.min(left,ncap):left);
+      var nv={id:'OV'+uid(),ts:Date.now(),materialId:m.code,materialName:m.name,openDate:dstr,
+        expiryDate:iso(shift(parseISO(dstr),vdays)),days:vdays,status:'open',
+        uses:[{date:tpl.date,name:tpl.name,chart:tpl.chart,ts:tpl.ts,pendingId:tpl.pendingId,units:chunk}],
+        cap:Number(m.cap)||0,unit:String(m.unit||''),
+        openedBy:String(myName()||''),openedByUid:String(myUid()||''),openedPendingId:rec.id,
+        disposedAt:0,disposedDate:'',disposedBy:''};
+      db.openVials.push(nv);otChanged=true;
+      left=roundQty(left-chunk);
+      if(left>0){
+        /* 다 쓰고도 사용량이 남는 바이알은 용량 소진으로 마감하고 다음 바이알을 계속 연다 */
+        nv.status='disposed';
+        nv.disposedAt=Date.now();
+        nv.disposedDate=dstr||todayStr();
+        nv.disposedBy='자동 폐기(용량 소진)';
+        nv.autoDisposedByPendingId=String(rec.id||'');
+      }
+    }
+  }
   otMats.forEach(function(x){
     var m=x.m,oc=otChoice[m.code];if(!oc)return;
+    var need=roundQty(Number(x.units)||0);
     var use={date:dstr,name:rec.name,chart:rec.chart,ts:Date.now(),pendingId:rec.id,units:roundQty(Number(x.units)||0)};
     if(oc.mode==='open'){
       var v=openVialById(oc.vialId);
       if(v&&(v.status||'open')==='open'){
         if(!Array.isArray(v.uses))v.uses=[];
-        v.uses.push(use);otChanged=true;
+        var cap=roundQty(Number((v&&v.cap)||(m&&m.cap)||0));
+        if(cap>0){
+          var usedSoFar=openVialUsedTotal(v);
+          var rem=Math.max(0,roundQty(cap-usedSoFar));
+          if(need<=rem){
+            v.uses.push(use);otChanged=true;
+            /* 딱 총용량만큼 채워 잔량이 0이 되면 용량 소진으로 자동 폐기 */
+            if(need>0&&rem===need){
+              v.status='disposed';
+              v.disposedAt=Date.now();
+              v.disposedDate=dstr||todayStr();
+              v.disposedBy='자동 폐기(용량 소진)';
+              v.autoDisposedByPendingId=String(rec.id||'');
+            }
+          }else{
+            /* 잔량만 기존 바이알에 기록하고 소진 폐기 → 남은 사용량(left)은 새 바이알로 이월 */
+            if(rem>0)v.uses.push({date:dstr,name:rec.name,chart:rec.chart,ts:Date.now(),pendingId:rec.id,units:rem});
+            v.status='disposed';
+            v.disposedAt=Date.now();
+            v.disposedDate=dstr||todayStr();
+            v.disposedBy='자동 폐기(용량 소진)';
+            v.autoDisposedByPendingId=String(rec.id||'');
+            otChanged=true;
+            var left=roundQty(need-rem);
+            if(left>0)openNewVials(m,left,use);
+          }
+        }else{
+          v.uses.push(use);otChanged=true;
+        }
       }
     }else{
-      var vdays=openTrackDaysOf(m);
-      /* 🆕 새 바이알 개봉 → 같은 품목의 기존 개봉 바이알은 자동 폐기 (이 수납 대기 취소·수정 시 원복할 수 있게 autoDisposedByPendingId 기록) */
-      db.openVials.forEach(function(old){
-        if(!old||old.materialId!==m.code)return;
-        if((old.status||'open')!=='open')return;
-        if(old.openedPendingId&&String(old.openedPendingId)===String(rec.id))return;
-        old.status='disposed';
-        old.disposedAt=Date.now();
-        old.disposedDate=dstr||todayStr();
-        old.disposedBy='자동 폐기(새 바이알 개봉)';
-        old.autoDisposedByPendingId=String(rec.id||'');
-        otChanged=true;
-      });
-      var nv={id:'OV'+uid(),ts:Date.now(),materialId:m.code,materialName:m.name,openDate:dstr,
-        expiryDate:iso(shift(parseISO(dstr),vdays)),days:vdays,status:'open',uses:[use],
-        cap:Number(m.cap)||0,unit:String(m.unit||''),
-        openedBy:String(myName()||''),openedByUid:String(myUid()||''),openedPendingId:rec.id,
-        disposedAt:0,disposedDate:'',disposedBy:''};
-      db.openVials.push(nv);otChanged=true;
+      openNewVials(m,need,use);
     }
   });
   return otChanged;
@@ -9503,7 +9552,7 @@ function vialDispose(id){
   return true;
 }
 function vialRollbackPending(pendingId){
-  var list=db.openVials||[],changed=false,out=[],removedOpened={};
+  var list=db.openVials||[],changed=false,out=[],removedOpened={},keptOpened={};
   var pidS=String(pendingId);
   function isUseOf(u){return !!(u&&u.pendingId&&String(u.pendingId)===pidS);}
   list.forEach(function(v){
@@ -9514,6 +9563,7 @@ function vialRollbackPending(pendingId){
       var others=(Array.isArray(v.uses)?v.uses:[]).filter(function(u){return !isUseOf(u);});
       if(others.length){v.uses=others;delete v.openedPendingId;changed=true;out.push(v);}
       else{removedOpened[String(v.materialId||'')]=true;changed=true;}
+      if(others.length)keptOpened[String(v.materialId||'')]=true;
       return;
     }
     var uses=Array.isArray(v.uses)?v.uses:[];
@@ -9521,11 +9571,13 @@ function vialRollbackPending(pendingId){
     if(kept.length!==uses.length){v.uses=kept;changed=true;}
     out.push(v);
   });
-  /* 새로 개봉한 바이알이 취소됐으면, 그 개봉으로 자동 폐기된 기존 바이알을 개봉 상태로 원복 */
+  /* 새로 개봉한 바이알이 취소됐거나, 이 대기 건이 새 바이알 없이 기존 바이알을 용량 소진으로 자동 폐기했으면
+     그 개봉·소진으로 자동 폐기된 기존 바이알을 개봉 상태로 원복.
+     (이 대기 건이 연 새 바이알이 다른 환자 사용으로 남아 있으면 원복하지 않는다) */
   out.forEach(function(v){
     if(!v)return;
     if(v.autoDisposedByPendingId&&String(v.autoDisposedByPendingId)===pidS){
-      if(!removedOpened[String(v.materialId||'')])return;
+      if(keptOpened[String(v.materialId||'')])return;
       v.status='open';v.disposedAt=0;v.disposedDate='';v.disposedBy='';delete v.autoDisposedByPendingId;changed=true;
     }
   });
