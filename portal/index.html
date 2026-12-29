@@ -4,7 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
-<title>디아르 경영지원 리포트</title>
+<title>경영지원 리포트</title>
+<meta name="description" content="병원 일간·주간·월간 경영지원 리포트 포털">
+<meta property="og:title" content="경영지원 리포트">
+<meta property="og:description" content="병원 일간·주간·월간 경영지원 리포트 포털">
+<meta property="og:type" content="website">
 <style>
 :root{
   color-scheme: light dark;
@@ -550,7 +554,7 @@ button.st-row{width:100%;text-align:left;align-items:baseline}
   <header class="top">
     <div class="top-main">
       <p class="hosp"><span id="hospName"></span><span class="only">원장님 전용</span></p>
-      <h1 id="brandTitle">디아르 경영지원 리포트</h1>
+      <h1 id="brandTitle">경영지원 리포트</h1>
       <p class="sub" id="topSub"></p>
       <div class="portal-user" id="portalUser" hidden></div>
     </div>
@@ -594,7 +598,7 @@ button.st-row{width:100%;text-align:left;align-items:baseline}
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script>
-var DATA = {"meta":{"hospital":"","brand":"디아르 경영지원 리포트","provider":"경영지원팀","manager":"","asOf":"","latestDaily":"","latestWeekly":"","latestMonthly":""},"daily":[],"transfers":[],"issues":[],"orders":[],"weekly":[],"monthly":[],"requests":[],"reqArchive":[],"hr":null};
+var DATA = {"meta":{"hospital":"","brand":"경영지원 리포트","provider":"경영지원팀","manager":"","asOf":"","latestDaily":"","latestWeekly":"","latestMonthly":""},"daily":[],"transfers":[],"issues":[],"orders":[],"weekly":[],"monthly":[],"requests":[],"reqArchive":[],"hr":null};
 /* Supabase 실시간 연동 설정 (공개 publishable key · RLS 정책 적용) */
 var SB_URL = 'https://yvslamvdhpnkjjqnedoq.supabase.co';
 var SB_KEY = 'sb_publishable_PXRmMcvC81znMLuyaidV5Q_qrcCMeHr';
@@ -861,7 +865,7 @@ function paAcctHTML(t){
 
 
 /* ============================================================
-   디아르 경영지원 리포트 — 원장님 전용 포털
+   경영지원 리포트 — 원장님 전용 포털
    localStorage keys: meppers_portal_done_<id>, meppers_portal_comment_<id>,
                       meppers_portal_order_<code>, meppers_portal_order_comment_<code>
    sessionStorage keys: meppers_portal_tab / _daily / _week / _month
@@ -3213,7 +3217,8 @@ function renderPanel(){
 }
 function renderTop(){
   var bt = document.getElementById('brandTitle');
-  if (bt) bt.textContent = DATA.meta.brand || '디아르 경영지원 리포트';
+  if (bt) bt.textContent = DATA.meta.brand || META_BRAND_DEFAULT;
+  try { if (DATA.meta.brand) document.title = DATA.meta.brand; } catch (e) {}
   var sub = document.getElementById('topSub');
   if (sub) {
     var t = parseISO(todayISO());
@@ -3862,6 +3867,8 @@ function demoRequested(){
 }
 function clinicNameFor(code){
   if (PDEMO && String(code) === DEMO_PORTAL_CLINIC) return DEMO_PORTAL_HOSP;
+  /* 실운영 디아르 병원 코드 — 브랜드('디아르 경영지원 리포트') 판정에만 사용. 병원명 표시는 리포트의 clinic_name 을 따른다 */
+  if (String(code) === 'diar_10ad629c5ecffddb') return '디아르의원';
   return '';
 }
 function clinicEmptyPending(){
@@ -4364,16 +4371,25 @@ function fetchLive(manual){
   });
 }
 /* 과거 발행 리포트(payload.meta)에 남은 구 표기(메퍼스·담당자명)를 현재 기준으로 정규화 — DB 원본은 건드리지 않고 표시만 정리 */
-var META_BRAND_DEFAULT = '디아르 경영지원 리포트';
+var META_BRAND_DEFAULT = '경영지원 리포트';
+var META_BRAND_DIAR = '디아르 경영지원 리포트';
+var META_BRAND_DEMO = '테스트클리닉 경영지원 리포트';
 var META_PROVIDER_DEFAULT = '경영지원팀';
+function isDiarBrandClinic(code){ return clinicNameFor(code) === '디아르의원'; }
 function normLegacyMetaText(s){
   s = String(s == null ? '' : s);
   if (!s) return '';
+  var diar = isDiarBrandClinic(LIVE.clinic); /* 실운영 디아르일 때만 '디아르 경영지원 리포트' — 데모·일반은 중립 표기 */
+  var brandText = diar ? META_BRAND_DIAR : META_BRAND_DEFAULT;
   s = s.replace(/주식회사\s*메퍼스\s*경영지원팀/g, '경영지원팀');
-  s = s.replace(/메퍼스\s*경영지원\s*리포트/g, '디아르 경영지원 리포트');
+  s = s.replace(/메퍼스\s*경영지원\s*리포트/g, brandText);
+  s = s.replace(/메퍼스\s*경영지원\s*팀/g, '경영지원팀');
+  s = s.replace(/디아르(?:피부과)?의원\s*경영지원\s*리포트/g, brandText);
+  s = s.replace(/디아르\s*경영지원\s*리포트/g, brandText);
   s = s.replace(/메퍼스\s*담당자\s*코멘트/g, '담당자 코멘트');
   s = s.replace(/메퍼스\s*메모/g, '담당자 메모');
   s = s.replace(/메퍼스/g, '경영지원팀');
+  if (!diar && /디아르/.test(s)) s = s.replace(/디아르\s*(?:피부과)?\s*의원\s*/g, '').replace(/디아르\s*/g, '').replace(/\s{2,}/g, ' ').trim();
   return s;
 }
 function applyReportMeta(m){
@@ -4394,6 +4410,10 @@ function applyLive(reports, actions, requests){
   DATA.meta.brand = normLegacyMetaText(DATA.meta.brand) || META_BRAND_DEFAULT;
   DATA.meta.provider = normLegacyMetaText(DATA.meta.provider) || META_PROVIDER_DEFAULT;
   if (/배재현/.test(String(DATA.meta.manager || ''))) DATA.meta.manager = '';
+  /* 브랜드 분기 — 🧪 데모·테스트클리닉은 디아르 미노출, 실운영 디아르만 '디아르 경영지원 리포트' (데이터 0건이어도 적용) */
+  if (isDemoClinicServer() || PDEMO){ DATA.meta.brand = META_BRAND_DEMO; DATA.meta.hospital = DEMO_PORTAL_HOSP; }
+  else if (isDiarBrandClinic(LIVE.clinic)){ if (!DATA.meta.brand || DATA.meta.brand === META_BRAND_DEFAULT) DATA.meta.brand = META_BRAND_DIAR; }
+  try{ document.title = DATA.meta.brand || META_BRAND_DEFAULT; }catch (e) {}
   LIVE.reports = reports.length; LIVE.actions = actions.length;
   LIVE.updatedAt = nowStamp();
   DATA.meta.asOf = todayISO();
@@ -4454,10 +4474,9 @@ function applyLive(reports, actions, requests){
   var clinicName = '';
   for (i = 0; i < reports.length; i++){ if (reports[i] && reports[i].clinic_name){ clinicName = reports[i].clinic_name; break; } }
   var fixedName = clinicNameFor(LIVE.clinic);
-  if (LIVE.clinic !== 'default' && fixedName) DATA.meta.hospital = fixedName;
+  /* 실운영 디아르의 '디아르의원'은 브랜드 판정용 이름 — 병원명은 리포트의 clinic_name(디아르피부과의원)을 그대로 쓴다 */
+  if (LIVE.clinic !== 'default' && fixedName && fixedName !== '디아르의원') DATA.meta.hospital = fixedName;
   else if (clinicName) DATA.meta.hospital = clinicName;
-  /* 🧪 테스트클리닉 서버 데모(demo_testclinic) — 브랜드·병원명에 디아르 미노출 */
-  if (isDemoClinicServer()){ DATA.meta.brand = '테스트클리닉 경영지원 리포트'; DATA.meta.hospital = '테스트클리닉'; try{ document.title = DATA.meta.brand; }catch (e) {} }
   DATA.meta.latestDaily = daily.length ? daily[daily.length - 1].date : '';
   DATA.meta.latestWeekly = weekly.length ? weekly[0].id : '';
   DATA.meta.latestMonthly = monthly.length ? monthly[0].id : '';
@@ -5083,10 +5102,10 @@ function demoPortalData(){
 function applyDemoLive(manual){
   var d=demoPortalData();
   LIVE.clinic=DEMO_PORTAL_CLINIC; LIVE.demo=false; LIVE.error=''; LIVE.tried=true; LIVE.loading=false;
-  DATA.meta.brand='테스트클리닉 경영지원 리포트'; DATA.meta.hospital=DEMO_PORTAL_HOSP;
+  DATA.meta.brand=META_BRAND_DEMO; DATA.meta.hospital=DEMO_PORTAL_HOSP;
   applyLive(d.reports,d.actions,d.requests);
-  DATA.meta.brand='테스트클리닉 경영지원 리포트'; DATA.meta.hospital=DEMO_PORTAL_HOSP;
-  try{ document.title='테스트클리닉 경영지원 리포트'; }catch(e){}
+  DATA.meta.brand=META_BRAND_DEMO; DATA.meta.hospital=DEMO_PORTAL_HOSP;
+  try{ document.title=META_BRAND_DEMO; }catch(e){}
   try{ document.body.classList.remove('auth-locked'); }catch(e){}
   if(manual) toast('🧪 데모 데이터를 다시 불러왔습니다');
   return true;
@@ -5109,6 +5128,11 @@ function boot(){
   LIVE.clinic = clinicFromURL();
   LIVE.demo = false;
   if (!LIVE.clinic) return;
+  /* 로그인 직후 — 실운영 디아르는 즉시 브랜드·제목을 디아르 리포트로 (데모·일반은 중립 유지) */
+  if (isDiarBrandClinic(LIVE.clinic) && (!DATA.meta.brand || DATA.meta.brand === META_BRAND_DEFAULT)){
+    DATA.meta.brand = META_BRAND_DIAR;
+    try { document.title = DATA.meta.brand; } catch (e) {}
+  }
   if (!LIVE.demo){
     DATA.daily = []; DATA.weekly = []; DATA.monthly = [];
     DATA.transfers = []; DATA.orders = []; DATA.issues = [];
