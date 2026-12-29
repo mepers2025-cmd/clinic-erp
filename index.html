@@ -6410,12 +6410,14 @@ function lineHTML(l,i){
   }else if(mat&&units>0){matNote=' · '+esc(useVol(mat,units))+' 차감';}
   var volRow=(p&&procHasVol(p)&&mat)?lineVolRowHTML(l,i,p,mat,units):'';
   var stepLbl=(p&&procHasVol(p)&&mat)?'<em>'+esc(buyShort(mat))+'</em>':'';
+  /* 수량 입력칸 스핀(▲/▼) 스텝 — 소수 용량 시술(defQty 없음)만 any, 일반·defQty 시술은 1 */
+  var qtyStep=(p&&procHasVol(p)&&!(Number(p.defQty)>0))?'any':'1';
   var amtCell=saleManualTotal()
     ?('<span class="amtag num">'+won(l.amt)+'</span>')
     :('<input type="text" inputmode="numeric" class="num" id="lcAmt'+i+'" data-amt="'+i+'" value="'+won(l.amt)+'" aria-label="결제금액">');
   return '<div class="line">'
    +'<div class="line-h"><span class="ln">'+esc(l.name)+'</span><button class="x" type="button" data-act="lineDel" data-i="'+i+'" aria-label="삭제">✕</button></div>'
-   +'<div class="line-b"><div class="qty"><button type="button" data-act="qtyDec" data-i="'+i+'" aria-label="수량 줄이기">−</button><input type="number" class="num qty-in" id="lcQty'+i+'" data-qty="'+i+'" step="any" min="0" inputmode="decimal" value="'+esc(qtyText(l.qty))+'" aria-label="수량"><button type="button" data-act="qtyInc" data-i="'+i+'" aria-label="수량 늘리기">+</button>'+stepLbl+'</div>'
+   +'<div class="line-b"><div class="qty"><button type="button" data-act="qtyDec" data-i="'+i+'" aria-label="수량 줄이기">−</button><input type="number" class="num qty-in" id="lcQty'+i+'" data-qty="'+i+'" step="'+qtyStep+'" min="0" inputmode="decimal" value="'+esc(qtyText(l.qty))+'" aria-label="수량"><button type="button" data-act="qtyInc" data-i="'+i+'" aria-label="수량 늘리기">+</button>'+stepLbl+'</div>'
    +'<div class="amt">'+amtCell+'<span>원</span></div></div>'
    +volRow
    +'<div class="line-c">재료원가 <span class="num" id="lcCost'+i+'">'+won(cost)+'</span>'+matNote+'</div></div>';
@@ -7687,7 +7689,7 @@ function saleEditHTML(s){
       var u=String(m.unit||'');
       h+='<label class="sale-eq"><span>실제 '+esc(u)+'</span><input type="number" step="any" min="0" inputmode="decimal" data-se="lineVol" data-i="'+i+'" value="'+esc(qtyText(Number(dl.vol)||0))+'"><em>'+esc(u)+'</em></label>';
     }else{
-      h+='<label class="sale-eq"><span>수량</span><input type="number" step="any" min="0" inputmode="decimal" data-se="lineQty" data-i="'+i+'" value="'+esc(qtyText(Number(dl.qty)||0))+'"><em>'+(isDaily?'건':'')+'</em></label>';
+      h+='<label class="sale-eq"><span>수량</span><input type="number" step="1" min="0" inputmode="decimal" data-se="lineQty" data-i="'+i+'" value="'+esc(qtyText(Number(dl.qty)||0))+'"><em>'+(isDaily?'건':'')+'</em></label>';
     }
     h+='<button class="x" type="button" data-act="saleEditDelLine" data-i="'+i+'" aria-label="시술 행 삭제">✕</button></div>';
   });
@@ -8347,9 +8349,11 @@ function nurseCartLineHTML(l,i){
       cons.push(esc(m.name)+(u?' '+esc(useVol(m,u.units)):''));
     });
   }
+  /* 수량 입력칸 스핀(▲/▼) 스텝 — 소수 용량 시술(defQty 없음)만 any, 일반·defQty 시술은 1 */
+  var qtyStep=(p&&procHasVol(p)&&!(Number(p.defQty)>0))?'any':'1';
   var h='<div class="line">'
    +'<div class="line-h"><span class="ln">'+esc(l.name)+'</span><button class="x" type="button" data-act="nLineDel" data-i="'+i+'" aria-label="줄 삭제">✕</button></div>'
-   +'<div class="line-b"><div class="qty"><button type="button" data-act="nQtyDec" data-i="'+i+'" aria-label="수량 줄이기">−</button><input type="number" class="num qty-in" id="nQty'+i+'" data-nqty="'+i+'" step="any" min="0" inputmode="decimal" value="'+esc(qtyText(qty))+'" aria-label="수량"><button type="button" data-act="nQtyInc" data-i="'+i+'" aria-label="수량 늘리기">+</button></div>'
+   +'<div class="line-b"><div class="qty"><button type="button" data-act="nQtyDec" data-i="'+i+'" aria-label="수량 줄이기">−</button><input type="number" class="num qty-in" id="nQty'+i+'" data-nqty="'+i+'" step="'+qtyStep+'" min="0" inputmode="decimal" value="'+esc(qtyText(qty))+'" aria-label="수량"><button type="button" data-act="nQtyInc" data-i="'+i+'" aria-label="수량 늘리기">+</button></div>'
    +'<span class="badge">재고 차감</span></div>';
   if(p&&procHasVol(p)){
     var mm=procItem(p);
@@ -8497,7 +8501,8 @@ function nurseAddProc(code){
 function nurseQty(i,dir){
   var n=nurseState(),l=n.cart[i];
   if(!l)return;
-  var p=procOf(l.code),step=p?procSelQty(p):1;
+  /* defQty(기본 수량 3 등) 시술은 −/+ 한 번에 1씩 — 3→2→1→삭제 */
+  var p=procOf(l.code),step=Number(p&&p.defQty)>0?1:(p?procSelQty(p):1);
   var q=roundQty((Number(l.qty)||0)+dir*step,6);
   if(q<=0.0000005)n.cart.splice(i,1);
   else{l.qty=q;if(p&&procHasVol(p))l.vol=roundQty(volForQty(p,q));}
@@ -20424,7 +20429,9 @@ function changeQty(i,d){
   var l=view.cart[i];
   if(!l)return;
   var p=procOf(l.code);
-  var q=roundQty((Number(l.qty)||0)+d*(p?procSelQty(p):1),6);
+  /* defQty(기본 수량 3 등) 시술은 −/+ 한 번에 1씩 — 3→2→1→삭제 */
+  var step=Number(p&&p.defQty)>0?1:(p?procSelQty(p):1);
+  var q=roundQty((Number(l.qty)||0)+d*step,6);
   if(q<=0.0000005){view.cart.splice(i,1);}
   else{l.qty=q;l.vol=procHasVol(p)?volForQty(p,q):0;if(!l.edited)l.amt=cartLineBaseAmt(l);}
   renderReceipt();
