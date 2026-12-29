@@ -1500,7 +1500,9 @@ body[data-role="viewer"] .ai-top-btn,body[data-role="director"] .ai-top-btn{disp
 
 .vialcard .mat.vial-item{border-color:var(--teal)}
 .vialcard .mat.vial-item.due{border-color:var(--red);background:var(--red-soft)}
-.vialcard .mat.vial-item.due .mat-h{background:var(--math-low-bg);border-color:var(--math-low-bd);border-left-color:var(--red)}
+.vialcard .mat-h{background:transparent;border:0;border-left:0;border-radius:0;padding:0;margin-bottom:4px;flex-wrap:nowrap;gap:6px}
+.vialcard .mat-h .badge{flex-shrink:0}
+.vialcard .mat-n{font-size:13.5px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .vialhistbar{margin-top:8px}
 .vial-hist{margin-top:4px}
 .vialsel{border:1px dashed var(--teal);border-radius:10px;background:var(--teal-soft);padding:8px 9px;margin-top:8px}
@@ -7773,18 +7775,22 @@ function saleEditSave(){
     paySplit=salePayBlank();
     SALE_PAYS.forEach(function(p){paySplit[p]=salePayNum((d.paySplit||{})[p]);});
     total=saleSplitTotal(paySplit);
-    if(total<=0){fail('총 수납액을 확인해 주세요.','saleEPayCard');return;}
+    if(total<0){fail('총 수납액을 확인해 주세요.','saleEPayCard');return;}
     pay=saleSplitPrimary(paySplit);
   }else{
-    total=Math.max(0,Math.round(Number(digits(d.total))||0));
-    if(total<=0){fail('총 수납액을 확인해 주세요.','saleETotal');return;}
+    /* 0원 매출 수정 허용 — 빈 입력·음수만 막는다 */
+    var edRaw=String(d.total==null?'':d.total),edDig=edRaw.replace(/[^0-9]/g,'');
+    if(edDig===''){fail('총 수납액을 입력해 주세요.','saleETotal');return;}
+    if(edRaw.indexOf('-')>=0){fail('총 수납액은 0원 이상이어야 합니다.','saleETotal');return;}
+    total=Math.round(Number(edDig)||0);
     if(d.split){
       paySplit=salePayBlank();
       SALE_PAYS.forEach(function(p){paySplit[p]=salePayNum((d.paySplit||{})[p]);});
       var edSum=saleSplitTotal(paySplit);
-      if(edSum<=0){fail('복합 결제 금액을 입력해 주세요.','saleETotal');return;}
+      if(total>0&&edSum<=0){fail('복합 결제 금액을 입력해 주세요.','saleETotal');return;}
       if(edSum!==total){fail('복합 결제 금액 합계 '+won(edSum)+'원이 총 수납액 '+won(total)+'원과 다릅니다.','saleETotal',true);return;}
-      pay=saleSplitPrimary(paySplit);
+      if(total===0){paySplit=null;} /* 0원 수정은 분할 없이 단일 결제 0원으로 */
+      else pay=saleSplitPrimary(paySplit);
     }else{
       pay=salePayCanon(d.pay);
     }
@@ -8140,8 +8146,8 @@ function panePendingConfirm(){
    +'</div>'
    +'</div></div></div>'
    +'<div class="col col-side"><div class="card receipt"><div class="rc-top"><span>CHECKOUT · '+esc(labelMD(parseISO(validISODate(p.date)?p.date:todayStr())))+'</span><b>수납 대기</b></div>'
-   +'<div class="rc-row big"><span>최종 결제금액</span><span class="rcamt"><input type="text" inputmode="numeric" id="pTotal" data-pf="total" class="num" value="'+won(digits(f.total))+'" aria-label="최종 결제금액(원)"><b>원</b></span></div>'
-   +'<p class="note">위 칸의 금액을 최종 결제금액으로 확인·수정하세요. [매출 확정]을 누르면 매출 내역과 리포트에 반영됩니다.</p>'
+   +'<div class="rc-row big"><span>최종 결제금액</span><span class="rcamt"><input type="text" inputmode="numeric" id="pTotal" data-pf="total" class="num" value="'+(f.total===''||f.total==null?'':won(digits(f.total)))+'" aria-label="최종 결제금액(원)"><b>원</b></span></div>'
+   +'<p class="note">위 칸의 금액을 최종 결제금액으로 확인·수정하세요. 상담만 하고 간 경우처럼 결제금액이 0원이면 0을 그대로 두거나 입력해도 [매출 확정]됩니다. [매출 확정]을 누르면 매출 내역과 리포트에 반영됩니다.</p>'
    +'<button class="btn-primary" type="button" data-act="pConfirmSave">매출 확정</button>'
    +'<button class="btn-line" type="button" data-act="pConfirmCancel" style="margin-top:6px">← 수납 대기로 돌아가기</button>'
    +'<p class="err" id="pConfirmErr"></p></div></div></div>'
@@ -8154,16 +8160,20 @@ function pConfirmSave(){
   if(!isAdmin()&&!perm('sales_input')){fail('매출 입력·수납 확정 권한이 없습니다.');return false;}
   if(!p){fail('수납 대기 건을 찾을 수 없습니다.');return false;}
   if(!f)f=view.pconfirm={id:p.id,agencyId:defaultAgencyId(),commRate:'',pay:'카드',split:false,paySplit:null,total:''};
-  var total=Math.max(0,Math.round(Number(digits(f.total))||0));
-  if(total<=0){fail('최종 결제금액을 확인해 주세요.');return false;}
+  /* 0원 매출 확정 허용(상담만 하고 간 경우 · 선불로 결제해 두고 다음에 시술받는 경우) — 빈 입력·음수만 막는다 */
+  var pRaw=String(f.total==null?'':f.total),pDig=pRaw.replace(/[^0-9]/g,'');
+  if(pDig===''){fail('최종 결제금액을 입력해 주세요.');return false;}
+  if(pRaw.indexOf('-')>=0){fail('최종 결제금액은 0원 이상이어야 합니다.');return false;}
+  var total=Math.round(Number(pDig)||0);
   var pay=salePayCanon(f.pay),pPaySplit=null;
   if(f.split){
     pPaySplit=salePayBlank();
     SALE_PAYS.forEach(function(p){pPaySplit[p]=salePayNum((f.paySplit||{})[p]);});
     var pfs=saleSplitTotal(pPaySplit);
-    if(pfs<=0){fail('복합 결제 금액을 입력해 주세요.');return false;}
+    if(total>0&&pfs<=0){fail('복합 결제 금액을 입력해 주세요.');return false;}
     if(pfs!==total){fail('복합 결제 금액 합계 '+won(pfs)+'원이 최종 결제금액 '+won(total)+'원과 다릅니다.');return false;}
-    pay=saleSplitPrimary(pPaySplit);
+    if(total===0){pPaySplit=null;} /* 0원 확정은 분할 없이 단일 결제 0원으로 저장 */
+    else pay=saleSplitPrimary(pPaySplit);
   }
   var ag=agencyOf(f.agencyId)||agencyOf(defaultAgencyId())||{id:'',name:'직접 내원 / 일반',rate:0};
   var defRate=clamp(Number(ag.rate)||0,0,30);
@@ -20872,7 +20882,13 @@ function saveSale(){
   if(!view.cart.length){fail('시술을 한 개 이상 담아 주세요.');return;}
   if(!String(f.name||'').trim()&&!String(f.chart||'').trim()){fail('환자명 또는 차트번호를 입력해 주세요.','saleName');return;}
   var t=totals();
-  if(t.amt<=0){fail('결제금액을 확인해 주세요.');return;}
+  /* 0원 매출 허용(서비스 시술 0원 · 선불금 차감으로 오늘 결제 0원) — 빈 입력·음수만 막는다 */
+  if(saleManualTotal()&&f.totalEdited){
+    var sRaw=String(f.total==null?'':f.total);
+    if(sRaw.replace(/[^0-9]/g,'')===''){fail('결제금액을 입력해 주세요.','saleTotal');return;}
+    if(sRaw.indexOf('-')>=0){fail('결제금액은 0원 이상이어야 합니다.','saleTotal');return;}
+  }
+  if(t.amt<0){fail('결제금액을 확인해 주세요.');return;}
   var auto=!!db.settings.autoStock;
   var touched={},shortMats=[],lotConsumptions=[];
   var lines=view.cart.map(function(l){
@@ -20916,9 +20932,10 @@ function saveSale(){
     paySplit=salePayBlank();
     SALE_PAYS.forEach(function(p){paySplit[p]=salePayNum((f.paySplit||{})[p]);});
     var pSum=saleSplitTotal(paySplit);
-    if(pSum<=0){fail('복합 결제 금액을 입력해 주세요.','saleTotal');return;}
+    if(total>0&&pSum<=0){fail('복합 결제 금액을 입력해 주세요.','saleTotal');return;}
     if(pSum!==total){fail('복합 결제 금액 합계 '+won(pSum)+'원이 총 수납액 '+won(total)+'원과 다릅니다.','saleTotal');return;}
-    payOut=saleSplitPrimary(paySplit);
+    if(total===0){paySplit=null;} /* 0원 저장은 분할 없이 단일 결제 0원으로 */
+    else payOut=saleSplitPrimary(paySplit);
   }
   var fee=saleFeeFor(paySplit,total,payOut,!!f.split);
   var ag=curAgency();
@@ -27183,7 +27200,7 @@ function onInput(e){
     var sdf=view.form.sale;
     sdf.totalMode='manual';
     sdf.totalEdited=true;
-    sdf.total=sdt?parseInt(sdt,10):0;
+    sdf.total=sdt?String(parseInt(sdt,10)):'';
     t.value=sdt?won(sdf.total):'';
     updateReceipt();
     return;
