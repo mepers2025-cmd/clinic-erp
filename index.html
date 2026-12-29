@@ -14431,8 +14431,10 @@ function attRowFlagsHTML(a,s){
   else if(rev.halfDay==='오전반차')h+='<span class="badge ag" title="오전반차 — 기준 출근 +4시간">오전반차</span>';
   /* 기존 확정된 과거 기록(reviewAck): ⚠️ 확인필요·조기출근/늦은출근/조기퇴근 배지 미노출 */
   if(a.reviewAck)return h;
-  if(rev.needsReview)h+='<span class="badge warn" title="일반적이지 않은 출퇴근입니다 — 확인이 필요합니다">⚠️ 확인필요</span>';
-  if(rev.earlyIn>0)h+='<span class="badge amber" title="기준 출근보다 일찍 출근했습니다">조기출근'+(a.earlyOt?' · OT 인정':'')+'</span>';
+  /* ⚠️ 확인필요 — 퇴근시간이 기록되지 않은 행만 (조기출근·늦은출근·조기퇴근은 배지로만 안내) */
+  if(rev.needsReview)h+='<span class="badge warn" title="퇴근시간이 기록되지 않았습니다 — 확인이 필요합니다">⚠️ 확인필요 · 퇴근 미기록</span>';
+  /* 조기출근 배지 — 등록·수정 시 [조기출근 OT 인정]을 체크한 경우(earlyOt)에만 표시 */
+  if(rev.earlyIn>0&&a.earlyOt)h+='<span class="badge amber" title="기준 출근보다 일찍 출근했습니다 · 조기출근 OT 인정">조기출근 · OT 인정</span>';
   if(rev.late>0)h+='<span class="badge amber" title="기준 출근보다 30분 초과 늦게 출근했습니다">늦은출근'+((a.lateOt||(Number(a.useHours)||0)>0)?' · 오전 OT 사용':'')+'</span>';
   if(rev.earlyOut>0)h+='<span class="badge warn" title="기준 퇴근보다 빠릅니다">조기퇴근</span>';
   return h;
@@ -21546,12 +21548,13 @@ function attEarlyOtMinOf(s,a){
   if(st==null||inM>=st)return 0;
   return roundOtMinutes(st-inM);
 }
-/* ⚠️ 확인필요 판정 — 조기출근·늦은출근·조기퇴근 중 관리자가 아직 처리하지 않은 항목
-   · 조기출근: [조기출근 OT 인정] 체크 시 처리 (경영지원·마케팅은 조기출근 판정 자체를 하지 않음)
-   · 늦은출근: 기준 출근 30분 초과 시에만 판정 · 오전반차 선택 · 오전 OT 사용 반영 · 사용(h) 입력 시 처리
-   · 조기퇴근: aiAttEarlyMinOf 기준(마케팅팀은 15분 이내 조기퇴근 0분 → 확인필요 없음) */
+/* ⚠️ 확인필요 판정 — 퇴근시간이 비어 있는 행만 (출근시간은 있는데 퇴근시간 out/outTime 이 기록되지 않은 경우)
+   · 조기출근·늦은출근·조기퇴근은 각각 배지로만 안내하고 ⚠️ 확인필요로는 띄우지 않는다
+   · 조기출근(earlyIn): 기준 출근보다 10분 이상 빠른 경우(경영지원·마케팅은 판정 자체를 하지 않음) — 배지 표시는 [조기출근 OT 인정] 체크 시에만
+   · 늦은출근(late): 기준 출근 30분 초과 시에만 판정
+   · 조기퇴근(earlyOut): aiAttEarlyMinOf 기준(마케팅팀은 15분 이내 조기퇴근 0분) */
 function attReviewOf(s,rec,useH){
-  var o={halfDay:'',earlyIn:0,late:0,earlyOut:0,earlyOtMin:0,earlyHandled:false,lateHandled:false,needsReview:false,items:[]};
+  var o={halfDay:'',earlyIn:0,late:0,earlyOut:0,earlyOtMin:0,earlyHandled:false,lateHandled:false,needsReview:false,missingOut:false,items:[]};
   if(!s||!rec)return o;
   var date=String(rec.date||'').slice(0,10);
   o.halfDay=halfDayOfAtt(s,date,rec);
@@ -21561,9 +21564,10 @@ function attReviewOf(s,rec,useH){
   o.earlyOtMin=attEarlyOtMinOf(s,rec);
   o.earlyHandled=o.earlyIn>0&&!!rec.earlyOt;
   o.lateHandled=o.late>0&&(o.halfDay==='오전반차'||!!rec.lateOt||(Number(useH)||0)>0);
-  if(o.earlyIn>0&&!o.earlyHandled){o.needsReview=true;o.items.push('earlyIn');}
-  if(o.late>0&&!o.lateHandled){o.needsReview=true;o.items.push('late');}
-  if(o.earlyOut>0){o.needsReview=true;o.items.push('earlyOut');}
+  /* ⚠️ 확인필요 — 출근시간은 있고 퇴근시간(out/outTime)이 비어 있는 경우만 (무출근 휴가·결근 행은 출근이 없으므로 제외) */
+  var __inM=toMin(String(rec.in||rec.inTime||'').trim());
+  var __outM=toMin(String(rec.out||rec.outTime||'').trim());
+  if(__inM!=null&&__outM==null){o.needsReview=true;o.missingOut=true;o.items.push('missingOut');}
   /* 이미 확인·확정된 과거 근태(reviewAck)는 ⚠️ 확인필요를 띄우지 않는다 */
   if(rec.reviewAck===true)o.needsReview=false;
   return o;
@@ -24404,13 +24408,14 @@ function aiAttStatusCellHTML(r,i){
   var h='<div class="ai-att-cell">';
   var earlyIn=Number(r.earlyInMin)||0,late=Number(r.lateMin)||0,early=Number(r.earlyMin)||0;
   var f=Number(r.finalH)||0;
-  if(r.review)h+='<span class="badge warn" title="일반적이지 않은 출퇴근입니다 — 아래 선택으로 처리해 주세요">⚠️ 확인필요</span>';
+  if(r.review)h+='<span class="badge warn" title="퇴근시간이 기록되지 않았습니다 — 퇴근 시간을 입력하거나 확인해 주세요">⚠️ 확인필요 · 퇴근 미기록</span>';
   /* 결과 표기 — OT발생 Xh / OT소진 Xh 중 한 개만 */
   if(f>0)h+='<span class="ot-badge occ" data-ot="occ">OT발생 '+num(f,2)+'h</span>';
   else if(f<0)h+='<span class="ot-badge use" data-ot="use">OT소진 '+num(-f,2)+'h</span>';
   else h+='<span class="ot-badge" data-ot="zero">OT발생 0h</span>';
   if(earlyIn>0){
-    h+='<span class="badge amber" title="기준 출근보다 10분 이상 일찍 출근했습니다">조기출근</span>';
+    /* 조기출근 배지 — 관리자가 [조기출근 OT 인정]을 체크한 경우에만 표시 (체크 전에는 체크박스만) */
+    if(r.earlyOt)h+='<span class="badge amber" title="기준 출근보다 10분 이상 일찍 출근했습니다 — 조기출근 OT 인정">조기출근</span>';
     h+='<label class="ai-chk" title="일과와 관계없이 일찍 온 경우는 체크하지 마세요. 체크하면 이른 시간을 같은 OT 기준으로 환산해 퇴근 OT에 합산합니다"><input type="checkbox" data-aif="earlyOt" data-airow="'+i+'"'+(r.earlyOt?' checked':'')+'> 조기출근 OT 인정'+(r.earlyOt&&r.earlyOtMin?' (+'+num(r.earlyOtMin/60,2)+'h)':'')+'</label>';
   }
   if(late>0){
@@ -24429,9 +24434,9 @@ function aiAttStatusCellHTML(r,i){
 function aiAttPreviewCardHTML(a){
   var all=a.preview||[];
   var sum=aiPreviewSum(all);
-  var nRev=0,nEarlyIn=0,nLate=0,nEarlyOut=0;
+  var nRev=0,nEarlyOt=0,nLate=0,nEarlyOut=0;
   all.forEach(function(r){
-    if(Number(r.earlyInMin)>0)nEarlyIn++;
+    if(Number(r.earlyInMin)>0&&r.earlyOt)nEarlyOt++;
     if(Number(r.lateMin)>0)nLate++;
     if(Number(r.earlyMin)>0)nEarlyOut++;
     if(r.review)nRev++;
@@ -24443,7 +24448,7 @@ function aiAttPreviewCardHTML(a){
    +'<button type="button" class="vchip" data-act="aiReviewOnly" data-v="0" aria-pressed="'+(reviewOnly?'false':'true')+'">전체 <b>'+all.length+'</b></button>'
    +'<button type="button" class="vchip" data-act="aiReviewOnly" data-v="1" aria-pressed="'+(reviewOnly?'true':'false')+'">⚠️ 확인필요 <b>'+nRev+'</b></button>'
    +'</div>'
-   +'<div class="note" id="aiAttFlagSum" style="margin:0 0 4px;font-size:9.4px">조기출근 '+nEarlyIn+'건 · 늦은출근 '+nLate+'건 · 조기퇴근 '+nEarlyOut+'건 · ⚠️ 확인필요 '+nRev+'건</div>'
+   +'<div class="note" id="aiAttFlagSum" style="margin:0 0 4px;font-size:9.4px">조기출근 인정 '+nEarlyOt+'건 · 늦은출근 '+nLate+'건 · 조기퇴근 '+nEarlyOut+'건 · ⚠️ 확인필요 '+nRev+'건</div>'
    +'<div class="wz-scroll"><table class="wz-t ai-t ai-att"><colgroup><col style="width:5%"><col style="width:14%"><col style="width:12%"><col style="width:12%"><col style="width:8%"><col style="width:8%"><col style="width:7%"><col style="width:9%"><col style="width:25%"></colgroup><thead><tr>'
    +'<th title="전체 선택/해제"><button type="button" class="mini" data-act="aiSelAll" data-v="1" title="전체 선택">✓</button><button type="button" class="mini" data-act="aiSelAll" data-v="0" title="전체 해제">✕</button></th>'
    +'<th>직원</th><th>근무일자</th><th title="오후반차(15:00)는 기준 퇴근 15:00 · 오전반차는 기준 출근 +4시간으로 계산합니다">근무구분</th><th>출근</th><th>퇴근</th><th title="'+esc(otRuleLabel())+'로 자동 계산한 OT(h) — 숫자만 표시">자동 OT(h)</th><th title="자동 OT에 더함(+/-h) · 결과가 음수면 OT소진">수동조정</th><th>상태 · 확인</th>'
