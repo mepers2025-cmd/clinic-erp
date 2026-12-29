@@ -12889,9 +12889,10 @@ function mvResHTML(m,noDom){
   if(kind==='return')
     return '<span>🏥 간호팀</span><b>'+esc(qtyVolShort(m,nU))+'</b><span>→</span><b>'+esc(qtyVolShort(m,Math.max(0,nU-units)))+'</b><span class="tot">· 🏬 창고</span><b>'+esc(qtyVolShort(m,wU))+'</b><span>→</span><b>'+esc(qtyVolShort(m,wU+units))+'</b>';
   if(kind==='use'){
-    if(single)return '<span>현재고</span><b>'+esc(qtyVolShort(m,left))+'</b><span>→</span><b>'+esc(qtyVolShort(m,Math.max(0,left-units)))+'</b><span class="tot">· 사용량 '+esc(useQtyShort(m,units))+'</span>';
+    /* 간호팀(또는 단일 재고)은 모자라도 −수량으로 기록되므로 미리보기도 음수를 그대로 보여준다 */
+    if(single)return '<span>현재고</span><b>'+esc(qtyVolShort(m,left))+'</b><span>→</span><b>'+esc(qtyVolShort(m,left-units))+'</b><span class="tot">· 사용량 '+esc(useQtyShort(m,units))+'</span>';
     var usrc=mv.src==='wh'?'wh':'nurse',uav=usrc==='wh'?wU:nU;
-    return '<span>'+(usrc==='wh'?'🏬 창고':'🏥 간호팀')+'</span><b>'+esc(qtyVolShort(m,uav))+'</b><span>→</span><b>'+esc(qtyVolShort(m,Math.max(0,uav-units)))+'</b><span class="tot">· 사용량 '+esc(useQtyShort(m,units))+'</span>';
+    return '<span>'+(usrc==='wh'?'🏬 창고':'🏥 간호팀')+'</span><b>'+esc(qtyVolShort(m,uav))+'</b><span>→</span><b>'+esc(qtyVolShort(m,usrc==='wh'?Math.max(0,uav-units):uav-units))+'</b><span class="tot">· 사용량 '+esc(useQtyShort(m,units))+'</span>';
   }
   if(kind==='count'){
     var theo=single?left:nU,act=units,diff=roundQty(act-theo);
