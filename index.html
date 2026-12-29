@@ -9001,9 +9001,44 @@ function nurseOtChoicePlan(fail){
   }
   return {otMats:otMats,otChoice:otChoice};
 }
+/* 🧪 개봉 후 추적 품목: 이번 입력으로 실제 새로 개봉되는 바이알 수 — nurseApplyOpenVials 의 분할 규칙과 동일.
+   · mode 'open': 개봉 중 바이알 잔량(rem) 이내면 0개, 초과분(left)을 총용량(cap) 단위로 나눈 병 수(올림)
+   · mode 'new' : 총 사용량(totalNeed)을 총용량(cap) 단위로 나눈 병 수(최소 1개)
+   · cap<=0(총용량 미설정): open=0 · new=1 */
+function nurseOpenCountFor(m,oc,totalNeed){
+  var need=roundQty(Number(totalNeed)||0),capV=Number(m&&m.cap)>0?Number(m.cap):0,mode=(oc&&oc.mode==='open')?'open':'new';
+  if(!(capV>0))return mode==='new'?1:0;
+  if(mode==='open'){
+    var v=openVialById(oc.vialId);
+    if(!v)return 0;
+    var vcap=roundQty(Number(v.cap)||0);if(!(vcap>0))vcap=capV;
+    var rem=Math.max(0,roundQty(vcap-openVialUsedTotal(v)));
+    if(need<=rem)return 0;
+    var left=roundQty(need-rem);
+    if(!(left>0))return 0;
+    return Math.max(1,Math.ceil(Math.max(0,roundQty(left)-1e-9)/capV));
+  }
+  return Math.max(1,Math.ceil(Math.max(0,roundQty(need)-1e-9)/capV));
+}
 function nurseConsumeCartLines(n,dstr,plan,fail){
   var touched={},cons=[],shortMats=[],lines=[],totalCost=0;
-  var otChoice=(plan&&plan.otChoice)||{},otOpened={};
+  var otChoice=(plan&&plan.otChoice)||{},otOpened={},otNeed={};
+  ((plan&&plan.otMats)||[]).forEach(function(x){if(x&&x.m&&x.m.code)otNeed[String(x.m.code)]=roundQty(Number(x.units)||0);});
+  function otTotalNeed(code,fallback){return otNeed[code]!=null?otNeed[code]:roundQty(Number(fallback)||0);}
+  /* 🧪 실제 새로 개봉되는 바이알 수(openCount)만큼만 미개봉 재고를 차감한다.
+     예) 잔량 50U 기존 바이알에 80U 사용 → 새 바이알 1병(150U) 차감 / 새 바이알에 265.6U → 2병(300U) 차감 */
+  function otDeductOpened(code,m,oc,fallback){
+    var totalNeed=otTotalNeed(code,fallback);
+    var openCount=nurseOpenCountFor(m,oc,totalNeed);
+    if(!(openCount>0))return 0;
+    ensureLots(m);
+    var capV=Number(m.cap)>0?Number(m.cap):totalNeed;
+    var resV=consumeFIFO(code,roundQty(openCount*capV));
+    resV.lines.forEach(function(c){cons.push(c);});
+    if(resV.short>0)shortMats.push(m.name);
+    touched[code]=1;
+    return resV.cost;
+  }
   n.cart.forEach(function(l){
     var p=procOf(l.code);if(!p)return;
     var qty=Number(l.qty)||1,uvol=procHasVol(p)?lineVolOf(l,p):0,vol=procHasVol(p)?roundQty(uvol):0;
@@ -9013,18 +9048,11 @@ function nurseConsumeCartLines(n,dstr,plan,fail){
       var m=itemOf(ux.item);if(!m)return;
       if(m.noStock){matCost+=fifoCostOf(ux.item,ux.units);}
       else if(m.openTrack&&otChoice[ux.item]){
-        if(otChoice[ux.item].mode==='open'){
-          /* 기존 개봉 중 바이알 사용 — 미개봉 재고는 차감하지 않는다 */
-        }else if(!otOpened[ux.item]){
-          /* 새 바이알 개봉 — 미개봉 재고 1개(1바이알 = cap) 차감 */
+        if(!otOpened[ux.item]){
+          /* 기존 개봉 바이알 사용: 잔량 이내면 0병, 초과분이 새 바이알로 개봉되면 그 병 수만큼 차감
+             새 바이알 개봉: 총 사용량을 총용량으로 나눈 병 수(최소 1병)만큼 차감 */
           otOpened[ux.item]=1;
-          ensureLots(m);
-          var capV=Number(m.cap)>0?Number(m.cap):ux.units;
-          var resV=consumeFIFO(ux.item,capV);
-          matCost+=resV.cost;
-          resV.lines.forEach(function(c){cons.push(c);});
-          if(resV.short>0)shortMats.push(m.name);
-          touched[ux.item]=1;
+          matCost+=otDeductOpened(ux.item,m,otChoice[ux.item],ux.units);
         }
       }
       else{
@@ -9047,17 +9075,9 @@ function nurseConsumeCartLines(n,dstr,plan,fail){
     var matCost=0;
     if(m.noStock){matCost+=fifoCostOf(m.code,units);}
     else if(m.openTrack&&otChoice[m.code]){
-      if(otChoice[m.code].mode==='open'){
-        /* 기존 개봉 중 바이알 사용 — 미개봉 재고 차감 없음 */
-      }else if(!otOpened[m.code]){
+      if(!otOpened[m.code]){
         otOpened[m.code]=1;
-        ensureLots(m);
-        var capE=Number(m.cap)>0?Number(m.cap):units;
-        var resE=consumeFIFO(m.code,capE);
-        matCost+=resE.cost;
-        resE.lines.forEach(function(c){cons.push(c);});
-        if(resE.short>0)shortMats.push(m.name);
-        touched[m.code]=1;
+        matCost+=otDeductOpened(m.code,m,otChoice[m.code],units);
       }
     }
     else{
@@ -9767,10 +9787,18 @@ function nurseVialSelectHTML(){
       var v0=openVialById(c.vialId);
       if(v0){
         var dd0=openVialDday(v0);
-        h+='<p class="vialsel-hint">미개봉 재고 차감 없음 · '+esc(v0.openDate)+' 개봉 바이알에 이번 환자 사용 이력을 추가합니다'+(dd0.days<0?' · <b style="color:var(--red)">폐기 기한 경과 — 폐기 완료 후 새 바이알 개봉을 권장합니다</b>':'')+'</p>';
+        var v0n=nurseOpenCountFor(m,c,x.units);
+        var v0hint='미개봉 재고 차감 없음 · '+esc(v0.openDate)+' 개봉 바이알에 이번 환자 사용 이력을 추가합니다';
+        if(v0n>0){
+          var v0cap=roundQty(Number(v0.cap)||Number(m.cap)||0);
+          var v0rem=Math.max(0,roundQty(v0cap-openVialUsedTotal(v0)));
+          v0hint='미개봉 재고 '+v0n+'개 차감 · 이번 사용 '+esc(num(x.units,2))+esc(m.unit||'')+'이 잔여 '+esc(num(v0rem,2))+esc(m.unit||'')+'을 넘어 새 바이알 '+v0n+'개 자동 개봉 · '+esc(v0.openDate)+' 개봉 바이알에는 잔량만 기록합니다';
+        }
+        h+='<p class="vialsel-hint">'+v0hint+(dd0.days<0?' · <b style="color:var(--red)">폐기 기한 경과 — 폐기 완료 후 새 바이알 개봉을 권장합니다</b>':'')+'</p>';
       }
     }else{
-      h+='<p class="vialsel-hint">미개봉 재고 1개 차감 + 개봉 바이알 자동 등록 · 개봉일 '+esc(ndate)+' · 폐기예정 '+esc(expNew)+' ('+days+'일)</p>';
+      var newN=nurseOpenCountFor(m,c,x.units);
+      h+='<p class="vialsel-hint">미개봉 재고 '+newN+'개 차감 + 개봉 바이알 자동 등록 · 개봉일 '+esc(ndate)+' · 폐기예정 '+esc(expNew)+' ('+days+'일)</p>';
     }
     h+='</div>';
   });
