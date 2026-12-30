@@ -75,11 +75,11 @@ main{min-width:0}
 }
 .pane{display:block;min-width:0}
 .pane-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin:2px 2px 11px}
-.pane-head h2{font-size:16.5px;letter-spacing:-.03em;font-weight:700}
+.pane-head h2{font-size:21px;font-weight:800;letter-spacing:-.03em;line-height:1.25}
 .pane-head .hint{font-size:11px;color:var(--sub);margin-top:2px;max-width:44em}
 .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:13px;min-width:0;box-shadow:0 1px 2px rgba(16,32,48,.04)}
 .card-h{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px 8px;margin-bottom:9px}
-.card-h b{font-size:13px;letter-spacing:-.02em}
+.card-h b{font-size:14.5px;letter-spacing:-.02em}
 .card-h .cnt{font-size:10.5px;color:var(--sub);white-space:nowrap}
 .note{font-size:10.5px;color:var(--sub);line-height:1.5;margin-top:8px}
 .empty{text-align:center;padding:16px 10px;border:1px dashed var(--line);border-radius:12px;color:var(--sub)}
@@ -383,7 +383,7 @@ main{min-width:0}
 .mat-acts{display:flex;align-items:center;gap:3px;flex:0 0 auto}
 .mat-acts .x{font-size:13px;width:28px;height:28px}
 .sec-h{display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:14px 2px 2px}
-.sec-h b{font-size:12.5px;letter-spacing:-.02em}
+.sec-h b{font-size:18.5px;font-weight:800;letter-spacing:-.03em}
 .sec-h .cnt{font-size:10.5px;color:var(--sub)}
 .rate{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:11px;font-weight:700;padding:1px 5px;border-radius:5px}
 .rate.pos{background:var(--teal-soft);color:var(--teal-ink)}
@@ -8376,7 +8376,7 @@ function nurseSubAllowed(sub){
   return false;
 }
 function nurseState(){
-  if(!view.nurse)view.nurse={sub:'chart',name:'',chart:'',birthDecade:'',memo:'',date:todayStr(),procQ:'',cart:[],extras:[],extraCode:'',extraUnits:'',stockQ:'',stockF:'all',matMore:false,procListQ:'',qsOpen:false,qsQ:'',qsSel:{}};
+  if(!view.nurse)view.nurse={sub:'chart',name:'',chart:'',birthDecade:'',memo:'',date:todayStr(),procQ:'',cart:[],extras:[],extraCode:'',extraUnits:'',stockQ:'',stockF:'all',matMore:false,procListQ:'',qsOpen:false,qsQ:'',qsSel:{},pendF:'all',pendQ:'',pendMore:false};
   var n=view.nurse;
   if(!n.date||!validISODate(n.date))n.date=todayStr();
   if(n.birthDecade==null||BIRTH_DECADES.indexOf(String(n.birthDecade))<0)n.birthDecade='';
@@ -8387,6 +8387,8 @@ function nurseState(){
   if(n.qsQ==null)n.qsQ='';
   if(n.editId==null)n.editId='';
   if(n.pendF!=='pending'&&n.pendF!=='done'&&n.pendF!=='canceled')n.pendF='all';
+  if(n.pendQ==null)n.pendQ='';
+  if(n.pendMore!==true)n.pendMore=false;
   if(['chart','queue','stock','procs','req','buy'].indexOf(n.sub)<0||!nurseSubAllowed(n.sub)){
     var pick='';
     ['chart','queue','stock','procs','req','buy'].forEach(function(x){if(!pick&&nurseSubAllowed(x))pick=x;});
@@ -8661,6 +8663,12 @@ function nurseFieldSet(f,v){
     if(String(n.procListQ||'')===s)return;
     n.procListQ=s;
     var pl=document.getElementById('nProcList');if(pl)pl.innerHTML=nurseProcCardsHTML();
+  }
+  else if(f==='pendQ'){
+    /* S83: 최근 수납 대기 올린 건 검색 — 입력 중 포커스 유지(npendBody만 부분 갱신) */
+    if(String(n.pendQ||'')===s)return;
+    n.pendQ=s;n.pendMore=false;
+    refreshNurseRecentPending();
   }
 }
 /* 간호팀 수납 대기 — 수량 직접 입력(data-nqty). 수량을 바꾸면 실제 샷·소모 문구가 함께 갱신된다. */
@@ -9070,23 +9078,43 @@ function nurseEditBannerHTML(n){
    +(ep?'':'<p class="note" style="margin:2px 0 0;flex:1 0 100%;color:var(--red)">이미 수납 완료되었거나 취소된 건일 수 있습니다. [수정 취소]를 눌러 주세요.</p>')
    +'</div>';
 }
-function nurseRecentPendingHTML(){
+var NPEND_PAGE=10,NPEND_MAX=50;
+/* S83: 최근 수납 대기 올린 건 검색 대상 — 환자명·차트번호·시술/품목명·메모·등록자 (S78 공용 초성·혼합 검색 헬퍼 사용) */
+function nurseRecentPendingSearchParts(r){
+  var parts=[String((r&&r.name)||''),String((r&&r.chart)||''),String((r&&r.memo)||''),String((r&&r.createdByName)||'')];
+  ((r&&r.lines)||[]).forEach(function(l){
+    if(!l)return;
+    if(l.name)parts.push(String(l.name));
+    if(l.matCode){var m=itemOf(l.matCode);if(m&&m.name)parts.push(String(m.name));}
+    if(l.code){var p=procOf(l.code);if(p&&p.name)parts.push(String(p.name));}
+  });
+  return parts;
+}
+function nurseRecentPendingState(){
   var n=nurseState();
   var f=(n.pendF==='pending'||n.pendF==='done'||n.pendF==='canceled')?n.pendF:'all';
+  var q=String(n.pendQ||'').trim();
   var all=nurseRecentPendingAll();
-  var cnt={all:all.length,pending:0,done:0,canceled:0};
-  all.forEach(function(x){cnt[x.kind]=(cnt[x.kind]||0)+1;});
-  var list=all.filter(function(x){return f==='all'||x.kind===f;});
-  var shown=list.slice(0,20),canEdit=canPendingEdit();
-  var h='<div class="card npend-card" id="nurseRecentPending">'
-   +'<div class="card-h"><b>🧾 최근 수납 대기 올린 건</b><span class="cnt">전체 '+cnt.all+'건 · 최신순</span></div>'
-   +'<div class="lfilter npend-f" role="group" aria-label="수납 대기 상태 필터">'
+  var kindAll=all.filter(function(x){return f==='all'||x.kind===f;});
+  var list=kindAll.filter(function(x){return !q||searchPartsMatch(nurseRecentPendingSearchParts(x.rec),q);});
+  var cnt={all:0,pending:0,done:0,canceled:0};
+  all.forEach(function(x){
+    if(q&&!searchPartsMatch(nurseRecentPendingSearchParts(x.rec),q))return;
+    cnt.all++;cnt[x.kind]=(cnt[x.kind]||0)+1;
+  });
+  return {n:n,f:f,q:q,all:all,kindAll:kindAll,list:list,cnt:cnt};
+}
+function nurseRecentPendingBodyHTML(){
+  var st=nurseRecentPendingState(),n=st.n,f=st.f,q=st.q,list=st.list,cnt=st.cnt,canEdit=canPendingEdit();
+  var shown=list.slice(0,(n.pendMore?NPEND_MAX:NPEND_PAGE));
+  var h='<div class="lfilter npend-f" role="group" aria-label="수납 대기 상태 필터">'
    +[['all','전체'],['pending','⏳ 대기'],['done','✅ 완료'],['canceled','❌ 취소']].map(function(x){
       return '<button class="vchip" type="button" data-act="npendF" data-v="'+x[0]+'" aria-pressed="'+(f===x[0]?'true':'false')+'">'+x[1]+'<span class="vchip-n">'+cnt[x[0]]+'</span></button>';
     }).join('')+'</div>';
-  if(!shown.length){
-    h+='<p class="note" style="margin:0">'+(f==='all'?'최근 수납 대기로 올린 건이 없습니다. [수납 대기 올리기]를 누른 건이 여기에 순서대로 표시됩니다.':'이 상태의 최근 건이 없습니다.')+'</p>';
+  if(!list.length){
+    h+='<p class="note" style="margin:0">'+(q?('“'+esc(q)+'” 검색 결과가 없습니다. 다른 검색어를 입력해 보세요.'):(f==='all'?'최근 수납 대기로 올린 건이 없습니다. [수납 대기 올리기]를 누른 건이 여기에 순서대로 표시됩니다.':'이 상태의 최근 건이 없습니다.'))+'</p>';
   }else{
+    if(q)h+='<p class="note npend-hit" style="margin:0 0 6px">🔎 검색 결과 <b>'+list.length+'</b>건 · '+shown.length+'건 표시</p>';
     h+='<div class="npend-list">'+shown.map(function(x){
       var r=x.rec,badge,meta='';
       if(x.kind==='pending'){
@@ -9118,9 +9146,26 @@ function nurseRecentPendingHTML(){
        +'<div class="npend-meta">'+meta+'</div>'
        +'</div>'+act+'</div>';
     }).join('')+'</div>';
-    if(list.length>shown.length)h+='<p class="note" style="margin:6px 0 0">최근 '+shown.length+'건 표시 · 나머지 '+(list.length-shown.length)+'건은 상태 필터에서 확인하세요</p>';
+    if(list.length>NPEND_PAGE){
+      if(n.pendMore)h+='<div class="lmore npend-more"><button class="mini" type="button" id="npendLess" data-act="npendLess">▴ 접기</button>'+(list.length>NPEND_MAX?'<span class="cnt">상위 '+NPEND_MAX+'건 표시 · 전체 '+list.length+'건</span>':'')+'</div>';
+      else h+='<div class="lmore npend-more"><button class="mini plus" type="button" id="npendMore" data-act="npendMore">▾ 더보기 · '+(list.length-NPEND_PAGE)+'건 더</button></div>';
+    }
   }
-  return h+'</div>';
+  return h;
+}
+function refreshNurseRecentPending(){
+  var st=nurseRecentPendingState();
+  var body=document.getElementById('npendBody');if(body)body.innerHTML=nurseRecentPendingBodyHTML();
+  var cl=document.getElementById('npendQClear');if(cl)cl.hidden=!st.q;
+}
+function nurseRecentPendingHTML(){
+  var n=nurseState();
+  var h='<div class="card npend-card" id="nurseRecentPending">'
+   +'<div class="card-h"><b>🧾 최근 수납 대기 올린 건</b><span class="cnt">전체 '+nurseRecentPendingAll().length+'건 · 최신순</span></div>'
+   +'<div class="psearch npend-search"><input type="search" id="npendQ" data-nf="pendQ" value="'+esc(n.pendQ||'')+'" placeholder="환자명·차트번호·시술·품목·메모·등록자 검색 (초성 가능)" autocomplete="off" aria-label="최근 수납 대기 올린 건 검색"><button class="x" type="button" id="npendQClear" data-act="npendQClear" aria-label="검색어 지우기"'+(String(n.pendQ||'').trim()?'':' hidden')+'>✕</button></div>'
+   +'<div id="npendBody">'+nurseRecentPendingBodyHTML()+'</div>'
+   +'</div>';
+  return h;
 }
 function nurseFormClear(n){
   n.editId='';n.name='';n.chart='';n.birthDecade='';n.memo='';n.cart=[];n.extras=[];n.procQ='';n.date=todayStr();n.vialChoice={};
@@ -9207,12 +9252,22 @@ function nurseOpenCountFor(m,oc,totalNeed){
   if(mode==='open'){
     var v=openVialById(oc.vialId);
     if(!v)return 0;
-    var vcap=roundQty(Number(v.cap)||0);if(!(vcap>0))vcap=capV;
-    var rem=Math.max(0,roundQty(vcap-openVialUsedTotal(v)));
-    if(need<=rem)return 0;
-    var left=roundQty(need-rem);
-    if(!(left>0))return 0;
-    return Math.max(1,Math.ceil(Math.max(0,roundQty(left)-1e-9)/capV));
+    /* S82: 선택한 바이알 먼저 → 같은 품목의 나머지 개봉 중 바이알을 먼저 개봉한 순(openVialsFor 순서)으로 차감.
+       모든 개봉 중 바이알 잔량 합을 넘는 사용량(left)만 cap 단위로 새 바이알을 개봉한다. */
+    function __remOpen(o){
+      var vcap=roundQty(Number(o&&o.cap)||0);if(!(vcap>0))vcap=capV;
+      return Math.max(0,roundQty(vcap-openVialUsedTotal(o)));
+    }
+    var vleft=roundQty(need-__remOpen(v));
+    if(vleft>0){
+      openVialsFor(m.code).forEach(function(o){
+        if(!(vleft>0)||!o||String(o.id)===String(v.id))return;
+        if((o.status||'open')!=='open')return;
+        vleft=roundQty(vleft-__remOpen(o));
+      });
+    }
+    if(!(vleft>0))return 0;
+    return Math.max(1,Math.ceil(Math.max(0,roundQty(vleft)-1e-9)/capV));
   }
   return Math.max(1,Math.ceil(Math.max(0,roundQty(need)-1e-9)/capV));
 }
@@ -9301,18 +9356,8 @@ function nurseApplyOpenVials(plan,rec,dstr){
      남은 사용량(left)을 cap 단위로 나눠 새 바이알(들)로 자동 개봉한다. */
   function openNewVials(m,left,tpl){
     var vdays=openTrackDaysOf(m);
-    /* 🆕 새 바이알 개봉 → 같은 품목의 기존 개봉 바이알은 자동 폐기 (이 수납 대기 취소·수정 시 원복할 수 있게 autoDisposedByPendingId 기록) */
-    db.openVials.forEach(function(old){
-      if(!old||old.materialId!==m.code)return;
-      if((old.status||'open')!=='open')return;
-      if(old.openedPendingId&&String(old.openedPendingId)===String(rec.id))return;
-      old.status='disposed';
-      old.disposedAt=Date.now();
-      old.disposedDate=dstr||todayStr();
-      old.disposedBy='자동 폐기(새 바이알 개봉)';
-      old.autoDisposedByPendingId=String(rec.id||'');
-      otChanged=true;
-    });
+    /* S81 (2026-12-30 사용자 요청): 새 바이알을 개봉해도 같은 품목의 기존 개봉 중 바이알은 자동 폐기하지 않고 그대로 open 상태로 둔다.
+       (용량 소진으로 잔량을 다 쓴 바이알만 아래 while 분기에서 '자동 폐기(용량 소진)' 처리) */
     var ncap=roundQty(Number(m.cap)||0);
     var guard=0;
     while(left>0&&guard++<1000){
@@ -9339,39 +9384,53 @@ function nurseApplyOpenVials(plan,rec,dstr){
     var m=x.m,oc=otChoice[m.code];if(!oc)return;
     var need=roundQty(Number(x.units)||0);
     var use={date:dstr,name:rec.name,chart:rec.chart,ts:Date.now(),pendingId:rec.id,units:roundQty(Number(x.units)||0)};
+    /* S82: 개봉 바이알 하나에서 amount 중 실제로 기록한 양을 반환. 잔량을 넘으면 잔량만 기록하고 '자동 폐기(용량 소진)' */
+    function takeOpen(o,amount){
+      if(!o||(o.status||'open')!=='open')return 0;
+      if(!Array.isArray(o.uses))o.uses=[];
+      var cap=roundQty(Number(o.cap)||(Number(m.cap)||0));
+      if(!(cap>0)){o.uses.push(use);otChanged=true;return roundQty(Number(amount)||0);}
+      var usedSoFar=openVialUsedTotal(o);
+      var rem=Math.max(0,roundQty(cap-usedSoFar));
+      if(amount<=rem){
+        /* S82: 한 바이알에 amount(잔량 이월분)만큼 기록 — use.units(이번 품목 전체 사용량)와 다르면 기록용 사본(units=amount) */
+        o.uses.push(roundQty(Number(amount)||0)===roundQty(Number(use.units)||0)?use:{date:dstr,name:rec.name,chart:rec.chart,ts:Date.now(),pendingId:rec.id,units:roundQty(Number(amount)||0)});otChanged=true;
+        /* 딱 총용량만큼 채워 잔량이 0이 되면 용량 소진으로 자동 폐기 */
+        if(amount>0&&rem===amount){
+          o.status='disposed';
+          o.disposedAt=Date.now();
+          o.disposedDate=dstr||todayStr();
+          o.disposedBy='자동 폐기(용량 소진)';
+          o.autoDisposedByPendingId=String(rec.id||'');
+        }
+        return roundQty(Number(amount)||0);
+      }
+      /* 잔량만 기록하고 소진 폐기 → 남은 사용량(left)은 다음 개봉 바이알(없으면 새 바이알)로 이월 */
+      if(rem>0)o.uses.push({date:dstr,name:rec.name,chart:rec.chart,ts:Date.now(),pendingId:rec.id,units:rem});
+      o.status='disposed';
+      o.disposedAt=Date.now();
+      o.disposedDate=dstr||todayStr();
+      o.disposedBy='자동 폐기(용량 소진)';
+      o.autoDisposedByPendingId=String(rec.id||'');
+      otChanged=true;
+      return rem;
+    }
     if(oc.mode==='open'){
       var v=openVialById(oc.vialId);
       if(v&&(v.status||'open')==='open'){
-        if(!Array.isArray(v.uses))v.uses=[];
-        var cap=roundQty(Number((v&&v.cap)||(m&&m.cap)||0));
-        if(cap>0){
-          var usedSoFar=openVialUsedTotal(v);
-          var rem=Math.max(0,roundQty(cap-usedSoFar));
-          if(need<=rem){
-            v.uses.push(use);otChanged=true;
-            /* 딱 총용량만큼 채워 잔량이 0이 되면 용량 소진으로 자동 폐기 */
-            if(need>0&&rem===need){
-              v.status='disposed';
-              v.disposedAt=Date.now();
-              v.disposedDate=dstr||todayStr();
-              v.disposedBy='자동 폐기(용량 소진)';
-              v.autoDisposedByPendingId=String(rec.id||'');
-            }
-          }else{
-            /* 잔량만 기존 바이알에 기록하고 소진 폐기 → 남은 사용량(left)은 새 바이알로 이월 */
-            if(rem>0)v.uses.push({date:dstr,name:rec.name,chart:rec.chart,ts:Date.now(),pendingId:rec.id,units:rem});
-            v.status='disposed';
-            v.disposedAt=Date.now();
-            v.disposedDate=dstr||todayStr();
-            v.disposedBy='자동 폐기(용량 소진)';
-            v.autoDisposedByPendingId=String(rec.id||'');
-            otChanged=true;
-            var left=roundQty(need-rem);
-            if(left>0)openNewVials(m,left,use);
-          }
-        }else{
-          v.uses.push(use);otChanged=true;
+        var left=roundQty(need-takeOpen(v,need));
+        /* S82 (2026-12-30 사용자 요청): 선택한 바이알 잔량을 넘는 초과분은 바로 새 바이알을 열지 말고,
+           같은 품목의 나머지 개봉 중 바이알들을 먼저 개봉한 순(openVialsFor 순서)으로 차감.
+           열려 있는 개봉 바이알을 모두 쓰고도 left>0 이 남을 때만 새 바이알을 개봉한다. */
+        if(left>0){
+          openVialsFor(m.code).forEach(function(o){
+            if(!(left>0))return;
+            if(!o||String(o.id)===String(v.id))return;
+            if((o.status||'open')!=='open')return;
+            left=roundQty(left-takeOpen(o,left));
+          });
         }
+        if(left>0)openNewVials(m,left,use);
       }
     }else{
       openNewVials(m,need,use);
@@ -9646,9 +9705,13 @@ function isoDiffDays(a,b){
 function openVialsAll(){return (db.openVials||[]).filter(function(v){return v&&v.id&&v.materialId;});}
 function openVialById(id){var out=null;openVialsAll().forEach(function(v){if(!out&&String(v.id)===String(id))out=v;});return out;}
 function openVialSort(a,b){
+  /* S82 (2026-12-30 사용자 요청): 먼저 개봉한 바이알 우선 — openDate 오름차순 → ts 오름차순 → expiryDate 오름차순 */
+  var oa=String(a.openDate||''),ob=String(b.openDate||'');
+  if(oa!==ob)return oa<ob?-1:1;
+  var ta=Number(a.ts)||0,tb=Number(b.ts)||0;
+  if(ta!==tb)return ta-tb;
   var ea=String(a.expiryDate||''),eb=String(b.expiryDate||'');
-  if(ea!==eb)return ea<eb?-1:1;
-  return (Number(a.ts)||0)-(Number(b.ts)||0);
+  return ea<eb?-1:(ea>eb?1:0);
 }
 function openVialsOpenList(){return openVialsAll().filter(function(v){return (v.status||'open')==='open';}).sort(openVialSort);}
 function openVialsFor(code){return openVialsOpenList().filter(function(v){return v.materialId===code;});}
@@ -9984,11 +10047,18 @@ function nurseVialSelectHTML(){
       if(v0){
         var dd0=openVialDday(v0);
         var v0n=nurseOpenCountFor(m,c,x.units);
+        var v0cap=roundQty(Number(v0.cap)||Number(m.cap)||0);
+        var v0rem=Math.max(0,roundQty(v0cap-openVialUsedTotal(v0)));
+        var v0others=opens.filter(function(o){return String(o.id)!==String(v0.id);});
+        var v0tot=v0rem;
+        if(v0others.length)v0others.forEach(function(o){var ovc=roundQty(Number(o.cap)||Number(m.cap)||0);v0tot=roundQty(v0tot+Math.max(0,roundQty(ovc-openVialUsedTotal(o))));});
+        var v0need=roundQty(Number(x.units)||0);
         var v0hint='미개봉 재고 차감 없음 · '+esc(v0.openDate)+' 개봉 바이알에 이번 환자 사용 이력을 추가합니다';
         if(v0n>0){
-          var v0cap=roundQty(Number(v0.cap)||Number(m.cap)||0);
-          var v0rem=Math.max(0,roundQty(v0cap-openVialUsedTotal(v0)));
-          v0hint='미개봉 재고 '+v0n+'개 차감 · 이번 사용 '+esc(num(x.units,2))+esc(m.unit||'')+'이 잔여 '+esc(num(v0rem,2))+esc(m.unit||'')+'을 넘어 새 바이알 '+v0n+'개 자동 개봉 · '+esc(v0.openDate)+' 개봉 바이알에는 잔량만 기록합니다';
+          if(v0others.length)v0hint='미개봉 재고 '+v0n+'개 차감 · 이번 사용 '+esc(num(x.units,2))+esc(m.unit||'')+'이 개봉 중 바이알 잔여 합 '+esc(num(v0tot,2))+esc(m.unit||'')+'을 넘어 새 바이알 '+v0n+'개 자동 개봉 · 먼저 개봉한 바이알부터 순서대로 차감합니다';
+          else v0hint='미개봉 재고 '+v0n+'개 차감 · 이번 사용 '+esc(num(x.units,2))+esc(m.unit||'')+'이 잔여 '+esc(num(v0rem,2))+esc(m.unit||'')+'을 넘어 새 바이알 '+v0n+'개 자동 개봉 · '+esc(v0.openDate)+' 개봉 바이알에는 잔량만 기록합니다';
+        }else if(v0need>v0rem&&v0others.length){
+          v0hint='미개봉 재고 차감 없음 · '+esc(v0.openDate)+' 개봉 바이알 잔여 '+esc(num(v0rem,2))+esc(m.unit||'')+'을 먼저 쓰고 나머지는 개봉 중인 다른 바이알에서 먼저 개봉한 순으로 차감합니다';
         }
         h+='<p class="vialsel-hint">'+v0hint+(dd0.days<0?' · <b style="color:var(--red)">폐기 기한 경과 — 폐기 완료 후 새 바이알 개봉을 권장합니다</b>':'')+'</p>';
       }
@@ -18984,7 +19054,7 @@ var READ_ACTS={demoReset:1,tab:1,period:1,salePeriod:1,expPeriod:1,salePrevDay:1
   matFilter:1,matMore:1,matLess:1,matShowDisc:1,nStockDisc:1,procCostF:1,costFixOpen:1,costAskNo:1,
   vendFilter:1,vendMore:1,vendLess:1,vendQClear:1,vendMgMore:1,poFilter:1,poMore:1,poLess:1,poVendorPick:1,poItemPick:1,vtxItemPick:1,vtxHistPick:1,vtxCustomPick:1,vtxItemClear:1,vtxRowDel:1,
   vendDetailOpen:1,vendBack:1,vdtPeriod:1,vdtType:1,vdtQClear:1,freeClose:1,
-  leaveNegNo:1,undoDismiss:1,stockHistMore:1,stockHistUse:1,demoRoleSet:1,auditOpen:1,auditClose:1,auditFilter:1,auditHistMore:1,stockReqOpen:1,stockReqCancel:1,somOpen:1,somClose:1,somCopy:1,npendF:1};
+  leaveNegNo:1,undoDismiss:1,stockHistMore:1,stockHistUse:1,demoRoleSet:1,auditOpen:1,auditClose:1,auditFilter:1,auditHistMore:1,stockReqOpen:1,stockReqCancel:1,somOpen:1,somClose:1,somCopy:1,npendF:1,npendQClear:1,npendQ:1,npendMore:1,npendLess:1};
 var ADMIN_ACTS={demoServerResetAsk:1,demoServerResetNo:1,demoServerResetGo:1,resetAsk:1,resetYes:1,resetYes2:1,clearAllAsk:1,clearAllYes:1,clearAllFinal:1,
   cloudSave:1,cloudSaveCancel:1,cloudLoad:1,publishReport:1,portalSync:1,checkGo:1,
   hrMealEdit:1,hrMealDone:1,hrMealPick:1,hrCompEdit:1,hrCompDone:1,hrCompPick:1,autoStockEdit:1,autoStockDone:1,staffEdit:1,staffEditDone:1,openAgencies:1,
@@ -19000,7 +19070,7 @@ var NURSE_ACTS={tab:1,nurseSub:1,authLogout:1,birthDecade:1,brSubmit:1,demoRoleS
   dspOpen:1,dspClose:1,dspLoc:1,dspSave:1,dspQClear:1,disposeUndo:1,disposeUndoBar:1,
   auditOpen:1,auditClose:1,auditFilter:1,auditApply:1,auditHistMore:1,
   procNewToggle:1,procNewCancel:1,procNewSave:1,procEdit:1,procMatAdd:1,procMatDel:1,procDraftPiece:1,procMatQuickAdd:1,procMatQuickClear:1,procMatQClear:1,
-  pcancelAsk:1,pcancelYes:1,pcancelNo:1,pEdit:1,pEditSave:1,pEditCancel:1,npendF:1,editCancel:1,undoDismiss:1,
+  pcancelAsk:1,pcancelYes:1,pcancelNo:1,pEdit:1,pEditSave:1,pEditCancel:1,npendF:1,npendQClear:1,npendQ:1,npendMore:1,npendLess:1,editCancel:1,undoDismiss:1,
   vialMode:1,vialPick:1,vialUsesToggle:1,vialHistToggle:1,vialDispose:1,matOpenOn:1,npOpenTrackOn:1,
   reqNew:1,reqCancel:1,reqCat:1,reqSubmit:1};
 var DESK_ACTS={tab:1,authLogout:1,birthDecade:1,demoRoleSet:1,pay:1,saleSplit:1,addProc:1,qtyInc:1,qtyDec:1,lineDel:1,saveSale:1,saleTotalMode:1,saleCommReset:1,procQClear:1,
@@ -19012,7 +19082,7 @@ function roleInputAllowed(t){
   var id=t.id||'';
   if(isNurse()){
     if(t.hasAttribute&&(t.hasAttribute('data-nf')||t.hasAttribute('data-nqs')||t.hasAttribute('data-nqs-pick')||t.hasAttribute('data-nvol')||t.hasAttribute('data-nqty')||t.hasAttribute('data-br')||t.hasAttribute('data-prmatqty')||t.hasAttribute('data-prmat')||t.hasAttribute('data-prmsearch')||t.hasAttribute('data-prmq')||t.hasAttribute('data-audit')||t.hasAttribute('data-audit-field')))return true;
-    return id==='prName'||id==='prCat'||id==='prNoMat'||id==='prDefVol'||id==='prDefQty'||id==='prmQuickQ'||id==='nqsQ'||id==='dspQ'||id==='dspQty'||id==='dspNote'||id==='dspDate'||id==='dspItem'||id==='dspReason'||id==='stockFStart'||id==='stockFEnd'||id==='reqTitle'||id==='reqContent';
+    return id==='prName'||id==='prCat'||id==='prNoMat'||id==='prDefVol'||id==='prDefQty'||id==='prmQuickQ'||id==='nqsQ'||id==='npendQ'||id==='dspQ'||id==='dspQty'||id==='dspNote'||id==='dspDate'||id==='dspItem'||id==='dspReason'||id==='stockFStart'||id==='stockFEnd'||id==='reqTitle'||id==='reqContent';
   }
   if(isDesk()){
     if(t.hasAttribute&&(t.hasAttribute('data-se')||t.hasAttribute('data-amt')||t.hasAttribute('data-vol')||t.hasAttribute('data-qty')||t.hasAttribute('data-pf')||t.hasAttribute('data-spay')))return true;
@@ -19022,7 +19092,7 @@ function roleInputAllowed(t){
 }
 /* 실시간 검색 입력 — onInput에서만 목록을 갱신하고 onChange(blur)에서는 다시 그리지 않는다 */
 var SEARCH_INPUT_IDS={procQ:1,saleQsQ:1,nqsQ:1,nProcQ:1,matQ:1,vendQ:1,vdtQ:1,poItemQ:1,poVendorQ:1,vtxItemQ:1,procStockQ:1,dspQ:1,saleFQ:1};
-var RO_INPUT_IDS={saleFQ:1,procQ:1,matQ:1,matCatF:1,matSort:1,vendQ:1,vendSort:1,vdtQ:1,vdtItem:1,vdtStart:1,vdtEnd:1,poItemQ:1,poVendorQ:1,vtxItemQ:1,poShowAll:1,procStockQ:1,dspQ:1,saleFStart:1,saleFEnd:1,expFStart:1,expFEnd:1,expFCat:1,attFStart:1,attFEnd:1,attFStaff:1,stockFStart:1,stockFEnd:1,stockFItem:1,repFStart:1,repFEnd:1,repDayPick:1,vStart:1,vEnd:1,commMonth:1,mealMon:1};
+var RO_INPUT_IDS={saleFQ:1,procQ:1,matQ:1,matCatF:1,matSort:1,vendQ:1,vendSort:1,vdtQ:1,vdtItem:1,vdtStart:1,vdtEnd:1,poItemQ:1,poVendorQ:1,vtxItemQ:1,poShowAll:1,procStockQ:1,dspQ:1,npendQ:1,saleFStart:1,saleFEnd:1,expFStart:1,expFEnd:1,expFCat:1,attFStart:1,attFEnd:1,attFStaff:1,stockFStart:1,stockFEnd:1,stockFItem:1,repFStart:1,repFEnd:1,repDayPick:1,vStart:1,vEnd:1,commMonth:1,mealMon:1};
 function roInputAllowed(t){return !!(t&&t.id&&RO_INPUT_IDS[t.id]);}
 var SETTING_INPUT_IDS={stockToggle:1,setHospital:1,setFee:1,setFixed:1,setOtUnit:1,setOtMode:1,setMealMode:1,setMealRate:1,setCompMul:1,setClinicCode:1,hrMealRate:1};
 
@@ -27078,6 +27148,9 @@ function onClick(e){
     case 'pEditCancel': pendingEditCancel(); break;
     case 'pEditSave': pendingEditSave(); break;
     case 'npendF': if(view.nurse){var npf=el.getAttribute('data-v')||'all'; view.nurse.pendF=(npf==='pending'||npf==='done'||npf==='canceled')?npf:'all'; render();} break;
+    case 'npendMore': if(view.nurse){view.nurse.pendMore=true; refreshNurseRecentPending();} break;
+    case 'npendLess': if(view.nurse){view.nurse.pendMore=false; refreshNurseRecentPending();} break;
+    case 'npendQClear': if(view.nurse){view.nurse.pendQ='';view.nurse.pendMore=false;var __nq=document.getElementById('npendQ');if(__nq){try{__nq.value='';}catch(e){}} refreshNurseRecentPending();} break;
     case 'vialMode': { var __vn=nurseState(),__vc=el.getAttribute('data-code')||'',__vm=(el.getAttribute('data-v')==='open')?'open':'new'; var __vmat=itemOf(__vc); if(__vmat&&__vmat.openTrack&&__vmat.code){ var __vch=nurseOpenTrackChoiceOf(__vc); if(__vm==='open'){ var __vops=openVialsFor(__vc); if(__vops.length){__vch.mode='open';__vch.manualNew=false; if(!openVialById(__vch.vialId))__vch.vialId=__vops[0].id;} else {toast('개봉 중인 바이알이 없습니다','warn');} } else {__vch.mode='new';__vch.vialId='';__vch.manualNew=true;} refreshNurseCart(); } break; }
     case 'vialPick': { var __vp=nurseState(),__vpc=el.getAttribute('data-code')||'',__vpi=el.getAttribute('data-id')||''; var __vpv=openVialById(__vpi); if(__vpv&&(__vpv.status||'open')==='open'&&__vpv.materialId===__vpc){ var __vpch=nurseOpenTrackChoiceOf(__vpc); __vpch.mode='open'; __vpch.vialId=__vpv.id; __vpch.manualNew=false; refreshNurseCart(); } break; }
     case 'vialUsesToggle': if(view.vialUses){ if(view.vialUses[id])delete view.vialUses[id]; else view.vialUses[id]=1; } else { view.vialUses={}; view.vialUses[id]=1; } render(); break;
