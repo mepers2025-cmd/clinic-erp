@@ -6303,13 +6303,78 @@ function cardVisit(f){
 }
 /* ---------- 시술 실시간 검색 (시술 빠른 담기) ---------- */
 function chipQuery(){return String(view.chipQ||'').trim();}
-function listQMatch(text,q){
-  if(!q)return true;
-  var hay=String(text==null?'':text).toLowerCase().replace(/\s+/g,' ');
-  var toks=String(q).toLowerCase().replace(/\s+/g,' ').split(' ');
-  for(var i=0;i<toks.length;i++){if(toks[i]&&hay.indexOf(toks[i])<0)return false;}
+/* ---------- 🔎 공용 검색 매칭 — 완성형 부분일치 + 한글 초성 + 초성·완성형 혼합 (공백 무시 · 여러 단어 AND) ----------
+   · ㅂㅌㅅ → 보톡스 · ㅅㅋㅂㅌㅅ → 스킨보톡스 · ㄱㄴㅇㄴ → 강남언니 · ㅇㅆㄹ → 울쎄라 · ㅂㅇㅅ → 비욘세주사
+   · 혼합: 스킨ㅂㅌㅅ → 스킨보톡스 · 보ㅌㅅ → 보톡스 (완성형 글자는 그대로, 자모 ㄱ-ㅎ은 해당 위치 음절의 초성으로) */
+var SEARCH_CHO='ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ';
+function searchIsJamo(ch){var c=ch.charCodeAt(0);return c>=0x3131&&c<=0x314E;}
+function searchHasJamo(s){for(var i=0;i<s.length;i++){if(searchIsJamo(s.charAt(i)))return true;}return false;}
+function searchChoOf(str){
+  var out='';
+  for(var i=0;i<str.length;i++){
+    var c=str.charCodeAt(i);
+    if(c>=0xAC00&&c<=0xD7A3)out+=SEARCH_CHO.charAt(Math.floor((c-0xAC00)/588));
+    else if(c>=0x3131&&c<=0x314E)out+=str.charAt(i);
+  }
+  return out;
+}
+function searchMatchAt(hayNo,pos,tk){
+  if(pos<0||pos+tk.length>hayNo.length)return false;
+  for(var j=0;j<tk.length;j++){
+    var tc=tk.charAt(j),hc=hayNo.charAt(pos+j);
+    if(searchIsJamo(tc)){
+      if(hc===tc)continue;
+      var hc0=hc.charCodeAt(0);
+      if(hc0>=0xAC00&&hc0<=0xD7A3&&SEARCH_CHO.charAt(Math.floor((hc0-0xAC00)/588))===tc)continue;
+      return false;
+    }
+    if(hc!==tc)return false;
+  }
   return true;
 }
+function searchTokenMatch(hay,hayNo,tk){
+  if(hay.indexOf(tk)>=0||hayNo.indexOf(tk)>=0)return true;
+  if(!searchHasJamo(tk))return false;
+  for(var p=0;p+tk.length<=hayNo.length;p++){if(searchMatchAt(hayNo,p,tk))return true;}
+  return false;
+}
+function searchTextMatch(text,q){
+  q=String(q==null?'':q).trim().toLowerCase();
+  if(!q)return true;
+  var hay=String(text==null?'':text).toLowerCase().replace(/\s+/g,' ');
+  var hayNo=hay.replace(/\s+/g,'');
+  var toks=q.replace(/\s+/g,' ').split(' ');
+  for(var i=0;i<toks.length;i++){
+    var tk=toks[i];if(!tk)continue;
+    if(!searchTokenMatch(hay,hayNo,tk))return false;
+  }
+  return true;
+}
+/* 여러 필드 중 '한 필드 안'에서 각 단어가 모두 찾히면 매칭(필드 경계를 넘어 잘못 붙는 것 방지) */
+function searchPartsMatch(parts,q){
+  q=String(q==null?'':q).trim().toLowerCase();
+  if(!q)return true;
+  var toks=q.replace(/\s+/g,' ').split(' ');
+  var hays=[],nos=[];
+  for(var i=0;i<(parts||[]).length;i++){var h=String(parts[i]==null?'':parts[i]).toLowerCase();hays.push(h);nos.push(h.replace(/\s+/g,''));}
+  for(var t=0;t<toks.length;t++){
+    var tk=toks[t];if(!tk)continue;
+    var hit=false;
+    for(var k=0;k<hays.length;k++){if(searchTokenMatch(hays[k],nos[k],tk)){hit=true;break;}}
+    if(!hit)return false;
+  }
+  return true;
+}
+/* 정렬 우선순위 — 이름이 검색어(완성형·초성·혼합)로 시작하는지 */
+function searchPrefixMatch(text,q){
+  q=String(q==null?'':q).trim().toLowerCase();
+  var tk=q.replace(/\s+/g,'');
+  if(!tk)return false;
+  var hayNo=String(text==null?'':text).toLowerCase().replace(/\s+/g,'');
+  if(hayNo.indexOf(tk)===0)return true;
+  return searchHasJamo(tk)&&searchMatchAt(hayNo,0,tk);
+}
+function listQMatch(text,q){return searchTextMatch(text,q);}
 /* ---------- 매출 입력 빠른 선택 (db.settings.saleQuickProcs — 시술 코드 배열, 관리자 설정) ----------
    간호팀 nurseQuickProcs 와 같은 패턴. 하드코딩된 고정 칩 없이 사용자가 직접 고른 시술만 노출한다. */
 function saleQuickProcs(){
@@ -6619,12 +6684,11 @@ function saleQuery(){return String((view.saleF&&view.saleF.q)||'').trim().toLowe
 function saleMatch(s,q){
   if(!q)return true;
   var payNames=[payLabel(s.pay||'')];if(s.paySplit){var psp=saleSplitFrom(s.paySplit);SALE_PAYS.forEach(function(p){if(salePayNum(psp[p])>0)payNames.push(payLabel(p));});}
-  var hay=[s.name||'',s.chart||'',s.agencyName||'',s.memo||'',payNames.join(' ')].join(' ').toLowerCase();
-  if(hay.indexOf(q)>=0)return true;
+  var parts=[s.name||'',s.chart||'',s.agencyName||'',s.memo||'',payNames.join(' ')];
   var lines=s.lines||[];
-  for(var i=0;i<lines.length;i++){if(String(lines[i].name||'').toLowerCase().indexOf(q)>=0)return true;}
-  if(s.agencyList){for(var j=0;j<s.agencyList.length;j++){if(String(s.agencyList[j].name||'').toLowerCase().indexOf(q)>=0)return true;}}
-  return false;
+  for(var i=0;i<lines.length;i++)parts.push(String(lines[i].name||''));
+  if(s.agencyList){for(var j=0;j<s.agencyList.length;j++)parts.push(String(s.agencyList[j].name||''));}
+  return searchPartsMatch(parts,q);
 }
 function saleFiltered(){
   var r=saleRange(),q=saleQuery();
@@ -16143,8 +16207,7 @@ function vendDetRows(v){
     if(type!=='all'&&t.type!==type)return;
     if(item&&String(t.itemName||'')!==item)return;
     if(q){
-      var hay=(String(t.itemName||'')+' '+String(t.note||'')+' '+String(t.method||'')).toLowerCase();
-      if(hay.indexOf(q)<0)return;
+      if(!searchPartsMatch([t.itemName||'',t.note||'',t.method||''],q))return;
     }
     if(t.date<rg.start||t.date>rg.end)return;
     rows.push({t:t,bal:bal});
@@ -16427,13 +16490,12 @@ function vtxItemSearchHits(q){
     if(!m||!m.code)return;
     if(listQMatch(m.name+' '+(m.code||'')+' '+(m.cat||'')+' '+(m.buy||''),q))hits.push(m);
   });
-  var ql=q.toLowerCase();
   hits.sort(function(a,b){
     var sa=allow[String(a.code)]?0:1,sb=allow[String(b.code)]?0:1;
     if(sa!==sb)return sa-sb;
     var da=a.discontinued?1:0,dbb=b.discontinued?1:0;
     if(da!==dbb)return da-dbb;
-    var pa=String(a.name||'').toLowerCase().indexOf(ql)===0?0:1,pb=String(b.name||'').toLowerCase().indexOf(ql)===0?0:1;
+    var pa=searchPrefixMatch(a.name,q)?0:1,pb=searchPrefixMatch(b.name,q)?0:1;
     if(pa!==pb)return pa-pb;
     return String(a.name||'').localeCompare(String(b.name||''),'ko');
   });
@@ -17266,11 +17328,10 @@ function poItemSearchHits(){
     if(!m||matNoStock(m))return;
     if(listQMatch(m.name+' '+(m.code||'')+' '+(m.cat||''),q))hits.push(m);
   });
-  var ql=q.toLowerCase();
   hits.sort(function(a,b){
     var sa=(allow&&allow[String(a.code)])?0:1,sb=(allow&&allow[String(b.code)])?0:1;
     if(sa!==sb)return sa-sb;
-    var pa=String(a.name||'').toLowerCase().indexOf(ql)===0?0:1,pb=String(b.name||'').toLowerCase().indexOf(ql)===0?0:1;
+    var pa=searchPrefixMatch(a.name,q)?0:1,pb=searchPrefixMatch(b.name,q)?0:1;
     return pa-pb;
   });
   return hits;
@@ -28514,17 +28575,9 @@ function ssLabelOf(sel){
   return o?String(o.textContent||o.text||'').replace(/\s+/g,' ').trim():'';
 }
 function ssMatch(label,q){
-  q=String(q==null?'':q).trim().toLowerCase();
-  if(!q)return true;
-  var hay=String(label==null?'':label).toLowerCase(),hayNo=hay.replace(/\s+/g,'');
-  var toks=q.split(/\s+/),cho=null;
-  for(var i=0;i<toks.length;i++){
-    var tk=toks[i];if(!tk)continue;
-    var ok=hay.indexOf(tk)>=0||hayNo.indexOf(tk)>=0;
-    if(!ok&&/^[ㄱ-ㅎ]+$/.test(tk)){if(cho===null)cho=ssCho(hayNo);ok=cho.indexOf(tk)>=0;}
-    if(!ok)return false;
-  }
-  return true;
+  /* 공용 매칭(완성형·초성·혼합)으로 통일 — ssCho/SS_CHO는 호환용으로 유지 */
+  if(!String(q==null?'':q).trim())return true;
+  return searchTextMatch(label,q);
 }
 function ssHighlight(label,q){
   var s=String(label==null?'':label),qq=String(q==null?'':q).trim();
