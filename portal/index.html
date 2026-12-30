@@ -876,6 +876,47 @@ function esc(s){
     return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
   });
 }
+/* ---------- 🔎 공용 검색 매칭 — 완성형 부분일치 + 한글 초성 + 초성·완성형 혼합 (공백 무시 · 여러 단어 AND) ----------
+   · ㅂㅌㅅ → 보톡스 · ㅅㅋㅂㅌㅅ → 스킨보톡스 · ㄱㄴㅇㄴ → 강남언니 · ㅇㅆㄹ → 울쎄라
+   · 혼합: 스킨ㅂㅌㅅ → 스킨보톡스 · 보ㅌㅅ → 보톡스 (완성형 글자는 그대로, 자모 ㄱ-ㅎ은 해당 위치 음절의 초성으로) */
+var SEARCH_CHO = 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ';
+function searchIsJamo(ch){ var c = ch.charCodeAt(0); return c >= 0x3131 && c <= 0x314E; }
+function searchHasJamo(s){ for (var i = 0; i < s.length; i++) { if (searchIsJamo(s.charAt(i))) return true; } return false; }
+function searchMatchAt(hayNo, pos, tk){
+  if (pos < 0 || pos + tk.length > hayNo.length) return false;
+  for (var j = 0; j < tk.length; j++) {
+    var tc = tk.charAt(j), hc = hayNo.charAt(pos + j);
+    if (searchIsJamo(tc)) {
+      if (hc === tc) continue;
+      var hc0 = hc.charCodeAt(0);
+      if (hc0 >= 0xAC00 && hc0 <= 0xD7A3 && SEARCH_CHO.charAt(Math.floor((hc0 - 0xAC00) / 588)) === tc) continue;
+      return false;
+    }
+    if (hc !== tc) return false;
+  }
+  return true;
+}
+function searchTokenMatch(hay, hayNo, tk){
+  if (hay.indexOf(tk) >= 0 || hayNo.indexOf(tk) >= 0) return true;
+  if (!searchHasJamo(tk)) return false;
+  for (var p = 0; p + tk.length <= hayNo.length; p++) { if (searchMatchAt(hayNo, p, tk)) return true; }
+  return false;
+}
+function searchPartsMatch(parts, q){
+  q = String(q == null ? '' : q).trim().toLowerCase();
+  if (!q) return true;
+  var toks = q.replace(/\s+/g, ' ').split(' ');
+  var hays = [], nos = [];
+  for (var i = 0; i < (parts || []).length; i++) { var h = String(parts[i] == null ? '' : parts[i]).toLowerCase(); hays.push(h); nos.push(h.replace(/\s+/g, '')); }
+  for (var t = 0; t < toks.length; t++) {
+    var tk = toks[t]; if (!tk) continue;
+    var hit = false;
+    for (var k = 0; k < hays.length; k++) { if (searchTokenMatch(hays[k], nos[k], tk)) { hit = true; break; } }
+    if (!hit) return false;
+  }
+  return true;
+}
+function searchTextMatch(text, q){ return searchPartsMatch([text], q); }
 function fmt(n){
   n = Math.round(Number(n) || 0);
   var neg = n < 0;
@@ -2254,9 +2295,9 @@ function stockFiltered(st){
     if (f === 'ok') return x.status === 'ok';
     return true;
   });
-  var q = String(state.stockQ || '').trim().toLowerCase();
+  var q = String(state.stockQ || '').trim();
   if (q) arr = arr.filter(function(x){
-    return (String(x.name) + ' ' + String(x.cat) + ' ' + String(x.code)).toLowerCase().indexOf(q) >= 0;
+    return searchPartsMatch([x.name, x.cat, x.code], q);
   });
   /* [발주중단 보기] 를 켜면 발주중단 품목을 목록 맨 위에 먼저 보여준다 */
   if (showDisc && f === 'all') arr.sort(function(a, b){ return (!!b.discontinued) - (!!a.discontinued); });
@@ -2524,16 +2565,16 @@ function stockTabHTML(){
   return h;
 }
 function usageFiltered(us){
-  var q = String(state.usageQ || '').trim().toLowerCase();
+  var q = String(state.usageQ || '').trim();
   if (!q) return us.items.slice();
   return us.items.filter(function(g){
-    if ((String(g.name) + ' ' + String(g.cat) + ' ' + String(g.code)).toLowerCase().indexOf(q) >= 0) return true;
+    if (searchPartsMatch([g.name, g.cat, g.code], q)) return true;
     for (var i = 0; i < g.records.length; i++) {
       var r = g.records[i];
-      if ((String(r.patient) + ' ' + String(r.chart) + ' ' + String(r.proc)).toLowerCase().indexOf(q) >= 0) return true;
+      if (searchPartsMatch([r.patient, r.chart, r.proc], q)) return true;
     }
-    for (var j = 0; j < g.manual.length; j++) { if (String(g.manual[j].note || '').toLowerCase().indexOf(q) >= 0) return true; }
-    for (var k = 0; k < g.dispose.length; k++) { if ((String(g.dispose[k].reason || '') + ' ' + String(g.dispose[k].note || '')).toLowerCase().indexOf(q) >= 0) return true; }
+    for (var j = 0; j < g.manual.length; j++) { if (searchPartsMatch([g.manual[j].note || ''], q)) return true; }
+    for (var k = 0; k < g.dispose.length; k++) { if (searchPartsMatch([g.dispose[k].reason || '', g.dispose[k].note || ''], q)) return true; }
     return false;
   });
 }
@@ -2612,11 +2653,10 @@ function stockUsageCardHTML(us){
    · 기본 일간/소수(15건 이하)는 전체 표시, 많으면 10건 + 더보기 */
 var PATIENT_SALES_LIST_LIMIT = 10, PATIENT_SALES_SHOW_ALL_UP_TO = 15;
 function patientSalesFiltered(ps){
-  var q = String(state.patSalesQ || '').trim().toLowerCase();
+  var q = String(state.patSalesQ || '').trim();
   if (!q) return ps.items.slice();
   return ps.items.filter(function(x){
-    var hay = [x.patient, x.chart, x.date, x.agency, x.pay, (x.procs || []).join(' ')].join(' ').toLowerCase();
-    return hay.indexOf(q) >= 0;
+    return searchPartsMatch([x.patient, x.chart, x.date, x.agency, x.pay, (x.procs || []).join(' ')], q);
   });
 }
 function patientSalesRowHTML(x){
