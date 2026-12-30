@@ -4825,7 +4825,8 @@ function demoPortalData(){
         var ag=null, ra=rng();
         if(ra<0.18)ag=AG[0]; else if(ra<0.28)ag=AG[1]; else if(ra<0.34)ag=AG[2];
         var fee=Math.round(total*(PAY_RATE[pay]||0)/100);
-        var comm=ag?Math.round(total*ag.rate/100):0;
+        /* 예약금·상담비(상담)만 결제한 건은 에이전시 커미션 0원 — ERP commBaseAmount 와 동일 규칙 */
+        var comm=(ag&&!/상담|예약금/.test(String(pr.n||'')))?Math.round(total*ag.rate/100):0;
         var dpt=DPTS[Math.floor(rng()*DPTS.length)];
         d.sales.push({proc:pr,cnt:1,total:total,pay:pay,fee:fee,ag:ag,comm:comm,name:dpt[0],chart:dpt[1]});
       }
@@ -4855,7 +4856,7 @@ function demoPortalData(){
       d.sales.forEach(function(s){
         rev+=s.total; cnt+=s.cnt; mat+=s.proc.c*s.cnt; fee+=s.fee; comm+=s.comm;
         pay[s.pay]=(pay[s.pay]||0)+s.total;
-        if(s.ag){ var a=agm[s.ag.name]||(agm[s.ag.name]={name:s.ag.name,rate:s.ag.rate,cnt:0,amt:0,commission:0}); a.cnt+=s.cnt; a.amt+=s.total; a.commission+=s.comm; }
+        if(s.ag&&s.comm>0){ var a=agm[s.ag.name]||(agm[s.ag.name]={name:s.ag.name,rate:s.ag.rate,cnt:0,amt:0,commission:0}); a.cnt+=s.cnt; a.amt+=s.total; a.commission+=s.comm; }
         var x=pm[s.proc.n]||(pm[s.proc.n]={name:s.proc.n,cnt:0,amt:0,cost:0}); x.cnt+=s.cnt; x.amt+=s.total; x.cost+=s.proc.c*s.cnt;
       });
     });
