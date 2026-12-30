@@ -4410,14 +4410,18 @@ function commBaseAmount(total,lines,pay,paySplit,split){
   if(total<=0)return 0;
   var after=Math.max(0,total-payReserveOf(pay,paySplit,split,total));
   if(after<=0)return 0;
-  var all=0,normal=0;
+  var all=0,normal=0,cnt=0,exclCnt=0;
   (lines||[]).forEach(function(l){
     if(!l)return;
+    cnt++;
     var a=Number(l.amt!=null?l.amt:(l.baseAmt!=null?l.baseAmt:l.base))||0;
     if(a<0)a=0;
     all+=a;
-    if(!lineCommExcluded(l))normal+=a;
+    if(lineCommExcluded(l))exclCnt++;else normal+=a;
   });
+  /* 라인 금액이 모두 0원(직접 총액 입력 등)이어도 시술이 1개 이상이고 전부 예약금·상담비처럼
+     커미션 제외 대상이면 커미션 대상 금액은 0원이다 */
+  if(cnt>0&&exclCnt===cnt)return 0;
   if(!(all>0))return after;
   if(!(normal>0))return 0;
   if(normal>=all)return after;
@@ -10332,11 +10336,13 @@ function commissionSettle(ym){
   (db.sales||[]).forEach(function(sl){
     if(!sl||String(sl.date||'').slice(0,7)!==ym)return;
     if(sl.agencyList&&sl.agencyList.length){
+      var ratio1=dailyCommBaseRatio(sl);
+      if(!(ratio1>0))return; /* 예약금·상담비만 결제한 일일 마감 건은 에이전시 정산 집계에서 제외 */
       sl.agencyList.forEach(function(a){
         if(!a)return;
         var rate=dailyAgRateOf(a);
-        var amt=Number(a.amount)||0;
-        var c=dailyAgCommOf(a,dailyCommBaseRatio(sl));
+        var amt=Math.round((Number(a.amount)||0)*ratio1); /* 커미션 대상 금액(예약금·상담비 제외) 기준 */
+        var c=dailyAgCommOf(a,ratio1);
         if(!(c>0))return;
         var aid=String(a.id||'');if(aid==='AG0')aid='';
         var nm=String(a.name||'에이전시');
@@ -10351,16 +10357,16 @@ function commissionSettle(ym){
       return;
     }
     var rate2=saleCommRateOf(sl);
-    var total2=Number(sl.total)||0;
+    var base2=commBaseAmount(Number(sl.total)||0,sl.lines||[],sl.pay||'',sl.paySplit||null,!!sl.paySplit);
     var c2=saleCommOf(sl);
-    if(!(c2>0))return;
+    if(!(base2>0)||!(c2>0))return; /* 커미션 대상 0원(예약금·상담비만) · 커미션 0원 건은 제외 */
     var aid2=String(sl.agencyId||'');if(aid2==='AG0')aid2='';
     var cur=aid2?agencyOf(aid2):null;
     var nm2=String(cur?cur.name:(sl.agencyName||'에이전시'));
     var key2=aid2||('name:'+nm2);
     var x2=pick(key2,nm2,rate2,aid2);
     x2.cnt+=1;
-    x2.amount+=total2;
+    x2.amount+=Math.round(base2);
     x2.commission+=c2;
     addRate(x2,rate2);
     if(!x2.agencyId&&aid2)x2.agencyId=aid2;
@@ -19818,15 +19824,23 @@ function buildPortalPayload(type,per){
   (db.sales||[]).forEach(function(s){
     if(!inRange(s.date,r))return;
     if(s.agencyList&&s.agencyList.length){
+      var agRatio=dailyCommBaseRatio(s);
+      if(!(agRatio>0))return; /* 예약금·상담비만 결제한 일일 마감 건은 에이전시 정산 집계에서 제외 */
       s.agencyList.forEach(function(x){
+        if(!x)return;
+        var c=dailyAgCommOf(x,agRatio);
+        if(!(c>0))return;
         var k=x.id||x.name||'기타';
         if(!agMap[k])agMap[k]={name:x.name||k,rate:dailyAgRateOf(x),cnt:0,amt:0,commission:0};
-        agMap[k].cnt+=Number(x.count)||0;agMap[k].amt+=Number(x.amount)||0;agMap[k].commission+=dailyAgCommOf(x,dailyCommBaseRatio(s));
+        agMap[k].cnt+=Number(x.count)||0;agMap[k].amt+=Math.round((Number(x.amount)||0)*agRatio);agMap[k].commission+=c;
       });
-    }else if((s.agencyId&&s.agencyId!=='AG0')||saleCommOf(s)>0){
+    }else{
+      var base2=commBaseAmount(Number(s.total)||0,s.lines||[],s.pay||'',s.paySplit||null,!!s.paySplit);
+      var c2=saleCommOf(s);
+      if(!(base2>0)||!(c2>0))return; /* 커미션 대상 0원(예약금·상담비만) · 커미션 0원 건은 에이전시 정산 집계에서 제외 */
       var k2=s.agencyId||s.agencyName||'기타';
       if(!agMap[k2])agMap[k2]={name:s.agencyName||k2,rate:saleCommRateOf(s),cnt:0,amt:0,commission:0};
-      agMap[k2].cnt+=1;agMap[k2].amt+=Number(s.total)||0;agMap[k2].commission+=saleCommOf(s);
+      agMap[k2].cnt+=1;agMap[k2].amt+=Math.round(base2);agMap[k2].commission+=c2;
     }
   });
   for(var ak in agMap){if(agMap.hasOwnProperty(ak))ags.push(agMap[ak]);}
