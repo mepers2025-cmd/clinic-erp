@@ -1130,6 +1130,14 @@ body.wz-open{overflow:hidden}
 .prm-total{margin-top:8px;border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:var(--chip);font-size:11px;color:var(--sub);line-height:1.6;word-break:keep-all}
 .prm-total b{color:var(--ink)}
 .prm-total .tot{font-size:13px;font-weight:800;color:var(--teal-ink)}
+/* 🧩 시술 묶기(포함 시술) 폼·카드 */
+.prs{margin-top:9px;border:1px dashed var(--line);border-radius:10px;padding:8px;background:var(--card)}
+.prs-h{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 8px}
+.prs-h b{font-size:12px;font-weight:800;color:var(--teal-ink)}
+.prs-h span{font-size:10px;color:var(--sub);line-height:1.45;word-break:keep-all}
+.prs-row{border-color:var(--teal);border-style:dashed}
+.prs-sum{font-size:10.5px;font-weight:700;color:var(--teal-ink);margin-top:6px;line-height:1.5;word-break:keep-all}
+.prs-eff{margin-top:4px;padding-left:6px;border-left:2px solid var(--teal-soft)}
 /* 수가 적용일 예약·이력 (시술 수정 폼) · 시술 카드 예정 배지·과거 이력 접힘 */
 .prh{margin-top:9px;border:1px solid var(--line);border-radius:10px;padding:8px;background:var(--chip)}
 .prh-h{display:flex;align-items:baseline;gap:6px;flex-wrap:wrap}
@@ -2936,6 +2944,8 @@ function normalize(k,v){
     });
   }
   if(k==='procedures'){
+    var pcodeSet={};
+    v.forEach(function(x){if(x&&x.code!=null&&String(x.code).trim())pcodeSet[String(x.code).trim()]=true;});
     return v.filter(function(x){return x&&x.code;}).map(function(p){
       p.code=String(p.code).trim();
       p.name=String(p.name==null?'':p.name).trim();
@@ -2977,6 +2987,21 @@ function normalize(k,v){
         });
         if(pm.length){p.mats=pm;p.item=pm[0].item;p.qty=pm[0].qty;}else delete p.mats;
       }
+      /* 🧩 포함 시술(subProcs) — [{code,qty}] 를 보존하되 없는 코드·자기 자신·0 이하 수량은 정리,
+         중복 코드는 수량 합산, 남는 항목이 없으면 키 삭제 */
+      if(Array.isArray(p.subProcs)){
+        var psub=[],psIdx={};
+        p.subProcs.forEach(function(s){
+          if(!s||typeof s!=='object')return;
+          var sc=String(s.code==null?'':s.code).trim();
+          if(!sc||sc===p.code||pcodeSet[sc]!==true)return;
+          var sq=Number(s.qty);
+          if(!isFinite(sq)||!(sq>0))return;
+          if(psIdx[sc]!=null){psub[psIdx[sc]].qty=round4(psub[psIdx[sc]].qty+sq);return;}
+          psIdx[sc]=psub.length;psub.push({code:sc,qty:round4(sq)});
+        });
+        if(psub.length)p.subProcs=psub;else delete p.subProcs;
+      } else delete p.subProcs;
       p.item=String(p.item==null?'':p.item).trim();
       /* 재료 없이 등록(재고·원가 미관리) 플래그 보존 */
       if(p.noMat===true||p.noMat==='true'||p.noMat===1)p.noMat=true;else delete p.noMat;
@@ -3549,10 +3574,13 @@ function useVol(m,units){
    (600/2400 = 0.25팁)으로 매출·재고 FIFO·원가를 한 번에 비례 계산한다. */
 var VOL_UNITS=['샷','cc','ml','u','U','IU','iu','kJ','mg','g'];
 function isVolUnit(u){return VOL_UNITS.indexOf(String(u==null?'':u).trim())>=0;}
-/* ---------- 시술 재료 구성 (기존 단일 item/qty + 새 다중 mats 공용) ----------
+/* ---------- 시술 재료 구성 (기존 단일 item/qty + 새 다중 mats + 🧩 시술 묶기 subProcs 공용) ----------
    기존 시술은 item/qty 한 짝만 있고, 새 시술은 mats:[{item,qty}]로 여러 품목을 쓸 수 있다.
-   mats 가 있으면 첫 항목이 item/qty 와 같도록 저장·정규화한다. */
-function procMats(p){
+   mats 가 있으면 첫 항목이 item/qty 와 같도록 저장·정규화한다.
+   subProcs:[{code,qty}] 는 다른 시술을 재료처럼 묶는 '포함 시술' — 단품 재료·소모량을 고치면
+   이 시술을 포함한 모든 묶음 시술의 원가·재고 차감·소모 표시가 자동으로 따라온다. */
+var PROC_SUB_MAX_DEPTH=5;   /* 포함 시술 펼침 최대 깊이(A→B→C→D→E→F 차단) */
+function procOwnMats(p){
   if(!p)return [];
   if(Array.isArray(p.mats)&&p.mats.length){
     var out=[];
@@ -3564,16 +3592,45 @@ function procMats(p){
   }
   return p.item?[{item:String(p.item),qty:Math.max(0,Number(p.qty)||0)}]:[];
 }
-function procUsesItem(p,code){
-  if(!p||!code)return false;
-  var ms=procMats(p);
-  for(var i=0;i<ms.length;i++){if(ms[i].item===code)return true;}
+/* 포함 시술 목록 정규화 — [{code,qty}] 양수 수량만 */
+function procSubList(p){
+  if(!p||!Array.isArray(p.subProcs))return [];
+  var out=[];
+  p.subProcs.forEach(function(s){
+    if(!s||typeof s!=='object')return;
+    var sc=String(s.code==null?'':s.code).trim();
+    var sq=Number(s.qty);
+    if(!sc||!(sq>0)||!isFinite(sq))return;
+    out.push({code:sc,qty:sq});
+  });
+  return out;
+}
+/* rootCode 시술에서 subProcs 를 따라 내려가 targetCode 에 닿는지(순환 참조 판정 · visited 로 무한루프 차단) */
+function procSubIncludes(rootCode,targetCode){
+  var rc=String(rootCode==null?'':rootCode).trim(),tc=String(targetCode==null?'':targetCode).trim();
+  if(!rc||!tc)return false;
+  var seen={},stack=[rc];
+  while(stack.length){
+    var c=stack.pop();
+    if(!c||seen[c])continue;
+    seen[c]=1;
+    if(c===tc)return true;
+    var p=procOf(c);
+    if(!p)continue;
+    procSubList(p).forEach(function(s){if(!seen[s.code])stack.push(s.code);});
+  }
   return false;
 }
-/* 매출 1줄(수량 qty · 실제 용량 vol)이 소모하는 품목별 수량 — 단일 재료와 같은 규칙으로 계산한다.
-   첫 재료는 기존 로직(procDefVol/용량 비례) 그대로, 두 번째부터는 1회 소모량 × 건수(세션 수). */
-function procLineMatUnits(p,qty,vol,daily){
-  var out=[],ms=procMats(p);
+/* parentCode 시술에 childCode 시술을 묶으면 순환 참조가 되는가(자기 자신 포함) */
+function procSubCycle(parentCode,childCode){
+  var pc=String(parentCode==null?'':parentCode).trim(),cc=String(childCode==null?'':childCode).trim();
+  if(!pc||!cc)return false;
+  if(pc===cc)return true;
+  return procSubIncludes(cc,pc);
+}
+/* 시술 1개의 '직접 재료'만(qty/vol/daily) 규칙으로 계산 — 기존 procLineMatUnits 와 100% 동일 */
+function procOwnLineUnits(p,qty,vol,daily){
+  var out=[],ms=procOwnMats(p);
   if(!ms.length)return out;
   var q=Number(qty)||0;
   var stv=procStep(p),sess=(daily||!(stv>0))?q:roundQty(q/stv,6);
@@ -3586,6 +3643,97 @@ function procLineMatUnits(p,qty,vol,daily){
     }else units=roundQty((Number(r.qty)||0)*sess);
     if(units>0)out.push({item:r.item,units:units});
   });
+  return out;
+}
+/* p 의 포함 시술(subProcs)을 mult 배로 펼쳐 '각 시술의 직접 재료' 소모량을 add(item,units) 로 넘긴다.
+   방문 중인 조상(visited)에 있는 코드는 다시 들어가지 않는다(자기 자신·A→B→A 순환 차단). */
+function procSubUnitsInto(p,mult,visited,depth,add){
+  if(!p||depth>=PROC_SUB_MAX_DEPTH||!(mult>0))return;
+  procSubList(p).forEach(function(s){
+    if(visited[s.code])return;
+    var sp=procOf(s.code);
+    if(!sp)return;
+    visited[s.code]=true;
+    var m2=mult*s.qty;
+    if(procOwnMats(sp).length){
+      var sel=procSelQty(sp);if(!(sel>0))sel=1;
+      procOwnLineUnits(sp,roundQty(sel*m2,6),procHasVol(sp)?roundQty(procDefVol(sp)*m2,6):0,false).forEach(function(x){add(x.item,x.units);});
+    }
+    procSubUnitsInto(sp,m2,visited,depth+1,add);
+    delete visited[s.code];
+  });
+}
+/* 🧩 재료 펼치기(flatten) 공용 헬퍼 — 직접 재료(mats) + 포함 시술(subProcs, qty 배수 · 재귀)의 재료를
+   '1회(기본 세션) 소모량' 단위로 펼쳐 같은 품목(item) 코드는 수량을 합산해 [{item, qty}] 로 돌려준다.
+   opts.mult 로 배수 조정(기본 1). 순환 참조는 visited 로 차단, 최대 깊이 PROC_SUB_MAX_DEPTH. */
+function procEffectiveMats(p,opts){
+  if(!p)return [];
+  var mult=Number(opts&&opts.mult)||1;
+  var out=[],idx={};
+  function add(item,units){
+    if(!item||!(units>0))return;
+    if(idx[item]==null){idx[item]=out.length;out.push({item:String(item),qty:0});}
+    out[idx[item]].qty=roundQty(out[idx[item]].qty+units);
+  }
+  if(procOwnMats(p).length){
+    var sel=procSelQty(p);if(!(sel>0))sel=1;
+    procOwnLineUnits(p,roundQty(sel*mult,6),procHasVol(p)?roundQty(procDefVol(p)*mult,6):0,false).forEach(function(x){add(x.item,x.units);});
+  }
+  var visited={};visited[String(p.code||'')]=true;
+  procSubUnitsInto(p,mult,visited,0,add);
+  return out;
+}
+/* 기존 호출부 공용 접근자 — 이제 포함 시술까지 펼친 유효 재료({item,qty})를 돌려준다 */
+function procMats(p){return procEffectiveMats(p);}
+/* 포함 시술들의 '기타 원가(sub)' 합계 — p 자신의 sub 는 제외, 자손만. mult = 기본 세션 수 */
+function procDescSubCost(p,mult,visited,depth){
+  if(!p||(depth||0)>=PROC_SUB_MAX_DEPTH||!(mult>0))return 0;
+  visited=visited||{};
+  var tot=0;
+  procSubList(p).forEach(function(s){
+    if(visited[s.code])return;
+    var sp=procOf(s.code);if(!sp)return;
+    visited[s.code]=true;
+    var dq=(!procHasVol(sp)&&Number(sp.defQty)>0)?Number(sp.defQty):1;
+    var m2=mult*s.qty;
+    tot+=(Number(sp.sub)||0)*dq*m2+procDescSubCost(sp,m2,visited,(depth||0)+1);
+    delete visited[s.code];
+  });
+  return tot;
+}
+/* 매출 줄의 기타 원가 — 기존 p.sub×수량 + 포함 시술들의 기타 원가(세션 수 기준) */
+function procLineSubCost(p,qtyUnits){
+  if(!p)return 0;
+  var q=Number(qtyUnits)||0;
+  var base=(Number(p.sub)||0)*q;
+  var sel=procSelQty(p);if(!(sel>0))sel=1;
+  var mult=roundQty(q/sel,6);
+  return base+(mult>0?procDescSubCost(p,mult,{},0):0);
+}
+function procUsesItem(p,code){
+  if(!p||!code)return false;
+  var ms=procMats(p);
+  for(var i=0;i<ms.length;i++){if(ms[i].item===code)return true;}
+  return false;
+}
+/* 매출 1줄(수량 qty · 실제 용량 vol)이 소모하는 품목별 수량 — 단일 재료와 같은 규칙으로 계산한다.
+   첫 재료는 기존 로직(procDefVol/용량 비례) 그대로, 두 번째부터는 1회 소모량 × 건수(세션 수).
+   🧩 포함 시술(subProcs)의 재료도 세션 수 × 포함 수량 배수로 펼쳐 같은 품목은 합산한다. */
+function procLineMatUnits(p,qty,vol,daily){
+  var out=[],idx={};
+  function add(item,units){
+    if(!item||!(units>0))return;
+    if(idx[item]==null){idx[item]=out.length;out.push({item:String(item),units:0});}
+    out[idx[item]].units=roundQty(out[idx[item]].units+units);
+  }
+  if(!p)return out;
+  var q=Number(qty)||0;
+  procOwnLineUnits(p,q,vol,daily).forEach(function(x){add(x.item,x.units);});
+  if(q>0&&procSubList(p).length){
+    var sel=procSelQty(p);if(!(sel>0))sel=1;
+    var mult=daily?q:roundQty(q/sel,6);
+    if(mult>0){var visited={};visited[String(p.code||'')]=true;procSubUnitsInto(p,mult,visited,0,add);}
+  }
   return out;
 }
 function procItem(p){return (p&&p.item)?itemOf(p.item):null;}
@@ -4199,17 +4347,15 @@ function countRows(){
 function signedUnitsText(m,u){var n=Number(u)||0,sgn=n>0?'+':(n<0?'−':'');return sgn+qtyVolShort(m,Math.abs(n));}
 function procCost(p){
   if(!p)return 0;
+  /* 🧩 포함 시술까지 펼친 1회(기본 세션) 유효 재료 단위 × 단가 + 기타 원가(자신 + 포함 시술) */
   var ms=procMats(p),total=0;
   var dq=(!procHasVol(p)&&Number(p.defQty)>0)?Number(p.defQty):1;
-  if(ms.length){
-    ms.forEach(function(r,i){
-      var m=itemOf(r.item);if(!m)return;
-      var u=(lotsFor(m.code).length)?fifoUnitCost(m.code):unitCost(m);
-      var q=((i===0)?procDefVol(p):(Number(r.qty)||0))*dq;
-      total+=u*q;
-    });
-  }
-  return total+(Number(p.sub)||0)*dq;
+  ms.forEach(function(r){
+    var m=itemOf(r.item);if(!m)return;
+    var u=(lotsFor(m.code).length)?fifoUnitCost(m.code):unitCost(m);
+    total+=u*(Number(r.qty)||0);
+  });
+  return total+(Number(p.sub)||0)*dq+procDescSubCost(p,1,{},0);
 }
 function cartLineCost(l){
   if(!l)return 0;
@@ -4224,9 +4370,9 @@ function cartLineCost(l){
         var u=(lotsFor(mm.code).length)?fifoUnitCost(mm.code):unitCost(mm);
         cst+=x.units*u;
       });
-      return cst+(Number(p.sub)||0)*q;
+      return cst+procLineSubCost(p,q);
     }
-    return (Number(p.sub)||0)*q;
+    return procLineSubCost(p,q);
   }
   if(l.matCode){
     var units=(Number(l.useUnits)||0)*q;
@@ -7680,7 +7826,6 @@ function crmBulkApply(){
     var lines=[],cost=0,rowLots=[],lineStock=false;
     if(p){
       var qtyIn=1;
-      var subPer=Number(p.sub)||0;
       var vol=procHasVol(p)?bulkProcVolOf(p,procRaw):0;
       var perQty=vol>0?qtyForVol(p,vol):procSelQty(p);
       var recQty=roundQty(perQty*qtyIn);
@@ -7708,7 +7853,7 @@ function crmBulkApply(){
           matCost+=fifoCostOf(ux.item,ux.units);
         }
       });
-      cost=Math.round(matCost+subPer*recQty);
+      cost=Math.round(matCost+procLineSubCost(p,recQty));
       lines.push({code:p.code,name:p.name,qty:recQty,vol:roundQty(units),baseAmt:amt,amt:amt,cost:cost,matCode:'',useUnits:0});
     }else{
       lines.push({code:'',name:procRaw.slice(0,40),qty:1,vol:0,baseAmt:amt,amt:amt,cost:0,matCode:'',useUnits:0});
@@ -8306,7 +8451,7 @@ function saleEditSave(){
     if(p){
       var uvolv=isDaily?0:(procHasVol(p)?lineVolOf(nl,p):0);
       usage=procLineMatUnits(p,Number(nl.qty)||1,uvolv,isDaily);
-      subPer=Number(p.sub)||0;
+      subPer=procLineSubCost(p,Number(nl.qty)||1);
     }else if(nl.matCode){
       usage=[{item:nl.matCode,units:roundQty((Number(nl.useUnits)||0)*(Number(nl.qty)||1))}];
     }
@@ -8328,7 +8473,7 @@ function saleEditSave(){
         matCost+=fifoCostOf(itemCode,units);
       }
     });
-    if(p)nl.cost=Math.round(matCost+subPer*(Number(nl.qty)||1));
+    if(p)nl.cost=Math.round(matCost+subPer);
     else if(nl.matCode)nl.cost=Math.round(matCost);
     else nl.cost=Math.round(Number(nl.cost)||0);
     cost+=nl.cost;
@@ -9576,7 +9721,7 @@ function nurseConsumeCartLines(n,dstr,plan,fail){
   n.cart.forEach(function(l){
     var p=procOf(l.code);if(!p)return;
     var qty=Number(l.qty)||1,uvol=procHasVol(p)?lineVolOf(l,p):0,vol=procHasVol(p)?roundQty(uvol):0;
-    var usage=procLineMatUnits(p,qty,uvol,false),subPer=Number(p.sub)||0,matCost=0;
+    var usage=procLineMatUnits(p,qty,uvol,false),subPer=procLineSubCost(p,qty),matCost=0;
     usage.forEach(function(ux){
       if(!(ux.units>0))return;
       var m=itemOf(ux.item);if(!m)return;
@@ -9598,7 +9743,7 @@ function nurseConsumeCartLines(n,dstr,plan,fail){
         touched[ux.item]=1;
       }
     });
-    var lineCost=Math.round(matCost+subPer*qty);
+    var lineCost=Math.round(matCost+subPer);
     var baseAmt=Math.round(procPriceAt(p, dstr)*qty);
     lines.push({code:p.code,name:p.name,qty:qty,vol:vol,baseAmt:baseAmt,amt:baseAmt,cost:lineCost,matCode:'',useUnits:0});
     totalCost+=lineCost;
@@ -10387,24 +10532,39 @@ function nurseProcCardsHTML(){
   if(!list.length)return '<div class="empty"><b>찾은 시술이 없습니다</b><span>다른 이름으로 찾아보세요.</span></div>';
   return list.map(procCardNurse).join('');
 }
+function procSubCardHTML(p){
+  var subs=procSubList(p);
+  if(!subs.length)return '';
+  var bits=subs.map(function(s){var sp=procOf(s.code);var sq=Number(s.qty)||1;return esc(sp?sp.name:s.code)+(Math.abs(sq-1)>1e-9?(' ×'+esc(qtyText(sq))):'');});
+  var h='<div class="prs-sum">🧩 포함 시술: '+bits.join(' · ')+'</div>';
+  var em=procMats(p);
+  if(em.length){
+    h+='<div class="prm-rows prs-eff">'+em.map(function(r){
+      var mi=itemOf(r.item);if(!mi)return '';
+      return '<div class="conv"><span><b>'+esc(mi.name)+'</b></span><span>· 1회 <b>'+esc(useVol(mi,r.qty))+'</b></span>'+(procHasVol(p)?'<span>· '+esc(qtyVolShort(mi,r.qty))+' 차감</span>':'')+'</div>';
+    }).join('')+'</div>';
+  }
+  return h;
+}
 function procCardNurse(p){
   if(procInlineEdit(p))return procNewCard();
-  var ms=procMats(p);
+  var ms=procMats(p),oms=procOwnMats(p),subs=procSubList(p);
   var priceRow=canViewCost()?('<div class="proc-f ro">'+roFld('수가 (원)','<span class="num">'+won(procPriceAt(p,todayStr()))+'</span>원')+'</div>'):'';
   var conv='';
-  if(ms.length){
-    conv='<div class="prm-rows">'+ms.map(function(r,i){
+  if(oms.length){
+    conv='<div class="prm-rows">'+oms.map(function(r,i){
       var mi=itemOf(r.item);if(!mi)return '';
       var q=(i===0)?procDefVol(p):(Number(r.qty)||0);
       return '<div class="conv"><span><b>'+esc(mi.name)+'</b></span><span>· 1회 <b>'+esc(useVol(mi,q))+'</b></span>'+((i===0&&procHasVol(p))?'<span>· 재고 <b>'+esc(qtyVolShort(mi,q))+'</b> 차감</span>':'')+'</div>';
     }).join('')+'</div>';
   }
-  var fflags=(Number(p.defQty)>0?'<span class="badge" title="시술 선택 시 기본 수량">기본 수량 '+esc(qtyText(p.defQty))+'</span>':'')+(ms.length?'':'<span class="badge">재고 미관리</span>');
+  var subH=procSubCardHTML(p);
+  var fflags=(Number(p.defQty)>0?'<span class="badge" title="시술 선택 시 기본 수량">기본 수량 '+esc(qtyText(p.defQty))+'</span>':'')+(subs.length?'<span class="badge" title="다른 시술을 묶은 구성 시술">포함 시술 '+subs.length+'</span>':'')+(ms.length?'':'<span class="badge">재고 미관리</span>');
   var catTag=p.cat?'<span class="badge cat">'+esc(p.cat)+'</span>':'';
   var pTags=catTag+fflags;
   return '<div class="proc"><div class="proc-h"><b>'+esc(p.name)+'</b><span class="mat-acts"><button class="mini" type="button" data-act="procEdit" data-code="'+esc(p.code)+'" aria-label="'+esc(p.name)+' 수정">✏️ 수정</button></span></div>'
    +(pTags?'<div class="proc-tags">'+pTags+'</div>':'')
-   +(conv||'<div class="prm-none">연결된 재료가 없습니다. [✏️ 수정]에서 재료를 연결해 주세요.</div>')
+   +((conv+subH)||'<div class="prm-none">연결된 재료가 없습니다. [✏️ 수정]에서 재료를 연결해 주세요.</div>')
    +priceRow
    +'<div class="proc-c">1회 기준용량 <b class="num">'+esc(qtyText(p.qty))+'</b>'+(procHasVol(p)?' <span>·</span> 기본 <b class="num">'+esc(qtyText(procDefVol(p)))+'</b>':'')+'</div>'
    +'</div>';
@@ -11819,24 +11979,27 @@ function procStockSection(){
 }
 /* ---------- 새 시술 추가 · 수정 폼 (다중 재료 · 재료 없이 등록) ---------- */
 function blankNewProc(){
-  return {code:'',name:'',cat:'',price:'',sub:'',defVol:'',defQty:'',noMat:false,noCost:false,noComm:false,mats:[{item:'',qty:'',q:''}],priceHistory:[]};
+  return {code:'',name:'',cat:'',price:'',sub:'',defVol:'',defQty:'',noMat:false,noCost:false,noComm:false,mats:[{item:'',qty:'',q:''}],subProcs:[],priceHistory:[]};
 }
 function procDraft(){
   if(!view.form.newProc)view.form.newProc=blankNewProc();
   var f=view.form.newProc;
   if(!Array.isArray(f.mats)||!f.mats.length)f.mats=[{item:'',qty:'',q:''}];
   f.mats.forEach(function(r){if(r&&r.q==null)r.q='';});
+  if(!Array.isArray(f.subProcs))f.subProcs=[];
+  f.subProcs.forEach(function(s){if(s&&s.q==null)s.q='';});
   if(!Array.isArray(f.priceHistory))f.priceHistory=[];
   return f;
 }
 function procEditDraft(p){
-  var ms=procMats(p);
+  var ms=procOwnMats(p);
   var rows=ms.length?ms.map(function(r){return {item:r.item,qty:String(r.qty),q:''};}):[{item:'',qty:'',q:''}];
   var ph=(Array.isArray(p.priceHistory)?p.priceHistory:[]).map(function(h){return {effectiveDate:String(h&&h.effectiveDate||''),price:String(Number(h&&h.price)||0),memo:String(h&&h.memo||'')};});
+  var subs=procSubList(p).map(function(s){return {code:s.code,qty:String(s.qty),q:''};});
   return {code:p.code,name:p.name||'',cat:p.cat||'',price:String(Number(p.price)||0),sub:String(Number(p.sub)||0),
     defVol:(Number(p.defVol)>0?String(p.defVol):''),
     defQty:(Number(p.defQty)>0?String(p.defQty):''),
-    noMat:!ms.length,noCost:!!p.noCost,noComm:!!p.noComm,mats:rows,priceHistory:ph};
+    noMat:(!ms.length&&!subs.length),noCost:!!p.noCost,noComm:!!p.noComm,mats:rows,subProcs:subs,priceHistory:ph};
 }
 /* 시술 수정(procEdit)은 누른 카드 자리에서 인라인으로 — 그 코드의 카드만 수정 폼으로 바꿔 렌더한다 */
 function procInlineEdit(p){return !!(p&&view.newProcOpen&&view.newProcEditCode&&String(p.code)===String(view.newProcEditCode));}
@@ -11903,6 +12066,96 @@ function procMatDel(i){
   view.newProcErr='';
   render();
 }
+/* ---------- 🧩 시술 묶기(포함 시술 subProcs) 폼 행 ----------
+   단품 시술을 재료처럼 묶는다. 묶인 시술의 재료·소모량을 고치면 이 시술 원가·재고 차감·소모 표시가 자동으로 따라온다. */
+function procSubAdd(){
+  var f=procDraft();
+  f.noMat=false;
+  if(!f.mats.length)f.mats=[{item:'',qty:'',q:''}];
+  f.subProcs.push({code:'',qty:'1',q:''});
+  view.newProcErr='';
+  render();
+  var el=document.getElementById('prsSearch'+(f.subProcs.length-1));
+  if(el&&el.focus){try{el.focus({preventScroll:true});}catch(e){}}
+}
+function procSubDel(i){
+  var f=procDraft();
+  if(i>=0&&i<f.subProcs.length)f.subProcs.splice(i,1);
+  view.newProcErr='';
+  render();
+}
+function procSubQClear(i){
+  var f=procDraft();if(f.subProcs[i])f.subProcs[i].q='';
+  view.newProcErr='';
+  refreshProcSubRow(i);
+  var el=document.getElementById('prsSearch'+i);
+  if(el&&el.focus){try{el.focus({preventScroll:true});}catch(e){}}
+}
+function procSubMatch(p,q){return listQMatch(p.name+' '+p.code+' '+(p.cat||''),q);}
+/* 포함 후보 — 자기 자신과 현재 시술을 (직·간접으로) 포함한 상위 시술(순환 참조 후보)은 제외 */
+function procSubCandidateOK(p,f){
+  if(!p)return false;
+  var selfCode=String((f&&f.code)||'');
+  if(selfCode&&p.code===selfCode)return false;
+  if(selfCode&&procSubIncludes(p.code,selfCode))return false;
+  return true;
+}
+function procSubOptsHTML(i){
+  var f=procDraft(),r=f.subProcs[i]||{};
+  var q=String(r.q||'').trim(),sel=String(r.code||''),showCost=canViewCost();
+  var list=(db.procedures||[]).filter(function(p){return procSubCandidateOK(p,f)&&procSubMatch(p,q);});
+  var hasSel=false;
+  function opt(p){
+    var c=(showCost&&!p.noCost)?(' · '+won(procCost(p))+'원'):'';
+    return '<option value="'+esc(p.code)+'"'+(p.code===sel?' selected':'')+'>'+esc(p.name)+' ('+esc(p.code)+c+')</option>';
+  }
+  var h='<option value="">— 묶을 시술 선택 —</option>';
+  list.forEach(function(p){if(p.code===sel)hasSel=true;h+=opt(p);});
+  if(sel&&!hasSel){var sp=procOf(sel);if(sp)h+=opt(sp);}
+  if(!list.length)h+='<option value="" disabled>검색 결과 없음 — 다른 검색어로 찾아보세요</option>';
+  return h;
+}
+function procSubMetaHTML(i){
+  var f=procDraft(),r=f.subProcs[i]||{};
+  var sp=r.code?procOf(r.code):null;
+  if(!sp)return '자기 자신과 현재 시술을 이미 포함한 시술(순환 참조)은 목록에서 빠집니다.';
+  var em=procMats(sp),parts=[];
+  em.forEach(function(x){var m=itemOf(x.item);if(m&&x.qty>0)parts.push(esc(m.name)+' '+esc(useVol(m,x.qty)));});
+  var txt='';
+  if(canViewCost())txt+='1회 원가 <b>'+won(procCost(sp))+'</b>원 · ';
+  txt+='1회 구성: '+(parts.length?parts.join(' + '):'재료 없음');
+  var sq=Number(r.qty)||0;
+  if(sq>0)txt+=' · × '+esc(qtyText(sq))+(em.length&&canViewCost()?' = '+won(Math.round(procCost(sp)*sq))+'원':'');
+  return txt;
+}
+function procSubRowHTML(r,i){
+  var q=String(r.q||'');
+  return '<div class="prm-row prs-row" id="prsRow'+i+'">'
+   +'<div>'
+   +'<div class="prm-search"><input type="text" data-prssearch="'+i+'" id="prsSearch'+i+'" value="'+esc(q)+'" placeholder="시술명·코드·초성 검색 (예: 온다, ㅇㄷ)" autocomplete="off" aria-label="포함 시술 검색 '+(i+1)+'">'
+   +'<button class="x" type="button" id="prsSearchClr'+i+'" data-act="procSubQClear" data-i="'+i+'" aria-label="포함 시술 검색어 지우기"'+(q?'':' hidden')+'>✕</button></div>'
+   +'<select data-prssel="'+i+'" id="prsSel'+i+'" aria-label="포함 시술 '+(i+1)+'">'+procSubOptsHTML(i)+'</select>'
+   +'<div class="prm-none" id="prsMeta'+i+'">'+procSubMetaHTML(i)+'</div>'
+   +'</div>'
+   +'<input type="number" id="prsQty'+i+'" step="any" min="0" inputmode="decimal" data-prssqty="'+i+'" value="'+esc(r.qty==null?'':r.qty)+'" placeholder="수량 (1회분)" aria-label="포함 시술 수량 '+(i+1)+'">'
+   +'<button class="x" type="button" data-act="procSubDel" data-i="'+i+'" aria-label="포함 시술 행 삭제">✕</button>'
+   +'</div>';
+}
+function refreshProcSubRow(i){
+  var f=procDraft(),r=f.subProcs[i];if(!r)return;
+  var sel=document.getElementById('prsSel'+i);if(sel)sel.innerHTML=procSubOptsHTML(i);
+  var meta=document.getElementById('prsMeta'+i);if(meta)meta.innerHTML=procSubMetaHTML(i);
+  var cl=document.getElementById('prsSearchClr'+i);if(cl)cl.hidden=!String(r.q||'').trim();
+}
+function procSubSectionHTML(){
+  var f=procDraft();
+  var rows=(f.subProcs||[]).map(function(r,i){return procSubRowHTML(r,i);}).join('');
+  return '<div class="prs" id="prsBox">'
+   +'<div class="prs-h"><b>🧩 시술 묶기 (포함 시술)</b><span>다른 시술을 재료처럼 묶습니다 · 단품 재료·소모량을 고치면 이 시술의 원가·재고 차감이 자동으로 따라옵니다</span></div>'
+   +'<div class="prm-rows" id="prsRows">'+(rows||'<p class="prm-none" style="margin:0">포함된 시술이 없습니다. [＋ 시술 묶기]로 다른 시술을 더해 보세요. (예: 원데이 피부관리 = 티타늄 온다 + 백옥주사)</p>')+'</div>'
+   +'<div class="prm-add" style="margin-top:6px"><button class="mini plus" type="button" data-act="procSubAdd" id="procSubAddBtn">＋ 시술 묶기</button></div>'
+   +'</div>';
+}
 /* ---------- 재료 검색 필터 · 빠른 재료 추가 · 1회 원가 합산 자동 계산 ---------- */
 function procMatMatch(m,q){return listQMatch(m.name+' '+m.code+' '+(m.cat||''),q);}
 function procMatOptsHTML(i){
@@ -11953,7 +12206,15 @@ function procDraftCosts(){
   });
   var sub=Number(String(f.sub==null?'':f.sub).replace(/[^0-9]/g,''))||0;
   var price=Number(String(f.price==null?'':f.price).replace(/[^0-9]/g,''))||0;
-  return {rows:rows,mat:Math.round(matTotal),sub:sub,total:Math.round(matTotal+sub),price:price};
+  /* 🧩 포함 시술 원가(1회 × 수량) — 저장 전 미리보기 */
+  var spCost=0;
+  (f.subProcs||[]).forEach(function(s){
+    var spp=s&&s.code?procOf(s.code):null;
+    if(!spp)return;
+    var sq=Number(s.qty)||0;
+    if(sq>0)spCost+=procCost(spp)*sq;
+  });
+  return {rows:rows,mat:Math.round(matTotal),sub:sub,subProc:Math.round(spCost),total:Math.round(matTotal+sub+spCost),price:price};
 }
 function procMatRowCostHTML(it,r,i,edit){
   var c=procDraftCosts().rows[i]||0;
@@ -11962,10 +12223,14 @@ function procMatRowCostHTML(it,r,i,edit){
   return txt;
 }
 function procMatTotalInner(){
-  if(!canViewCost())return '재료 <b>'+(procDraft().mats||[]).filter(function(r){return r.item;}).length+'</b>개 연결 · 수납 대기·매출 저장 시 품목별 1회 소모량만큼 재고가 차감됩니다.';
+  if(!canViewCost()){
+    var dr=procDraft();
+    return '재료 <b>'+(dr.mats||[]).filter(function(r){return r.item;}).length+'</b>개 연결'+((dr.subProcs||[]).length?' · 포함 시술 <b>'+dr.subProcs.length+'</b>개':'')+' · 수납 대기·매출 저장 시 품목별 1회 소모량만큼 재고가 차감됩니다.';
+  }
   var d=procDraftCosts();
   var h='재료 원가 합계 (1회) <b class="num">'+won(d.mat)+'</b>원'
    +(d.sub>0?' + 기타 원가 <b class="num">'+won(d.sub)+'</b>원':'')
+   +(d.subProc>0?' + 포함 시술 원가 <b class="num">'+won(d.subProc)+'</b>원':'')
    +' = 합계 <span class="tot num">'+won(d.total)+'</span>원';
   if(d.price>0){
     var margin=d.price-d.total,rate=d.price>0?(margin/d.price*100):0;
@@ -11981,6 +12246,10 @@ function updateProcCost(){
   (f.mats||[]).forEach(function(r,i){
     var it=r.item?itemOf(r.item):null,el=document.getElementById('prmCost'+i);
     if(el&&it&&canViewCost())el.innerHTML=procMatRowCostHTML(it,r,i,edit);
+  });
+  (f.subProcs||[]).forEach(function(s,i){
+    var elS=document.getElementById('prsMeta'+i);
+    if(elS)elS.innerHTML=procSubMetaHTML(i);
   });
 }
 function procMatRowHTML(r,i,edit){
@@ -12154,6 +12423,7 @@ function procNewCard(){
      +procMatTotalHTML()
      +'<p class="prm-meta">'+(canViewCost()?'재료는 이름·코드로 검색해 여러 개를 한 번에 추가할 수 있습니다. 각 재료의 1회 소모량을 적으면 재료 원가 합계가 자동 계산됩니다. 품목을 하나도 고르지 않아도 시술명·수가만으로 등록됩니다(재료 없는 시술로 저장).':'재료는 이름·코드로 검색해 여러 개를 한 번에 추가할 수 있습니다. 품목을 하나도 고르지 않아도 시술명만으로 등록됩니다(재료 없는 시술로 저장). 재료를 연결하면 수납 대기·매출 저장 시 품목별 1회 소모량만큼 재고가 차감됩니다.')+'</p>')
    :('<p class="prm-none">'+(canViewCost()?'재료를 연결하지 않고 등록합니다 — 매출 시 재고 차감·재료원가 없음(1회 기타 원가만 있다면 위에 입력).':'재료를 연결하지 않고 등록합니다 — 재고 차감 없음.')+'</p>'))
+   +procSubSectionHTML()
    +'<div class="sale-eact" style="margin-top:8px"><button class="btn-teal" type="button" data-act="procNewSave">'+(edit?'완료 (수정 저장)':'시술 등록')+'</button>'
    +'<button class="btn-line" type="button" data-act="procNewCancel">취소</button></div>'
    +'<p class="err" id="prErr">'+esc(view.newProcErr||'')+'</p>'
@@ -12208,6 +12478,23 @@ function saveNewProc(){
     }
   }
   if(!mats.length)noMat=true;
+  /* 🧩 포함 시술(subProcs) 검사 — 존재·자기 자신·순환 참조·수량 양수 */
+  var subProcs=[],subSeen={};
+  for(var si=0;si<(f.subProcs||[]).length;si++){
+    var sr=f.subProcs[si]||{};
+    var sc=String(sr.code||'').trim();
+    if(!sc)continue;
+    if(editCode&&sc===editCode){fail('시술은 자기 자신을 포함할 수 없습니다. ('+(si+1)+'번째 포함 시술)','prsSel'+si);return false;}
+    var spObj=procOf(sc);
+    if(!spObj){fail('묶을 시술을 찾을 수 없습니다. ('+(si+1)+'번째 포함 시술)');return false;}
+    if(editCode&&procSubIncludes(sc,editCode)){fail('순환 참조: '+spObj.name+' 시술이 이미 이 시술을 포함하고 있어 묶을 수 없습니다.','prsSel'+si);return false;}
+    var sqty=Number(sr.qty);
+    if(!(sqty>0)||!isFinite(sqty)){fail('포함 시술 '+(si+1)+'번째의 수량을 입력해 주세요. (0보다 큰 숫자)','prsQty'+si);return false;}
+    if(subSeen[sc]){subSeen[sc].qty=round4(subSeen[sc].qty+sqty);continue;}
+    var srec={code:sc,qty:round4(sqty)};subSeen[sc]=srec;subProcs.push(srec);
+  }
+  var hasMats=(mats.length>0||subProcs.length>0);
+  if(!hasMats)noMat=true;
   var phRes={list:[]};
   if(canViewCost()){
     phRes=procHisCollect(f);
@@ -12221,14 +12508,15 @@ function saveNewProc(){
     p.item=mats.length?mats[0].item:'';
     p.qty=mats.length?mats[0].qty:0;
     if(mats.length)p.mats=mats;else delete p.mats;
-    if(mats.length)delete p.noMat;else p.noMat=true;
+    if(subProcs.length)p.subProcs=subProcs;else delete p.subProcs;
+    if(hasMats)delete p.noMat;else p.noMat=true;
     if(mats.length&&procHasVol(p)){var dvc=String(f.defVol==null?'':f.defVol).trim();p.defVol=dvc===''?0:Math.max(0,Number(dvc)||0);}
     else p.defVol=0;
     p.defQty=defQty;
     save('procedures');
     view.newProcOpen=false;view.newProcErr='';view.newProcEditCode='';view.form.newProc=blankNewProc();
     render();
-    toast(name+' 시술을 수정했습니다','ok');
+    toast(name+' 시술을 수정했습니다'+(subProcs.length?' · 포함 시술 '+subProcs.length+'개':''),'ok');
     return true;
   }
   var code=nextProcCode();
@@ -12237,15 +12525,17 @@ function saveNewProc(){
   if(cat)np.cat=cat;
   if(canViewCost()&&noCost)np.noCost=true;
   if(canViewCost()&&noComm)np.noComm=true;
-  if(mats.length)np.mats=mats;else np.noMat=true;
+  if(mats.length)np.mats=mats;
+  if(subProcs.length)np.subProcs=subProcs;
+  if(!hasMats)np.noMat=true;
   db.procedures.unshift(np);
   save('procedures');
   view.newProcOpen=false;view.newProcErr='';view.newProcEditCode='';view.form.newProc=blankNewProc();
   view.procQ2='';
   render();
   var msg=name+' 시술을 등록했습니다 ('+code+')';
-  if(!mats.length)msg+=' · 재고·원가 미관리(재료 없음)';
-  else msg+=' · 재료 '+mats.length+'개 연결';
+  if(!hasMats)msg+=' · 재고·원가 미관리(재료 없음)';
+  else msg+=(mats.length?' · 재료 '+mats.length+'개 연결':'')+(subProcs.length?' · 포함 시술 '+subProcs.length+'개':'');
   toast(msg,'ok');
   return true;
 }
@@ -14552,10 +14842,10 @@ function procCard(p){
   var c=procCost(p),dp=procDefPrice(p),rate=dp>0?(c/dp*100):0;
   var cls=rate>=50?'neg':(rate>=35?'warn':'pos');
   var it=p.item?itemOf(p.item):null;
-  var ms=procMats(p);
+  var ms=procMats(p),oms=procOwnMats(p),subs=procSubList(p);
   var conv='';
-  if(ms.length===1){
-    var it1=itemOf(ms[0].item)||it;
+  if(oms.length===1){
+    var it1=itemOf(oms[0].item)||it;
     if(it1&&Number(it1.cap)>0){
       var vol=pieceSizeOf(it1);
       conv='<div class="conv">'+(packDesc(it1)?'<span>'+esc(packDesc(it1))+'</span>':'')
@@ -14564,8 +14854,8 @@ function procCard(p){
        +(hasPieceDef(it1)&&vol>0?'<span>· ＋1'+esc(pieceUnitOf(it1))+' ('+num(vol,2)+esc(it1.unit)+')</span>':'')
        +'</div>';
     }
-  }else if(ms.length>1){
-    conv='<div class="prm-rows">'+ms.map(function(r,i){
+  }else if(oms.length>1){
+    conv='<div class="prm-rows">'+oms.map(function(r,i){
       var mi=itemOf(r.item);if(!mi)return '';
       var q=(i===0)?procDefVol(p):(Number(r.qty)||0);
       return '<div class="conv"><span><b>'+esc(mi.name)+'</b></span>'+(Number(mi.cap)>0&&packDesc(mi)?'<span>'+esc(packDesc(mi))+'</span>':'')
@@ -14574,8 +14864,10 @@ function procCard(p){
        +'</div>';
     }).join('')+'</div>';
   }
+  var subH=procSubCardHTML(p);
   var fflags='';
   if(Number(p.defQty)>0)fflags+='<span class="badge" title="시술 선택 시 기본 수량 — 매출·수납대기에 담을 때 이 수량으로 시작">기본 수량 '+esc(qtyText(p.defQty))+'</span>';
+  if(subs.length)fflags+='<span class="badge" title="다른 시술을 묶은 구성 시술 — 단품 재료·소모량을 고치면 원가·재고 차감이 자동 반영">포함 시술 '+subs.length+'</span>';
   if(p.noCost)fflags+='<span class="badge" title="원가 관리안함 — 원가 0원이 정상인 시술로 마감 체크리스트에서 제외">원가 관리안함</span>';
   if(procCommExcluded(p))fflags+='<span class="badge" title="에이전시 커미션 대상에서 자동 제외 (상담비 또는 커미션 제외 체크)">커미션 제외</span>';
   if(!ms.length)fflags+='<span class="badge" title="연결된 소모 품목 없음 — 재고 차감·재료원가 없음">재고·원가 미관리</span>';
@@ -14610,6 +14902,7 @@ function procCard(p){
    +(cv&&phFuture?'<div class="proc-ph">'+phFuture+'</div>':'')
    +(cv?phPast:'')
    +conv
+   +subH
    +(cv?'<div class="proc-c">재료원가 <b class="num">'+won(c)+'</b> <span>·</span> 마진 <b class="num">'+won(dp-c)+'</b>'+(procStep(p)<1?' <span>·</span> 1회 판매가 <b class="num">'+won(dp)+'</b>':'')+'</div>':'')
    +'</div>';
 }
@@ -18650,7 +18943,7 @@ function permAllowAct(act){
   if(act==='auditOpen'||act==='auditClose'||act==='auditFilter'||act==='auditApply'||act==='auditHistMore')return !!P.stock_mgr||!!P.stock_audit;
   if(act==='nStockFilter'||act==='nMatMore'||act==='nMatLess'||act==='stockPeriod'||act==='vialUsesToggle'||act==='vialHistToggle')return !!P.stock_mgr||!!P.stock_audit||!!P.proc_edit;
   if(act==='lotToggle'||act==='stockView')return !!P.stock_mgr||!!P.stock_audit||!!P.proc_edit;
-  if(act==='procNewToggle'||act==='procNewCancel'||act==='procNewSave'||act==='procEdit'||act==='procMatAdd'||act==='procMatDel'||act==='procDraftPiece'||act==='procMatQuickAdd'||act==='procMatQuickClear'||act==='procMatQClear'||act==='procHisAdd'||act==='procHisDel')return P.proc_edit;
+  if(act==='procNewToggle'||act==='procNewCancel'||act==='procNewSave'||act==='procEdit'||act==='procMatAdd'||act==='procMatDel'||act==='procDraftPiece'||act==='procMatQuickAdd'||act==='procMatQuickClear'||act==='procMatQClear'||act==='procSubAdd'||act==='procSubDel'||act==='procSubQClear'||act==='procHisAdd'||act==='procHisDel')return P.proc_edit;
   if(act==='nPushPending'||act==='nAddProc'||act==='nQtyInc'||act==='nQtyDec'||act==='nLineDel'||act==='nExtraAdd'||act==='nExtraDel'||act==='nCartClear'||act==='nProcQClear'||act==='nqsOpen'||act==='nqsClose'||act==='nqsQClear'||act==='nqsClear'||act==='nqsSave'||act==='vialMode'||act==='vialPick'||act==='pEdit'||act==='pEditSave'||act==='pEditCancel')return P.pending_input;
   if(act==='poFilter'||act==='poMore'||act==='poLess'||act==='poVendorPick'||act==='poItemPick'||act==='vtxItemPick'||act==='vtxItemClear'||act==='vtxHistPick')return true;
   if(act==='brSubmit')return true;
@@ -19358,7 +19651,7 @@ var NURSE_ACTS={tab:1,nurseSub:1,authLogout:1,birthDecade:1,brSubmit:1,demoRoleS
   mvOpen:1,mvClose:1,mvKind:1,mvSrc:1,mvSave:1,cntApply:1,stockPeriod:1,lotToggle:1,
   dspOpen:1,dspClose:1,dspLoc:1,dspSave:1,dspQClear:1,disposeUndo:1,disposeUndoBar:1,
   auditOpen:1,auditClose:1,auditFilter:1,auditApply:1,auditHistMore:1,
-  procNewToggle:1,procNewCancel:1,procNewSave:1,procEdit:1,procMatAdd:1,procMatDel:1,procDraftPiece:1,procMatQuickAdd:1,procMatQuickClear:1,procMatQClear:1,
+  procNewToggle:1,procNewCancel:1,procNewSave:1,procEdit:1,procMatAdd:1,procMatDel:1,procDraftPiece:1,procMatQuickAdd:1,procMatQuickClear:1,procMatQClear:1,procSubAdd:1,procSubDel:1,procSubQClear:1,
   pcancelAsk:1,pcancelYes:1,pcancelNo:1,pEdit:1,pEditSave:1,pEditCancel:1,npendF:1,npendQClear:1,npendQ:1,npendMore:1,npendLess:1,editCancel:1,undoDismiss:1,
   vialMode:1,vialPick:1,vialUsesToggle:1,vialHistToggle:1,vialDispose:1,matOpenOn:1,npOpenTrackOn:1,
   reqNew:1,reqCancel:1,reqCat:1,reqSubmit:1};
@@ -19371,7 +19664,7 @@ function roleInputAllowed(t){
   if(!t)return true;
   var id=t.id||'';
   if(isNurse()){
-    if(t.hasAttribute&&(t.hasAttribute('data-nf')||t.hasAttribute('data-nqs')||t.hasAttribute('data-nqs-pick')||t.hasAttribute('data-nvol')||t.hasAttribute('data-nqty')||t.hasAttribute('data-br')||t.hasAttribute('data-prmatqty')||t.hasAttribute('data-prmat')||t.hasAttribute('data-prmsearch')||t.hasAttribute('data-prmq')||t.hasAttribute('data-audit')||t.hasAttribute('data-audit-field')))return true;
+    if(t.hasAttribute&&(t.hasAttribute('data-nf')||t.hasAttribute('data-nqs')||t.hasAttribute('data-nqs-pick')||t.hasAttribute('data-nvol')||t.hasAttribute('data-nqty')||t.hasAttribute('data-br')||t.hasAttribute('data-prmatqty')||t.hasAttribute('data-prmat')||t.hasAttribute('data-prmsearch')||t.hasAttribute('data-prmq')||t.hasAttribute('data-prssearch')||t.hasAttribute('data-prssel')||t.hasAttribute('data-prssqty')||t.hasAttribute('data-audit')||t.hasAttribute('data-audit-field')))return true;
     return id==='prName'||id==='prCat'||id==='prNoMat'||id==='prDefVol'||id==='prDefQty'||id==='prmQuickQ'||id==='nqsQ'||id==='npendQ'||id==='dspQ'||id==='dspQty'||id==='dspNote'||id==='dspDate'||id==='dspItem'||id==='dspReason'||id==='stockFStart'||id==='stockFEnd'||id==='reqTitle'||id==='reqContent';
   }
   if(isDesk()){
@@ -19454,13 +19747,21 @@ function portalSettingsHTML(){
 function procNoCost(p){
   if(!p)return false;
   if(p.noCost===true)return true;
-  var ms=procMats(p);
-  if(!ms.length)return false;
+  /* 🧩 포함 시술(subProcs)까지 펼친 유효 재료 기준 — 직접 재료가 없어도 포함 시술의 재료가 있으면 재료 있는 시술 */
+  var own=procOwnMats(p),subs=procSubList(p);
+  if(!own.length&&!subs.length)return false;
   if(Number(p.sub)>0)return false;
-  for(var i=0;i<ms.length;i++){
-    var mm=itemOf(ms[i].item);
+  if(procDescSubCost(p,1,{},0)>0)return false;
+  var items={};
+  own.forEach(function(r){items[r.item]=1;});
+  procMats(p).forEach(function(r){items[r.item]=1;});
+  var any=false;
+  for(var k in items){
+    any=true;
+    var mm=itemOf(k);
     if(!mm||!matNoCost(mm))return false;
   }
+  if(!any)return false;
   return true;
 }
 function closingZeroCostProcs(){
@@ -21420,7 +21721,7 @@ function saveSale(){
       var uvol=procHasVol(p)?lineVolOf(l,p):0;
       if(procHasVol(p))vol=roundQty(uvol);
       usage=procLineMatUnits(p,qty,uvol,false);
-      subPer=p.sub||0;
+      subPer=procLineSubCost(p,qty);
     }else if(l.matCode){
       usage=[{item:l.matCode,units:roundQty((Number(l.useUnits)||0)*qty)}];
     }
@@ -21443,7 +21744,7 @@ function saveSale(){
       }
     });
     return {code:l.code||'',name:l.name,qty:qty,vol:vol,baseAmt:Math.round(Number(l.amt)||0),amt:Math.round(Number(l.amt)||0),
-      cost:Math.round(matCost+(p?subPer*qty:0)),matCode:l.matCode||'',useUnits:Number(l.useUnits)||0};
+      cost:Math.round(matCost+(p?subPer:0)),matCode:l.matCode||'',useUnits:Number(l.useUnits)||0};
   });
   var baseTotal=0,cost=0;
   lines.forEach(function(l){baseTotal+=l.baseAmt;cost+=l.cost;});
@@ -26471,7 +26772,6 @@ function aiApplySaleSelected(){
     if(!p&&procRaw)p=aiMatchProc(procRaw);
     var lines=[],cost=0,rowLots=[];
     if(p){
-      var subPer=Number(p.sub)||0;
       var vol=procHasVol(p)?bulkProcVolOf(p,procRaw):0;
       var perQty=vol>0?qtyForVol(p,vol):procSelQty(p);
       var recQty=roundQty(perQty*qtyIn);
@@ -26497,7 +26797,7 @@ function aiApplySaleSelected(){
           touched[ux.item]=1;
         }else{matCost+=fifoCostOf(ux.item,ux.units);}
       });
-      cost=Math.round(matCost+subPer*recQty);
+      cost=Math.round(matCost+procLineSubCost(p,recQty));
       lines.push({code:p.code,name:p.name,qty:recQty,vol:procHasVol(p)?roundQty(units):0,amt:amt,cost:cost,matCode:'',useUnits:0});
     }else{
       lines.push({code:'',name:AI_SALE_OTHER_NAME,qty:roundQty(qtyIn),vol:0,amt:amt,cost:0,matCode:'',useUnits:0});
@@ -27207,6 +27507,9 @@ function onClick(e){
     case 'procNewSave': saveNewProc(); break;
     case 'procEdit': procNewOpen(code); break;
     case 'procMatAdd': procMatAdd(); break;
+    case 'procSubAdd': procSubAdd(); break;
+    case 'procSubDel': procSubDel(Number(el.getAttribute('data-i'))); break;
+    case 'procSubQClear': procSubQClear(Number(el.getAttribute('data-i'))); break;
     case 'procHisAdd': { var phfA=procDraft(); if(!canViewCost())break; phfA.priceHistory.push({effectiveDate:'',price:'',memo:''}); view.newProcErr=''; render(); break; }
     case 'procHisDel': { var phfD=procDraft(); var phdi=Number(el.getAttribute('data-i')); if(canViewCost()&&phdi>=0&&phdi<phfD.priceHistory.length){phfD.priceHistory.splice(phdi,1); view.newProcErr=''; render();} break; }
     case 'procMatDel': procMatDel(Number(el.getAttribute('data-i'))); break;
@@ -27656,6 +27959,22 @@ function onInput(e){
     updateProcCost();
     return;
   }
+  if(t.hasAttribute&&t.hasAttribute('data-prssearch')){
+    var prsi=Number(t.getAttribute('data-prssearch'));
+    var prsf=procDraft();
+    if(prsf.subProcs[prsi])prsf.subProcs[prsi].q=t.value;
+    view.newProcErr='';
+    refreshProcSubRow(prsi);
+    return;
+  }
+  if(t.hasAttribute&&t.hasAttribute('data-prssqty')){
+    var prqi=Number(t.getAttribute('data-prssqty'));
+    var prqf=procDraft();
+    if(prqf.subProcs[prqi])prqf.subProcs[prqi].qty=t.value;
+    view.newProcErr='';
+    updateProcCost();
+    return;
+  }
   var id=t.id;
   if(id==='procQ'){view.chipQ=t.value;refreshChipList();return;}
   if(id==='saleTotal'){
@@ -27971,6 +28290,12 @@ function onChange(e){
     var pmsi=Number(t.getAttribute('data-prmat'));
     var __pmf=procDraft();
     if(__pmf.mats[pmsi])__pmf.mats[pmsi].item=String(t.value||'');
+    view.newProcErr='';render();return;
+  }
+  if(t.hasAttribute&&t.hasAttribute('data-prssel')){
+    var prssi=Number(t.getAttribute('data-prssel'));
+    var __prsf=procDraft();
+    if(__prsf.subProcs[prssi]){__prsf.subProcs[prssi].code=String(t.value||'');}
     view.newProcErr='';render();return;
   }
   if(t.hasAttribute&&t.hasAttribute('data-se')){
